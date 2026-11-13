@@ -35,9 +35,6 @@ namespace {
 
     VkExtent2D chooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, uint32_t requestedWidth, uint32_t requestedHeight)
     {
-        if (capabilities.currentExtent.width != UINT32_MAX) {
-            return capabilities.currentExtent;
-        }
         return {
             std::max(capabilities.minImageExtent.width, std::min(requestedWidth, capabilities.maxImageExtent.width)),
             std::max(capabilities.minImageExtent.height, std::min(requestedHeight, capabilities.maxImageExtent.height))
