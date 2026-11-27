@@ -566,7 +566,7 @@ GfxAccessFlags gfxDeviceGetAccessFlagsForLayout(GfxDevice device, GfxTextureLayo
     if (!backend) {
         return GFX_ACCESS_NONE;
     }
-    return backend->getAccessFlagsForLayout(layout);
+    return backend->getAccessFlagsForLayout(device, layout);
 }
 
 // ============================================================================

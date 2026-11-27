@@ -183,7 +183,7 @@ public:
     virtual GfxResult querySetDestroy(GfxQuerySet querySet) const = 0;
 
     // Helper functions
-    virtual GfxAccessFlags getAccessFlagsForLayout(GfxTextureLayout layout) const = 0;
+    virtual GfxAccessFlags getAccessFlagsForLayout(GfxDevice device, GfxTextureLayout layout) const = 0;
 };
 } // namespace gfx::backend
 

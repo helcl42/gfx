@@ -650,7 +650,7 @@ GfxResult Backend::querySetDestroy(GfxQuerySet querySet) const
     return m_queryComponent.querySetDestroy(querySet);
 }
 
-GfxAccessFlags Backend::getAccessFlagsForLayout(GfxTextureLayout layout) const
+GfxAccessFlags Backend::getAccessFlagsForLayout(GfxDevice, GfxTextureLayout layout) const
 {
     return m_syncComponent.getAccessFlagsForLayout(layout);
 }

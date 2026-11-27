@@ -141,7 +141,7 @@ public:
     GfxResult semaphoreSignal(GfxSemaphore, uint64_t) const override { return GFX_RESULT_SUCCESS; }
     GfxResult semaphoreWait(GfxSemaphore, uint64_t, uint64_t) const override { return GFX_RESULT_SUCCESS; }
     GfxResult semaphoreGetValue(GfxSemaphore, uint64_t*) const override { return GFX_RESULT_SUCCESS; }
-    GfxAccessFlags getAccessFlagsForLayout(GfxTextureLayout) const override { return 0; }
+    GfxAccessFlags getAccessFlagsForLayout(GfxDevice, GfxTextureLayout) const override { return 0; }
 };
 
 // Test fixture for BackendManager
