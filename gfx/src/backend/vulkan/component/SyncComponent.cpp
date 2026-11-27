@@ -164,7 +164,15 @@ GfxResult SyncComponent::semaphoreWait(GfxSemaphore semaphore, uint64_t value, u
 
     auto* s = converter::toNative<core::Semaphore>(semaphore);
     VkResult result = s->wait(value, timeoutNs);
-    return (result == VK_SUCCESS) ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_UNKNOWN;
+    if (result == VK_SUCCESS) {
+        return GFX_RESULT_SUCCESS;
+    } else if (result == VK_TIMEOUT) {
+        return GFX_RESULT_TIMEOUT;
+    } else if (result == VK_ERROR_DEVICE_LOST) {
+        return GFX_RESULT_ERROR_DEVICE_LOST;
+    } else {
+        return GFX_RESULT_ERROR_UNKNOWN;
+    }
 }
 
 GfxResult SyncComponent::semaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue) const
