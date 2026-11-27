@@ -1009,7 +1009,7 @@ TEST_P(GfxCommandEncoderTest, BlitAndMipmapsRequireUsageOfBothBackends)
 TEST_P(GfxCommandEncoderTest, GenerateMipmaps3DFiltersDepth)
 {
 #if defined(__APPLE__)
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "MoltenVK scales 3D blit sources by the destination mip level's extent";
     }
 #endif

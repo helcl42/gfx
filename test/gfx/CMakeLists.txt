@@ -156,6 +156,44 @@ if(BUILD_VULKAN_BACKEND AND NOT BUILD_FOR_WEB)
 endif()
 
 # =============================================================================
+# Remote Backend Tests - Only when the remote backend is enabled
+# =============================================================================
+if(BUILD_REMOTE_BACKEND AND NOT BUILD_FOR_WEB)
+    add_executable(gfx_internal_remote_test
+        internal/backend/remote/CodecTest.cpp
+        internal/backend/remote/FrameCodecTest.cpp
+        internal/backend/remote/HandshakeTest.cpp
+        internal/backend/remote/ObjectTableTest.cpp
+        internal/backend/remote/ServerTest.cpp
+        internal/backend/remote/TransportTest.cpp
+    )
+
+    if(BUILD_SHARED_LIBS)
+        target_link_libraries(gfx_internal_remote_test
+            gfx_objects
+            GTest::gtest_main
+        )
+    else()
+        target_link_libraries(gfx_internal_remote_test
+            gfx
+            GTest::gtest_main
+        )
+    endif()
+
+    target_include_directories(gfx_internal_remote_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/gfx/src
+    )
+
+    gfx_apply_sanitizers(gfx_internal_remote_test)
+
+    gtest_discover_tests(gfx_internal_remote_test
+        DISCOVERY_MODE PRE_TEST
+    )
+
+    message(STATUS "Building remote backend tests: gfx_internal_remote_test")
+endif()
+
+# =============================================================================
 # WebGPU Backend Tests - Only when WebGPU backend is enabled
 # =============================================================================
 if(BUILD_WEBGPU_BACKEND)

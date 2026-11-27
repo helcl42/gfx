@@ -331,6 +331,8 @@ TEST_P(GfxAdapterTest, CheckTimelineSemaphoreExtension)
 
 TEST_P(GfxAdapterTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     void* handle = nullptr;
     GfxResult result = gfxAdapterGetNativeHandle(adapter, &handle);
     EXPECT_EQ(result, GFX_RESULT_SUCCESS);

@@ -279,7 +279,7 @@ TEST_P(GfxRenderPassTest, CreateRenderPassWithDepthResolveRequiresExtension)
 // A depth resolve goes from a multisampled attachment to a single-sampled one
 TEST_P(GfxRenderPassTest, CreateRenderPassWithSingleSampledDepthResolveSourceIsRejected)
 {
-    if (backend != GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) != GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "WebGPU has no depth/stencil resolve";
     }
 

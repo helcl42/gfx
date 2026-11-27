@@ -16,6 +16,9 @@ inline std::vector<GfxBackend> getActiveBackends()
 #if defined(GFX_ENABLE_WEBGPU)
         GFX_BACKEND_WEBGPU,
 #endif
+#if defined(GFX_ENABLE_REMOTE)
+        GFX_BACKEND_REMOTE,
+#endif
     };
 }
 
@@ -26,10 +29,27 @@ inline const char* convertTestParamToString(const testing::TestParamInfo<GfxBack
         return "Vulkan";
     case GFX_BACKEND_WEBGPU:
         return "WebGPU";
+    case GFX_BACKEND_REMOTE:
+        return "Remote";
     default:
         return "Unknown";
     }
 }
+
+// The backend that runs the calls; the remote backend's server runs one of the others
+inline GfxBackend runningBackend(GfxAdapter adapter)
+{
+    GfxAdapterInfo info{};
+    gfxAdapterGetInfo(adapter, &info);
+    return info.backend;
+}
+
+#define SKIP_NATIVE_HANDLES_ON_REMOTE()                                    \
+    do {                                                                   \
+        if (GetParam() == GFX_BACKEND_REMOTE) {                            \
+            GTEST_SKIP() << "Native handles live in the server's process"; \
+        }                                                                  \
+    } while (0)
 
 // Vulkan guarantees one of the two combined formats; Apple GPUs only have DEPTH32_FLOAT_STENCIL8
 inline GfxFormat supportedDepthStencilFormat(GfxDevice device)

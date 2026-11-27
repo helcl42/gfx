@@ -170,14 +170,14 @@ static const uint32_t spirvComputeShader[] = {
 
 TEST_P(GfxShaderTest, CreateShaderWithNullDevice)
 {
-    const char* shaderCode = (backend == GFX_BACKEND_VULKAN) ? "" : wgslComputeShader;
-    GfxShaderSourceType sourceType = (backend == GFX_BACKEND_VULKAN) ? GFX_SHADER_SOURCE_SPIRV : GFX_SHADER_SOURCE_WGSL;
+    const char* shaderCode = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? "" : wgslComputeShader;
+    GfxShaderSourceType sourceType = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? GFX_SHADER_SOURCE_SPIRV : GFX_SHADER_SOURCE_WGSL;
 
     GfxShaderDescriptor desc = {};
     desc.label = "Test Shader";
     desc.sourceType = sourceType;
     desc.code = shaderCode;
-    desc.codeSize = (backend == GFX_BACKEND_VULKAN) ? sizeof(spirvComputeShader) : 0;
+    desc.codeSize = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? sizeof(spirvComputeShader) : 0;
     desc.entryPoint = "main";
 
     GfxShader shader = nullptr;
@@ -196,14 +196,14 @@ TEST_P(GfxShaderTest, CreateShaderWithNullDescriptor)
 
 TEST_P(GfxShaderTest, CreateShaderWithNullOutput)
 {
-    const char* shaderCode = (backend == GFX_BACKEND_VULKAN) ? "" : wgslComputeShader;
-    GfxShaderSourceType sourceType = (backend == GFX_BACKEND_VULKAN) ? GFX_SHADER_SOURCE_SPIRV : GFX_SHADER_SOURCE_WGSL;
+    const char* shaderCode = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? "" : wgslComputeShader;
+    GfxShaderSourceType sourceType = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? GFX_SHADER_SOURCE_SPIRV : GFX_SHADER_SOURCE_WGSL;
 
     GfxShaderDescriptor desc = {};
     desc.label = "Test Shader";
     desc.sourceType = sourceType;
     desc.code = shaderCode;
-    desc.codeSize = (backend == GFX_BACKEND_VULKAN) ? sizeof(spirvComputeShader) : 0;
+    desc.codeSize = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? sizeof(spirvComputeShader) : 0;
     desc.entryPoint = "main";
 
     GfxResult result = gfxDeviceCreateShader(device, &desc, nullptr);
@@ -213,7 +213,7 @@ TEST_P(GfxShaderTest, CreateShaderWithNullOutput)
 
 TEST_P(GfxShaderTest, CreateComputeShaderWGSL)
 {
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "WGSL is WebGPU only";
     }
 
@@ -257,7 +257,7 @@ TEST_P(GfxShaderTest, CreateComputeShaderSPIRV)
 
 TEST_P(GfxShaderTest, CreateVertexShaderWGSL)
 {
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "WGSL is WebGPU only";
     }
 
@@ -281,7 +281,7 @@ TEST_P(GfxShaderTest, CreateVertexShaderWGSL)
 
 TEST_P(GfxShaderTest, CreateFragmentShaderWGSL)
 {
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "WGSL is WebGPU only";
     }
 
@@ -305,7 +305,7 @@ TEST_P(GfxShaderTest, CreateFragmentShaderWGSL)
 
 TEST_P(GfxShaderTest, CreateMultipleShaders)
 {
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "Using WGSL for simplicity";
     }
 
