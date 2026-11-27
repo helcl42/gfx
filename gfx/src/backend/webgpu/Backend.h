@@ -191,7 +191,7 @@ public:
     GfxResult querySetDestroy(GfxQuerySet querySet) const override;
 
     // Helper functions
-    GfxAccessFlags getAccessFlagsForLayout(GfxTextureLayout layout) const override;
+    GfxAccessFlags getAccessFlagsForLayout(GfxDevice device, GfxTextureLayout layout) const override;
 
 private:
     component::SystemComponent m_systemComponent;
