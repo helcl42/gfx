@@ -668,6 +668,9 @@ void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor&
 void convertPipelineBarrierDescriptor(const PipelineBarrierDescriptor& input, GfxPipelineBarrierDescriptor& output,
     std::vector<GfxMemoryBarrier>& memBarriers, std::vector<GfxBufferBarrier>& bufBarriers, std::vector<GfxTextureBarrier>& texBarriers)
 {
+    output.sType = GFX_STRUCTURE_TYPE_PIPELINE_BARRIER_DESCRIPTOR;
+    output.pNext = nullptr;
+
     // Convert memory barriers
     memBarriers.clear();
     memBarriers.reserve(input.memoryBarriers.size());
