@@ -230,7 +230,8 @@ inline constexpr uint32_t QueueFamilyIgnored = UINT32_MAX;
 enum class Backend : int32_t {
     Vulkan = 0,
     WebGPU = 1,
-    Auto = 2
+    Remote = 2,
+    Auto = 3
 };
 
 enum class AdapterType : int32_t {
