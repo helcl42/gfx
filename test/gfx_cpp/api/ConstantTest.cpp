@@ -24,7 +24,8 @@ TEST(GfxCppConstantTest, BackendEnumValues)
     // Verify backend enum values
     EXPECT_EQ(static_cast<int32_t>(gfx::Backend::Vulkan), 0);
     EXPECT_EQ(static_cast<int32_t>(gfx::Backend::WebGPU), 1);
-    EXPECT_EQ(static_cast<int32_t>(gfx::Backend::Auto), 2);
+    EXPECT_EQ(static_cast<int32_t>(gfx::Backend::Remote), 2);
+    EXPECT_EQ(static_cast<int32_t>(gfx::Backend::Auto), 3);
 }
 
 TEST(GfxCppConstantTest, AdapterTypeEnumValues)

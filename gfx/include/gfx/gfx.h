@@ -423,7 +423,9 @@ extern "C" {
 typedef enum {
     GFX_BACKEND_VULKAN = 0,
     GFX_BACKEND_WEBGPU = 1,
-    GFX_BACKEND_AUTO = 2,
+    // Runs every call on a server's GPU and shows the frames in the local window
+    GFX_BACKEND_REMOTE = 2,
+    GFX_BACKEND_AUTO = 3,
     GFX_BACKEND_MAX_ENUM = 0x7FFFFFFF
 } GfxBackend;
 
@@ -1996,6 +1998,13 @@ GFX_API GfxResult gfxLoadBackend(GfxBackend backend);
 GFX_API GfxResult gfxUnloadBackend(GfxBackend backend);
 GFX_API GfxResult gfxLoadAllBackends(void);
 GFX_API GfxResult gfxUnloadAllBackends(void);
+
+// Serves GFX_BACKEND_REMOTE clients at address, running their calls on backend (VULKAN or WEBGPU).
+// address is "host:port" or "tcp://host:port": "127.0.0.1:7380" serves this machine only, "0.0.0.0:7380" every
+// network. A client reaches it with the environment variable GFX_REMOTE set to the same address, its host made
+// reachable. Each client gets its own thread. Returns only when listening fails; GFX_RESULT_ERROR_BACKEND_NOT_LOADED
+// when built without the remote backend.
+GFX_API GfxResult gfxServeRemote(GfxBackend backend, const char* address);
 
 // Extension enumeration functions
 // Vulkan-style enumeration: call with extensionNames=NULL to get count, then call again with allocated array

@@ -3,6 +3,10 @@
 #include "common/Logger.h"
 #include "util/Utils.h"
 
+#ifdef GFX_ENABLE_REMOTE
+#include "backend/remote/Server.h"
+#endif
+
 #include <gfx/gfx.h>
 
 // ============================================================================
@@ -203,7 +207,26 @@ GfxResult gfxUnloadAllBackends(void)
         gfxUnloadBackend(GFX_BACKEND_WEBGPU);
     }
 #endif
+#ifdef GFX_ENABLE_REMOTE
+    if (manager.getBackend(GFX_BACKEND_REMOTE)) {
+        gfxUnloadBackend(GFX_BACKEND_REMOTE);
+    }
+#endif
     return GFX_RESULT_SUCCESS;
+}
+
+GfxResult gfxServeRemote(GfxBackend backend, const char* address)
+{
+#ifdef GFX_ENABLE_REMOTE
+    if ((backend != GFX_BACKEND_VULKAN && backend != GFX_BACKEND_WEBGPU) || !address) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    return gfx::backend::remote::serve(backend, address);
+#else
+    (void)backend;
+    (void)address;
+    return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
+#endif
 }
 
 // ============================================================================
