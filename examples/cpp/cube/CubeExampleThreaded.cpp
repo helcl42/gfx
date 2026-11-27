@@ -459,6 +459,20 @@ void CubeApp::cleanup()
     destroyWindow();
 }
 
+static const char* backendName(GfxBackend backend)
+{
+    switch (backend) {
+    case GFX_BACKEND_VULKAN:
+        return "Vulkan";
+    case GFX_BACKEND_WEBGPU:
+        return "WebGPU";
+    case GFX_BACKEND_REMOTE:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
 bool CubeApp::createWindow(uint32_t width, uint32_t height)
 {
     glfwSetErrorCallback(errorCallback);
@@ -471,9 +485,8 @@ bool CubeApp::createWindow(uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-    std::string backendName = (settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
     std::string threadingInfo = USE_THREADING ? " (Threaded) - Parallel Command Recording" : "";
-    std::string title = "Cube Example (C++ ThreadPool) - " + backendName + threadingInfo;
+    std::string title = std::string("Cube Example (C++ ThreadPool) - ") + backendName(settings.backend) + threadingInfo;
 
     window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
     if (!window) {
@@ -2262,9 +2275,12 @@ static bool parseBackend(const char* backendStr, GfxBackend& outBackend)
     } else if (std::strcmp(backendStr, "webgpu") == 0) {
         outBackend = GFX_BACKEND_WEBGPU;
         return true;
+    } else if (std::strcmp(backendStr, "remote") == 0) {
+        outBackend = GFX_BACKEND_REMOTE;
+        return true;
     } else {
         LOG_ERROR("Error: Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
         return false;
     }
 }
@@ -2322,7 +2338,7 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
     LOG_INFO("  --msaa [1|2|4|8|16|32|64]   Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");

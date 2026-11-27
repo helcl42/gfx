@@ -368,6 +368,20 @@ void CubeApp::cleanup()
     gfx::unloadBackend(settings.backend);
 }
 
+static const char* backendName(gfx::Backend backend)
+{
+    switch (backend) {
+    case gfx::Backend::Vulkan:
+        return "Vulkan";
+    case gfx::Backend::WebGPU:
+        return "WebGPU";
+    case gfx::Backend::Remote:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
 bool CubeApp::createWindow(uint32_t width, uint32_t height)
 {
 #ifdef __ANDROID__
@@ -391,8 +405,7 @@ bool CubeApp::createWindow(uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 #endif
 
-    std::string backendName = (settings.backend == gfx::Backend::Vulkan) ? "Vulkan" : "WebGPU";
-    std::string title = "Cube Example (C++ API) - " + backendName;
+    std::string title = std::string("Cube Example (C++ API) - ") + backendName(settings.backend);
     window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
     if (!window) {
         LOG_ERROR("Failed to create GLFW window");
@@ -1231,7 +1244,7 @@ void CubeApp::updateCube(int cubeIndex)
     // Create projection matrix
     auto swapchainInfo = swapchain->getInfo();
     float aspect = (float)swapchainInfo.extent.width / (float)swapchainInfo.extent.height;
-    math::matrixPerspective(uniforms.projection, 45.0f * M_PI / 180.0f, aspect, 0.1f, 100.0f, settings.backend);
+    math::matrixPerspective(uniforms.projection, 45.0f * M_PI / 180.0f, aspect, 0.1f, 100.0f, adapterInfo.backend);
 
     // Upload uniform data to buffer at aligned offset
     // Formula: (frame * CUBE_COUNT + cube) * alignedSize
@@ -1926,9 +1939,12 @@ static bool parseBackend(const char* backendStr, gfx::Backend& outBackend)
     } else if (strcmp(backendStr, "webgpu") == 0) {
         outBackend = gfx::Backend::WebGPU;
         return true;
+    } else if (strcmp(backendStr, "remote") == 0) {
+        outBackend = gfx::Backend::Remote;
+        return true;
     } else {
         LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
         return false;
     }
 }
@@ -1986,7 +2002,7 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
