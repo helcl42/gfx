@@ -113,7 +113,7 @@ TEST_P(GfxDeviceTest, CreateDeviceRejectsOutOfRangeQueueFamily)
 // so it skips on single-family implementations (MoltenVK, most software Vulkan).
 TEST_P(GfxDeviceTest, MultiFamilyQueueFamilyOwnershipTransfer)
 {
-    if (GetParam() != GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) != GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "queue families / QFOT are a Vulkan concept";
     }
 
@@ -388,7 +388,7 @@ TEST_P(GfxDeviceTest, DeviceLimitsMatchAdapterLimits)
 TEST_P(GfxDeviceTest, MultipleDevices)
 {
     // WebGPU backend doesn't support multiple devices from the same adapter
-    if (backend == GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
         GTEST_SKIP() << "WebGPU doesn't support multiple devices from same adapter";
     }
 
@@ -432,6 +432,8 @@ inline std::vector<GfxBackend> GetActiveBackends()
 
 TEST_P(GfxDeviceTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxDeviceDescriptor desc = {};
     GfxResult result = gfxAdapterCreateDevice(adapter, &desc, &device);
     ASSERT_EQ(result, GFX_RESULT_SUCCESS);
@@ -503,7 +505,7 @@ TEST_P(GfxDeviceTest, SupportsShaderFormatWGSL)
 
     EXPECT_EQ(result, GFX_RESULT_SUCCESS);
     // Vulkan doesn't support WGSL, WebGPU does
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         EXPECT_FALSE(supported);
     } else {
         EXPECT_TRUE(supported);
@@ -613,7 +615,7 @@ TEST_P(GfxDeviceTest, GetAccessFlagsForLayout)
     };
     // WebGPU synchronizes implicitly, so it reports no access for any layout
     for (const auto& c : cases) {
-        const GfxAccessFlags expected = (backend == GFX_BACKEND_VULKAN) ? c.vulkanAccess : GfxAccessFlags{ GFX_ACCESS_NONE };
+        const GfxAccessFlags expected = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? c.vulkanAccess : GfxAccessFlags{ GFX_ACCESS_NONE };
         EXPECT_EQ(gfxDeviceGetAccessFlagsForLayout(device, c.layout), expected) << "layout " << c.layout;
     }
 }

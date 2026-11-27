@@ -297,6 +297,8 @@ TEST_P(GfxBufferTest, CreateBufferWithAllUsageFlags)
 
 TEST_P(GfxBufferTest, ImportBufferInvalidArguments)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxBufferImportDescriptor desc = {};
     desc.nativeHandle = nullptr; // Invalid handle
     desc.size = 1024;
@@ -322,6 +324,8 @@ TEST_P(GfxBufferTest, ImportBufferInvalidArguments)
 
 TEST_P(GfxBufferTest, ImportBufferZeroSize)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxBufferImportDescriptor desc = {};
     desc.nativeHandle = (void*)0x1; // Dummy non-null pointer (won't actually be used)
     desc.size = 0; // Invalid: zero size
@@ -334,6 +338,8 @@ TEST_P(GfxBufferTest, ImportBufferZeroSize)
 
 TEST_P(GfxBufferTest, ImportBufferNoUsage)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxBufferImportDescriptor desc = {};
     desc.nativeHandle = (void*)0x1; // Dummy non-null pointer
     desc.size = 1024;
@@ -346,6 +352,8 @@ TEST_P(GfxBufferTest, ImportBufferNoUsage)
 
 TEST_P(GfxBufferTest, ImportBufferFromNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     // First, create a normal buffer
     GfxBufferDescriptor createDesc = {};
     createDesc.label = "Source Buffer";
@@ -399,7 +407,7 @@ TEST_P(GfxBufferTest, ImportBufferFromNativeHandle)
 TEST_P(GfxBufferTest, FlushMappedRange)
 {
     // Skip on WebGPU - memory is always coherent
-    if (backend == GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
         GTEST_SKIP() << "WebGPU memory is always coherent";
     }
 
@@ -440,7 +448,7 @@ TEST_P(GfxBufferTest, FlushMappedRange)
 TEST_P(GfxBufferTest, InvalidateMappedRange)
 {
     // Skip on WebGPU - memory is always coherent
-    if (backend == GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
         GTEST_SKIP() << "WebGPU memory is always coherent";
     }
 
@@ -479,7 +487,7 @@ TEST_P(GfxBufferTest, InvalidateMappedRange)
 TEST_P(GfxBufferTest, FlushInvalidateCombined)
 {
     // Skip on WebGPU - memory is always coherent
-    if (backend == GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
         GTEST_SKIP() << "WebGPU memory is always coherent";
     }
 

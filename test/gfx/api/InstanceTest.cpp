@@ -559,6 +559,8 @@ TEST(GfxInstanceTestNonParam, GetNativeHandleNullOutput)
 
 TEST_P(GfxInstanceTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     const char* extensions[] = { GFX_INSTANCE_EXTENSION_DEBUG };
     GfxInstanceDescriptor desc = {};
     desc.sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR;
