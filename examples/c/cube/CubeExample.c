@@ -1382,7 +1382,6 @@ static bool loadTexture(CubeApp* app)
     // Load image with stb_image
     int width, height, channels;
     unsigned char* pixels = NULL;
-    stbi_set_flip_vertically_on_load(1);
 
 #if defined(__ANDROID__)
     // On Android, load from assets and use stbi_load_from_memory
