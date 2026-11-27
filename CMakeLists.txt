@@ -12,6 +12,7 @@ if(EMSCRIPTEN)
     set(BUILD_FOR_WEB TRUE)
     # Force options for web builds
     set(BUILD_VULKAN_BACKEND OFF CACHE BOOL "Vulkan not available on web" FORCE)
+    set(BUILD_REMOTE_BACKEND OFF CACHE BOOL "The remote backend needs threads and sockets" FORCE)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "Static libraries for web" FORCE)
     set(ENABLE_ASAN OFF CACHE BOOL "Sanitizers not supported on web" FORCE)
     set(ENABLE_UBSAN OFF CACHE BOOL "Sanitizers not supported on web" FORCE)
@@ -26,6 +27,13 @@ option(BUILD_TESTS "Build test suite" ON)
 option(BUILD_CPP_WRAPPER "Build C++ wrapper library" ON)
 option(BUILD_VULKAN_BACKEND "Build Vulkan backend" ON)
 option(BUILD_WEBGPU_BACKEND "Build WebGPU backend" ON)
+# On by default only when gfx is built on its own, not inside another project
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(GFX_REMOTE_BACKEND_DEFAULT ON)
+else()
+    set(GFX_REMOTE_BACKEND_DEFAULT OFF)
+endif()
+option(BUILD_REMOTE_BACKEND "Build the remote backend (renders on a server, shows the frames locally)" ${GFX_REMOTE_BACKEND_DEFAULT})
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" ON)
 option(ENABLE_ASAN "Enable Address Sanitizer" OFF)
 option(ENABLE_UBSAN "Enable Undefined Behavior Sanitizer" OFF)
@@ -465,6 +473,37 @@ if(BUILD_WEBGPU_BACKEND)
     )
 endif()
 
+if(BUILD_REMOTE_BACKEND)
+    find_package(Threads REQUIRED)
+    include(FetchContent)
+    FetchContent_Declare(
+        lz4
+        GIT_REPOSITORY https://github.com/lz4/lz4.git
+        GIT_TAG v1.10.0
+        GIT_SHALLOW TRUE
+    )
+    # lz4 keeps its CMake build in build/cmake, so this only downloads it; lz4.c compiles into gfx
+    FetchContent_MakeAvailable(lz4)
+    set(GFX_LZ4_INCLUDE_DIR ${lz4_SOURCE_DIR}/lib)
+    # Every frame goes through it, so it stays optimized in debug builds too
+    if(NOT MSVC)
+        set_source_files_properties(${GFX_LZ4_INCLUDE_DIR}/lz4.c PROPERTIES COMPILE_OPTIONS -O2)
+    endif()
+    list(APPEND GFX_C_SOURCES
+        gfx/src/backend/remote/Backend.cpp
+        gfx/src/backend/remote/Connection.cpp
+        gfx/src/backend/remote/FrameCodec.cpp
+        gfx/src/backend/remote/Handshake.cpp
+        gfx/src/backend/remote/ObjectTable.cpp
+        gfx/src/backend/remote/Presenter.cpp
+        gfx/src/backend/remote/Server.cpp
+        gfx/src/backend/remote/Tcp.cpp
+        gfx/src/backend/remote/Transport.cpp
+        gfx/src/backend/remote/Wire.cpp
+        ${GFX_LZ4_INCLUDE_DIR}/lz4.c
+    )
+endif()
+
 # Create library based on BUILD_SHARED_LIBS option
 if(BUILD_SHARED_LIBS)
     add_library(gfx SHARED ${GFX_C_SOURCES})
@@ -488,6 +527,18 @@ target_include_directories(gfx
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/gfx/src
 )
+
+if(BUILD_REMOTE_BACKEND)
+    target_link_libraries(gfx PUBLIC Threads::Threads)
+    target_include_directories(gfx PRIVATE ${GFX_LZ4_INCLUDE_DIR})
+    target_compile_definitions(gfx PUBLIC GFX_ENABLE_REMOTE=1)
+    if(WIN32)
+        target_link_libraries(gfx PRIVATE ws2_32)
+    endif()
+
+    add_executable(gfx_remote_server tools/remote_server/RemoteServer.c)
+    target_link_libraries(gfx_remote_server PRIVATE gfx)
+endif()
 
 # Link Vulkan if available
 if(BUILD_VULKAN_BACKEND)
@@ -815,6 +866,14 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
         )
         
         # Apply same configuration as main gfx library
+        if(BUILD_REMOTE_BACKEND)
+            target_link_libraries(gfx_objects PUBLIC Threads::Threads)
+            target_include_directories(gfx_objects PRIVATE ${GFX_LZ4_INCLUDE_DIR})
+            target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_REMOTE=1)
+            if(WIN32)
+                target_link_libraries(gfx_objects PUBLIC ws2_32)
+            endif()
+        endif()
         if(BUILD_VULKAN_BACKEND)
             target_link_libraries(gfx_objects PUBLIC ${Vulkan_LIBRARY})
             target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_VULKAN=1)

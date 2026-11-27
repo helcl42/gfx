@@ -15,6 +15,7 @@ A graphics library providing a low-level Vulkan-like API that works "identically
 - **Extension System**: Type-safe extension chains for optional features (multiview, etc.)
 - **Thread-Safe**: Device and queue operations are thread-safe for multi-threaded rendering
 - **Backend Agnostic**: Write once, run on Vulkan/WebGPU natively or in web(Emscripten) without code changes
+- **Remote Rendering**: Run an app on one machine, render on another machine's GPU, see the frames in the local window
 
 ## Platform Support
 
@@ -106,6 +107,7 @@ cmake -B build -DBUILD_WEBGPU_BACKEND=ON   # Enable WebGPU (default: ON)
 cmake -B build -DBUILD_CPP_WRAPPER=ON      # Build C++ API (default: ON)
 cmake -B build -DBUILD_EXAMPLES=ON         # Build examples (default: ON)
 cmake -B build -DBUILD_TESTS=ON            # Build unit tests (default: ON)
+cmake -B build -DBUILD_REMOTE_BACKEND=ON   # Build the remote backend and gfx_remote_server (default: ON when building gfx itself)
 
 # Library type
 cmake -B build -DBUILD_SHARED_LIBS=OFF     # Build static libs (default: ON for shared)
@@ -406,6 +408,42 @@ std::thread worker([&device]() {
 ```
 
 See [gfx/include/gfx/gfx.h](gfx/include/gfx/gfx.h) documentation for complete threading guidelines.
+
+## Remote Rendering
+
+`GFX_BACKEND_REMOTE` runs an unchanged app against another machine's GPU. Every call travels to a server, which
+replays it on its own Vulkan or WebGPU device; each presented frame comes back and is shown in the app's local
+window. The app's code does not change: the examples take `--backend remote`.
+
+```bash
+# On the machine with the GPU (serves this machine only unless told otherwise)
+./gfx_remote_server --backend vulkan --listen 0.0.0.0:7380
+
+# On the machine with the window
+GFX_REMOTE=gpu-host:7380 ./cube_example_c --backend remote
+```
+
+Without `GFX_REMOTE` the server runs inside the app's own process, which is the reference for the protocol:
+every call waits for the server's result, so the API tests run the remote backend against the same expectations
+as Vulkan and WebGPU.
+
+| Variable | Meaning |
+|----------|---------|
+| `GFX_REMOTE` | The server's address, `host:port` or `tcp://host:port`; unset or `loopback` serves in this process |
+| `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
+| `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
+| `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
+| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed |
+| `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
+
+A server built with `gfxServeRemote(backend, address)` behaves like `gfx_remote_server`. Anyone who can reach the
+server runs GPU work on it, so serve other networks only where they are trusted. Client and server must be built
+from the same gfx: they compare a fingerprint of the wire format when they connect and refuse each other otherwise.
+
+Batched calls report their errors late, in the log; native handles and imports are not available remotely.
+To add a transport, implement `Transport` and `Listener` and give them a scheme in
+[Transport.cpp](gfx/src/backend/remote/Transport.cpp); to add a frame encoding, add a `FrameEncoding` with its
+encoder, decoder and name in [FrameCodec.cpp](gfx/src/backend/remote/FrameCodec.cpp).
 
 ## Error Handling
 

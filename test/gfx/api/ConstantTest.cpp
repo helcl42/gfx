@@ -26,7 +26,8 @@ TEST(GfxConstantTest, BackendEnumValues)
     // Verify backend enum values
     EXPECT_EQ(GFX_BACKEND_VULKAN, 0);
     EXPECT_EQ(GFX_BACKEND_WEBGPU, 1);
-    EXPECT_EQ(GFX_BACKEND_AUTO, 2);
+    EXPECT_EQ(GFX_BACKEND_REMOTE, 2);
+    EXPECT_EQ(GFX_BACKEND_AUTO, 3);
 }
 
 TEST(GfxConstantTest, AdapterTypeEnumValues)
