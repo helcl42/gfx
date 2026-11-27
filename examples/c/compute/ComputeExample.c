@@ -263,6 +263,20 @@ static void errorCallback(int error, const char* description)
 }
 #endif // __ANDROID__ / TARGET_OS_IOS / desktop
 
+static const char* backendName(GfxBackend backend)
+{
+    switch (backend) {
+    case GFX_BACKEND_VULKAN:
+        return "Vulkan";
+    case GFX_BACKEND_WEBGPU:
+        return "WebGPU";
+    case GFX_BACKEND_REMOTE:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
 static bool createWindow(ComputeApp* app, uint32_t width, uint32_t height)
 {
 #if defined(__ANDROID__) || TARGET_OS_IOS
@@ -285,9 +299,8 @@ static bool createWindow(ComputeApp* app, uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 #endif
 
-    const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
     char windowTitle[128];
-    snprintf(windowTitle, sizeof(windowTitle), "Compute Example - %s", backendName);
+    snprintf(windowTitle, sizeof(windowTitle), "Compute Example - %s", backendName(app->settings.backend));
 
     app->window = glfwCreateWindow(width, height, windowTitle, NULL, NULL);
     if (!app->window) {
@@ -329,8 +342,7 @@ static bool createGraphics(ComputeApp* app)
     // Set up logging callback
     gfxSetLogCallback(logCallback, NULL);
 
-    const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
-    LOG_INFO("Loading graphics backend (%s)...", backendName);
+    LOG_INFO("Loading graphics backend (%s)...", backendName(app->settings.backend));
     if (gfxLoadBackend(app->settings.backend) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to load any graphics backend");
         return false;
@@ -2280,9 +2292,12 @@ static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
     } else if (strcmp(backendStr, "webgpu") == 0) {
         *outBackend = GFX_BACKEND_WEBGPU;
         return true;
+    } else if (strcmp(backendStr, "remote") == 0) {
+        *outBackend = GFX_BACKEND_REMOTE;
+        return true;
     } else {
         LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
         return false;
     }
 }
@@ -2307,7 +2322,7 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }

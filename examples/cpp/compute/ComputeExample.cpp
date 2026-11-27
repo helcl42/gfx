@@ -330,6 +330,20 @@ void ComputeApp::cleanup()
     destroyWindow();
 }
 
+static const char* backendName(gfx::Backend backend)
+{
+    switch (backend) {
+    case gfx::Backend::Vulkan:
+        return "Vulkan";
+    case gfx::Backend::WebGPU:
+        return "WebGPU";
+    case gfx::Backend::Remote:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
 bool ComputeApp::createWindow(uint32_t width, uint32_t height)
 {
 #ifdef __ANDROID__
@@ -356,8 +370,7 @@ bool ComputeApp::createWindow(uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 #endif
 
-    const char* backendName = (settings.backend == gfx::Backend::Vulkan) ? "Vulkan" : "WebGPU";
-    std::string windowTitle = std::string("Compute & Postprocess Example (C++) - ") + backendName;
+    std::string windowTitle = std::string("Compute & Postprocess Example (C++) - ") + backendName(settings.backend);
     window = glfwCreateWindow(windowWidth, windowHeight, windowTitle.c_str(), nullptr, nullptr);
     if (!window) {
         LOG_ERROR("Failed to create GLFW window");
@@ -1912,9 +1925,12 @@ static bool parseBackend(const char* backendStr, gfx::Backend& outBackend)
     } else if (std::strcmp(backendStr, "webgpu") == 0) {
         outBackend = gfx::Backend::WebGPU;
         return true;
+    } else if (std::strcmp(backendStr, "remote") == 0) {
+        outBackend = gfx::Backend::Remote;
+        return true;
     } else {
         LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
         return false;
     }
 }
@@ -1939,7 +1955,7 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }

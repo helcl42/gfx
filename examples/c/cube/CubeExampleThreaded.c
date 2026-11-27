@@ -300,6 +300,20 @@ static void keyCallback(GLFWwindow* window, int key, int scancode, int action, i
     }
 }
 
+static const char* backendName(GfxBackend backend)
+{
+    switch (backend) {
+    case GFX_BACKEND_VULKAN:
+        return "Vulkan";
+    case GFX_BACKEND_WEBGPU:
+        return "WebGPU";
+    case GFX_BACKEND_REMOTE:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
 static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
 {
     glfwSetErrorCallback(errorCallback);
@@ -314,12 +328,11 @@ static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
     // Create window title with backend name
-    const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
     char windowTitle[128];
 #if USE_THREADING
-    snprintf(windowTitle, sizeof(windowTitle), "Cube Example Threaded - %s", backendName);
+    snprintf(windowTitle, sizeof(windowTitle), "Cube Example Threaded - %s", backendName(app->settings.backend));
 #else
-    snprintf(windowTitle, sizeof(windowTitle), "Cube Example SingleThreaded - %s", backendName);
+    snprintf(windowTitle, sizeof(windowTitle), "Cube Example SingleThreaded - %s", backendName(app->settings.backend));
 #endif
 
     app->window = glfwCreateWindow(width, height, windowTitle, NULL, NULL);
@@ -2574,9 +2587,12 @@ static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
     } else if (strcmp(backendStr, "webgpu") == 0) {
         *outBackend = GFX_BACKEND_WEBGPU;
         return true;
+    } else if (strcmp(backendStr, "remote") == 0) {
+        *outBackend = GFX_BACKEND_REMOTE;
+        return true;
     } else {
         LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
         return false;
     }
 }
@@ -2634,7 +2650,7 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
