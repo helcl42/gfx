@@ -168,7 +168,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithNullDevice)
     // Create shader with backend-appropriate code
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -256,7 +256,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithNullOutput)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -333,7 +333,7 @@ TEST_P(GfxRenderPipelineTest, CreateBasicRenderPipeline)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -375,7 +375,7 @@ TEST_P(GfxRenderPipelineTest, CreateBasicRenderPipeline)
 
     GfxShaderDescriptor fragShaderDesc = {};
     fragShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragShaderDesc.code = spirvFragmentShader;
         fragShaderDesc.codeSize = sizeof(spirvFragmentShader);
@@ -445,7 +445,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithFragmentShader)
 
     GfxShaderDescriptor vertexShaderDesc = {};
     vertexShaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         vertexShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         vertexShaderDesc.code = spirvVertexShader;
         vertexShaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -462,7 +462,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithFragmentShader)
 
     GfxShaderDescriptor fragmentShaderDesc = {};
     fragmentShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragmentShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragmentShaderDesc.code = spirvFragmentShader;
         fragmentShaderDesc.codeSize = sizeof(spirvFragmentShader);
@@ -558,7 +558,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithVertexShaderOnly)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -646,7 +646,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithDifferentTopologies)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -663,7 +663,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithDifferentTopologies)
 
     GfxShaderDescriptor fragShaderDesc = {};
     fragShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragShaderDesc.code = spirvFragmentShader;
         fragShaderDesc.codeSize = sizeof(spirvFragmentShader);
@@ -777,7 +777,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithCulling)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -794,7 +794,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithCulling)
 
     GfxShaderDescriptor fragShaderDesc = {};
     fragShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragShaderDesc.code = spirvFragmentShader;
         fragShaderDesc.codeSize = sizeof(spirvFragmentShader);
@@ -885,7 +885,7 @@ TEST_P(GfxRenderPipelineTest, UnsupportedPrimitiveStateIsRejected)
     ASSERT_EQ(gfxDeviceCreateRenderPass(device, &renderPassDesc, &renderPass), GFX_RESULT_SUCCESS);
 
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -899,7 +899,7 @@ TEST_P(GfxRenderPipelineTest, UnsupportedPrimitiveStateIsRejected)
     GfxShader vertexShader = nullptr;
     ASSERT_EQ(gfxDeviceCreateShader(device, &shaderDesc, &vertexShader), GFX_RESULT_SUCCESS);
 
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.code = spirvFragmentShader;
         shaderDesc.codeSize = sizeof(spirvFragmentShader);
     } else {
@@ -961,7 +961,7 @@ TEST_P(GfxRenderPipelineTest, UnsupportedPrimitiveStateIsRejected)
     primitiveState.polygonMode = GFX_POLYGON_MODE_FILL;
     primitiveState.cullMode = GFX_CULL_MODE_FRONT_AND_BACK;
     GfxResult result = gfxDeviceCreateRenderPipeline(device, &pipelineDesc, &pipeline);
-    if (backend == GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
         EXPECT_EQ(result, GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
         EXPECT_EQ(pipeline, nullptr);
     } else {
@@ -1015,7 +1015,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithDepthStencil)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -1032,7 +1032,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithDepthStencil)
 
     GfxShaderDescriptor fragShaderDesc = {};
     fragShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragShaderDesc.code = spirvFragmentShader;
         fragShaderDesc.codeSize = sizeof(spirvFragmentShader);
@@ -1134,7 +1134,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithUnsupportedDepth32FloatSte
     ASSERT_EQ(gfxDeviceCreateRenderPass(device, &renderPassDesc, &renderPass), GFX_RESULT_SUCCESS);
 
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -1230,7 +1230,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithBindGroupLayouts)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -1247,7 +1247,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithBindGroupLayouts)
 
     GfxShaderDescriptor fragShaderDesc = {};
     fragShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragShaderDesc.code = spirvFragmentShader;
         fragShaderDesc.codeSize = sizeof(spirvFragmentShader);
@@ -1343,7 +1343,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithMultipleVertexAttributes)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Vertex Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvVertexShader;
         shaderDesc.codeSize = sizeof(spirvVertexShader);
@@ -1360,7 +1360,7 @@ TEST_P(GfxRenderPipelineTest, CreateRenderPipelineWithMultipleVertexAttributes)
 
     GfxShaderDescriptor fragShaderDesc = {};
     fragShaderDesc.label = "Test Fragment Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         fragShaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         fragShaderDesc.code = spirvFragmentShader;
         fragShaderDesc.codeSize = sizeof(spirvFragmentShader);

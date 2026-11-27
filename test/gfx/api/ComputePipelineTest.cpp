@@ -706,7 +706,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithNullDevice)
 {
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -749,7 +749,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithNullOutput)
 {
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -783,7 +783,7 @@ TEST_P(GfxComputePipelineTest, CreateBasicComputePipeline)
 {
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -843,7 +843,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithBindGroupLayouts)
     // Create compute shader
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -921,7 +921,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithMultipleBindGroupLayouts
     // Create compute shader
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Test Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -979,7 +979,7 @@ TEST_P(GfxComputePipelineTest, ComputePipelineConstantsReachShader)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Constants Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvConstantsComputeShader;
         shaderDesc.codeSize = sizeof(spirvConstantsComputeShader);
@@ -1127,7 +1127,7 @@ TEST_P(GfxComputePipelineTest, ComputePipelineConstantsReachShader)
 TEST_P(GfxComputePipelineTest, CreateComputePipelineWithNullConstantsArray)
 {
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -1160,7 +1160,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithNullConstantsArray)
 TEST_P(GfxComputePipelineTest, CreateComputePipelineWithDuplicateConstantIds)
 {
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -1201,7 +1201,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithDuplicateConstantIds)
 TEST_P(GfxComputePipelineTest, CreateComputePipelineWithInvalidConstantType)
 {
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvComputeShader;
         shaderDesc.codeSize = sizeof(spirvComputeShader);
@@ -1239,7 +1239,7 @@ TEST_P(GfxComputePipelineTest, CreateComputePipelineWithInvalidConstantType)
 TEST_P(GfxComputePipelineTest, CreateComputePipelineWithoutConstants)
 {
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvConstantsComputeShader;
         shaderDesc.codeSize = sizeof(spirvConstantsComputeShader);
@@ -1304,7 +1304,7 @@ TEST_P(GfxComputePipelineTest, BindGroupDynamicOffsetReachesShader)
 
     GfxShaderDescriptor shaderDesc = {};
     shaderDesc.label = "Dynamic Offset Compute Shader";
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvDynamicOffsetComputeShader;
         shaderDesc.codeSize = sizeof(spirvDynamicOffsetComputeShader);
@@ -1451,7 +1451,7 @@ TEST_P(GfxComputePipelineTest, BindGroupSetBeforePipelineReachesShader)
     constexpr uint64_t kSize = 256;
 
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvDynamicOffsetComputeShader;
         shaderDesc.codeSize = sizeof(spirvDynamicOffsetComputeShader);
@@ -1575,7 +1575,7 @@ TEST_P(GfxComputePipelineTest, PipelineSwitchDoesNotRebindIncompatibleBindGroup)
     constexpr uint64_t kSize = 256;
 
     GfxShaderDescriptor shaderDesc = {};
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         shaderDesc.sourceType = GFX_SHADER_SOURCE_SPIRV;
         shaderDesc.code = spirvGroup1ComputeShader;
         shaderDesc.codeSize = sizeof(spirvGroup1ComputeShader);

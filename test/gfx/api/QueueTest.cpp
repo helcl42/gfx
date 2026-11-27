@@ -214,7 +214,7 @@ TEST_P(GfxQueueTest, SubmitRejectsRenderBundleEncoder)
 // so no deadlock). WebGPU ignores waitStages, so this requirement is Vulkan-only.
 TEST_P(GfxQueueTest, SubmitWithWaitSemaphoresRequiresWaitStages)
 {
-    if (GetParam() != GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) != GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "waitStages is a Vulkan-only requirement; WebGPU ignores it";
     }
 
@@ -662,6 +662,8 @@ TEST_P(GfxQueueTest, GetQueueInfoNullOutput)
 // Test: Get queue native handle
 TEST_P(GfxQueueTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxQueue queue = nullptr;
     GfxResult result = gfxDeviceGetQueue(device, &queue);
     ASSERT_EQ(result, GFX_RESULT_SUCCESS);
