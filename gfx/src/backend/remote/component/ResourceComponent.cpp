@@ -70,10 +70,13 @@ GfxResult ResourceComponent::bufferMapAsync(GfxBuffer buffer, uint64_t offset, u
 GfxResult ResourceComponent::bufferUnmap(GfxBuffer buffer) const
 {
     auto* object = client::toObject<client::Buffer>(buffer);
+    // A read mapping goes back empty, as on WebGPU its writes do not reach the buffer
+    const bool readOnly = (object->info.usage & GFX_BUFFER_USAGE_MAP_READ) && !(object->info.usage & GFX_BUFFER_USAGE_MAP_WRITE);
+    const uint64_t size = readOnly ? 0 : object->mapping.size();
     const GfxResult result = object->connection.post(protocol::Command::BufferUnmap, [&](protocol::Writer& writer) {
         writer.value(object->id);
-        writer.value(uint64_t{ object->mapping.size() });
-        writer.bytes(object->mapping.data(), object->mapping.size());
+        writer.value(size);
+        writer.bytes(object->mapping.data(), size);
     });
     object->mapping.clear();
     return result;
