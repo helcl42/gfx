@@ -53,6 +53,9 @@ std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const F
 // build has no encoding for
 bool parseFrameEncoding(const char* name, FrameEncoding& encoding);
 
+// False for an encoding this build lacks
+bool linkFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding);
+
 } // namespace gfx::backend::remote::codec
 
 #endif // GFX_BACKEND_REMOTE_CODEC_FRAME_CODEC_H

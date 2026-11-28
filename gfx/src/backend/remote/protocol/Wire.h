@@ -127,6 +127,10 @@ enum class Command : uint16_t {
 
     DeviceCreateQuerySet,
     QuerySetDestroy,
+
+    DeviceCreateLink,
+    DeviceLinkDestroy,
+    DeviceLinkTransfer,
 };
 
 // Server to client: [uint32 payload size][uint8 kind][payload]

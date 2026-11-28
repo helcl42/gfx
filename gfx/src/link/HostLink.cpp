@@ -1,0 +1,41 @@
+#include "link/HostLink.h"
+
+namespace gfx::link {
+
+GfxResult HostLink::create(const LinkInfo& info, std::unique_ptr<Link>& outLink)
+{
+    std::unique_ptr<HostLink> link(new HostLink());
+    // One readback buffer: each transfer waits for its read
+    GfxResult result = Source::create(info.source, info.plan.read, info.plan.size, 1, link->m_source);
+    if (result == GFX_RESULT_SUCCESS) {
+        result = Destination::create(info.destination, info.plan.write, info.plan.size, info.transfersInFlight, link->m_destination);
+    }
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    outLink = std::move(link);
+    return GFX_RESULT_SUCCESS;
+}
+
+GfxResult HostLink::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
+{
+    uint32_t readback = 0;
+    GfxResult result = m_source->read({ descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount }, readback);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    result = gfxFenceWait(m_source->fence(readback), GFX_TIMEOUT_INFINITE);
+    const uint8_t* bytes = nullptr;
+    if (result == GFX_RESULT_SUCCESS) {
+        result = m_source->map(readback, bytes);
+    }
+    if (result == GFX_RESULT_SUCCESS) {
+        result = m_destination->write(bytes,
+            { descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount },
+            { descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount }, descriptor.signalFence);
+    }
+    const GfxResult released = m_source->release(readback);
+    return result == GFX_RESULT_SUCCESS ? released : result;
+}
+
+} // namespace gfx::link

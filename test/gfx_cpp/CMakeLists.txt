@@ -14,6 +14,7 @@ add_executable(gfx_cpp_api_test
     api/ComputePassEncoderTest.cpp
     api/ComputePipelineTest.cpp
     api/ConstantTest.cpp
+    api/DeviceLinkTest.cpp
     api/DeviceTest.cpp
     api/FenceTest.cpp
     api/FramebufferTest.cpp

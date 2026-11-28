@@ -977,6 +977,11 @@ typedef enum {
     GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR = 30,
     GFX_STRUCTURE_TYPE_RENDER_BUNDLE_ENCODER_DESCRIPTOR = 31,
     GFX_STRUCTURE_TYPE_NATIVE_LAYERS_DESCRIPTOR = 32,
+    GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR = 33,
+    GFX_STRUCTURE_TYPE_BUFFER_TO_TEXTURE_LINK_DESCRIPTOR = 34,
+    GFX_STRUCTURE_TYPE_TEXTURE_TO_BUFFER_LINK_DESCRIPTOR = 35,
+    GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR = 36,
+    GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR = 37,
     GFX_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } GfxStructureType;
 
@@ -1036,6 +1041,7 @@ typedef struct GfxSemaphore_T* GfxSemaphore;
 typedef struct GfxRenderPass_T* GfxRenderPass;
 typedef struct GfxFramebuffer_T* GfxFramebuffer;
 typedef struct GfxQuerySet_T* GfxQuerySet;
+typedef struct GfxDeviceLink_T* GfxDeviceLink;
 
 // ============================================================================
 // Callback Function Types
@@ -1889,6 +1895,96 @@ typedef struct {
 } GfxPresentDescriptor;
 
 // ============================================================================
+// Device Links
+// ============================================================================
+
+// A device link repeats one copy between two devices, which may use different backends:
+// - Each transfer copies the source's current contents; one destination per link
+// - Remote <-> local links travel encoded as encoding says; other links go through host memory as raw bytes
+// - Texture-to-texture: one single-sampled format that buffer copies carry both ways (of depth and stencil,
+//   DEPTH16_UNORM and STENCIL8)
+// - Buffer ranges are whole multiples of 4 bytes
+typedef enum {
+    GFX_LINK_ENCODING_DEFAULT = 0,
+    GFX_LINK_ENCODING_RAW = 1,
+    GFX_LINK_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous transfer
+    GFX_LINK_ENCODING_MAX_ENUM = 0x7FFFFFFF
+} GfxLinkEncoding;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyBufferToBufferDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxLinkEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxBufferToBufferLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyBufferToTextureDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxLinkEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxBufferToTextureLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyTextureToBufferDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxLinkEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxTextureToBufferLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyTextureToTextureDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxLinkEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxTextureToTextureLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+
+    // Source device, waited on before reading
+    const GfxSemaphore* waitSemaphores;
+    const uint64_t* waitValues; // For timeline semaphores, NULL for binary
+    uint32_t waitSemaphoreCount;
+
+    // Destination device, waited on before writing
+    const GfxSemaphore* destinationWaitSemaphores;
+    const uint64_t* destinationWaitValues; // For timeline semaphores, NULL for binary
+    uint32_t destinationWaitSemaphoreCount;
+
+    // Destination device, signaled once written
+    const GfxSemaphore* signalSemaphores;
+    const uint64_t* signalValues; // For timeline semaphores, NULL for binary
+    uint32_t signalSemaphoreCount;
+    GfxFence signalFence;
+} GfxDeviceLinkTransferDescriptor;
+
+// ============================================================================
 // Platform Specific
 // ============================================================================
 
@@ -2224,6 +2320,17 @@ GFX_API GfxResult gfxSemaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValu
 // QuerySet functions
 GFX_API GfxResult gfxDeviceCreateQuerySet(GfxDevice device, const GfxQuerySetDescriptor* descriptor, GfxQuerySet* outQuerySet);
 GFX_API GfxResult gfxQuerySetDestroy(GfxQuerySet querySet);
+
+// Device link functions
+// Destroy a link before either of its devices
+GFX_API GfxResult gfxCreateBufferToBufferLink(const GfxBufferToBufferLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+GFX_API GfxResult gfxCreateBufferToTextureLink(const GfxBufferToTextureLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+GFX_API GfxResult gfxCreateTextureToBufferLink(const GfxTextureToBufferLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+GFX_API GfxResult gfxCreateTextureToTextureLink(const GfxTextureToTextureLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+// Waits for transfers in flight
+GFX_API GfxResult gfxDeviceLinkDestroy(GfxDeviceLink link);
+// descriptor may be NULL
+GFX_API GfxResult gfxDeviceLinkTransfer(GfxDeviceLink link, const GfxDeviceLinkTransferDescriptor* descriptor);
 
 // ============================================================================
 // Utility Functions

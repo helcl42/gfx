@@ -1,9 +1,12 @@
 #include "backend/Factory.h"
 #include "backend/Manager.h"
 #include "common/Logger.h"
+#include "link/HostLink.h"
+#include "link/Link.h"
 #include "util/Utils.h"
 
 #ifdef GFX_ENABLE_REMOTE
+#include "backend/remote/client/Link.h"
 #include "backend/remote/server/Server.h"
 #endif
 
@@ -91,6 +94,47 @@
         *out##TypeName = gfx::backend::BackendManager::instance().wrap(backendType, native##TypeName);                                     \
         return GFX_RESULT_SUCCESS;                                                                                                         \
     }
+
+namespace {
+
+template <typename Descriptor>
+GfxResult createDeviceLink(const Descriptor* descriptor, GfxDeviceLink* outLink)
+{
+    if (!descriptor || !outLink) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    gfx::link::LinkInfo info{};
+    GfxResult result = gfx::link::describe(*descriptor, info);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    auto& manager = gfx::backend::BackendManager::instance();
+    const GfxBackend source = manager.getBackendType(info.source.device);
+    const GfxBackend destination = manager.getBackendType(info.destination.device);
+    if (source == GFX_BACKEND_AUTO || destination == GFX_BACKEND_AUTO
+        || manager.getBackendType(info.source.queue) != source || manager.getBackendType(info.destination.queue) != destination) {
+        return GFX_RESULT_ERROR_NOT_FOUND;
+    }
+
+    std::unique_ptr<gfx::link::Link> link;
+#ifdef GFX_ENABLE_REMOTE
+    // Remote <-> local links go through the remote backend
+    if ((source == GFX_BACKEND_REMOTE) != (destination == GFX_BACKEND_REMOTE)) {
+        result = gfx::backend::remote::client::Link::create(info, source == GFX_BACKEND_REMOTE, link);
+    } else {
+        result = gfx::link::HostLink::create(info, link);
+    }
+#else
+    result = gfx::link::HostLink::create(info, link);
+#endif
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    *outLink = gfx::link::toHandle(link.release());
+    return GFX_RESULT_SUCCESS;
+}
+
+} // namespace
 
 // ============================================================================
 // C API Implementation
@@ -1616,6 +1660,49 @@ GfxResult gfxSemaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue)
 DEVICE_CREATE_FUNC(QuerySet, QuerySet)
 
 DESTROY_FUNC(QuerySet, querySet)
+
+// ============================================================================
+// Device Link Functions
+// ============================================================================
+
+GfxResult gfxCreateBufferToBufferLink(const GfxBufferToBufferLinkDescriptor* descriptor, GfxDeviceLink* outLink)
+{
+    return createDeviceLink(descriptor, outLink);
+}
+
+GfxResult gfxCreateBufferToTextureLink(const GfxBufferToTextureLinkDescriptor* descriptor, GfxDeviceLink* outLink)
+{
+    return createDeviceLink(descriptor, outLink);
+}
+
+GfxResult gfxCreateTextureToBufferLink(const GfxTextureToBufferLinkDescriptor* descriptor, GfxDeviceLink* outLink)
+{
+    return createDeviceLink(descriptor, outLink);
+}
+
+GfxResult gfxCreateTextureToTextureLink(const GfxTextureToTextureLinkDescriptor* descriptor, GfxDeviceLink* outLink)
+{
+    return createDeviceLink(descriptor, outLink);
+}
+
+GfxResult gfxDeviceLinkDestroy(GfxDeviceLink link)
+{
+    if (!link) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    delete gfx::link::toLink(link);
+    return GFX_RESULT_SUCCESS;
+}
+
+GfxResult gfxDeviceLinkTransfer(GfxDeviceLink link, const GfxDeviceLinkTransferDescriptor* descriptor)
+{
+    if (!link || (descriptor && descriptor->sType != GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR)) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    GfxDeviceLinkTransferDescriptor none{};
+    none.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR;
+    return gfx::link::toLink(link)->transfer(descriptor ? *descriptor : none);
+}
 
 // ============================================================================
 // Utility Functions
