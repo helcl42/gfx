@@ -74,7 +74,7 @@ GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, con
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
     if (!object->presenter) {
-        object->presenter = client::Presenter::create();
+        object->presenter = client::Presenter::create(object->debugEnabled);
         if (!object->presenter) {
             return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
         }

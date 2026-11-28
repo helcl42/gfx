@@ -68,6 +68,7 @@ struct Instance : Object {
 
     std::unique_ptr<Connection> ownedConnection;
     bool surfaceEnabled{};
+    bool debugEnabled{};
     std::vector<std::unique_ptr<Adapter>> adapters;
     std::unique_ptr<Presenter> presenter;
 };

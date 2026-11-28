@@ -28,7 +28,7 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<Presenter> Presenter::create()
+std::unique_ptr<Presenter> Presenter::create(bool debug)
 {
     const GfxBackend backend = presenterBackend();
     if (!succeeded(gfxLoadBackend(backend), "loading the backend")) {
@@ -36,14 +36,14 @@ std::unique_ptr<Presenter> Presenter::create()
     }
 
     std::unique_ptr<Presenter> presenter(new Presenter());
-    const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE };
+    const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE, GFX_INSTANCE_EXTENSION_DEBUG };
     GfxInstanceDescriptor instanceDescriptor{};
     instanceDescriptor.sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR;
     instanceDescriptor.backend = backend;
     instanceDescriptor.applicationName = "gfx remote presenter";
     instanceDescriptor.applicationVersion = 1;
     instanceDescriptor.enabledExtensions = instanceExtensions;
-    instanceDescriptor.enabledExtensionCount = 1;
+    instanceDescriptor.enabledExtensionCount = debug ? 2 : 1;
     GfxAdapterDescriptor adapterDescriptor{};
     adapterDescriptor.sType = GFX_STRUCTURE_TYPE_ADAPTER_DESCRIPTOR;
     adapterDescriptor.preference = GFX_ADAPTER_PREFERENCE_HIGH_PERFORMANCE;
