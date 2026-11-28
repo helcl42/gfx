@@ -93,6 +93,20 @@ TEST_P(GfxBufferTest, CreateDestroyBuffer)
     }
 }
 
+TEST_P(GfxBufferTest, DestroyWhileMapped)
+{
+    GfxBufferDescriptor desc = {};
+    desc.sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR;
+    desc.size = 256;
+    desc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_MAP_WRITE | GFX_BUFFER_USAGE_COPY_SRC);
+    desc.memoryProperties = GFX_FLAGS(GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT);
+    GfxBuffer buffer = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &desc, &buffer), GFX_RESULT_SUCCESS);
+    void* mapped = nullptr;
+    ASSERT_EQ(gfxBufferMap(buffer, 0, desc.size, &mapped), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxBufferDestroy(buffer), GFX_RESULT_SUCCESS);
+}
+
 TEST_P(GfxBufferTest, CreateBufferInvalidArguments)
 {
     GfxBufferDescriptor desc = {};

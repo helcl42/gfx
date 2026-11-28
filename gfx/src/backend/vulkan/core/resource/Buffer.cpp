@@ -61,6 +61,7 @@ Buffer::Buffer(Device* device, VkBuffer buffer, const BufferImportInfo& importIn
 Buffer::~Buffer()
 {
     if (m_ownsResources && m_buffer != VK_NULL_HANDLE) {
+        unmap();
         Allocator::BufferAllocation alloc{ m_buffer, m_allocation };
         m_device->getAllocator()->destroyBuffer(alloc);
     }
