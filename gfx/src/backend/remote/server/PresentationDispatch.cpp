@@ -5,6 +5,8 @@
 
 #include "backend/remote/codec/FrameCodec.h"
 
+#include "common/Logger.h"
+
 #include <span>
 #include <vector>
 
@@ -75,6 +77,7 @@ void Server::createSwapchain(protocol::Reader& reader)
     swapchain.bytesPerRow = codec::frameBytesPerRow(extent.width, format);
     swapchain.encoder = codec::createFrameEncoder(encoding, { extent.width, extent.height, swapchain.bytesPerRow, format });
     if (!swapchain.encoder) {
+        common::Logger::instance().logError("remote server: this build cannot encode frames as encoding {}", static_cast<int>(encoding));
         check(GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
         fail();
         return;
@@ -229,12 +232,15 @@ void Server::finishPresent(Swapchain& swapchain, GfxResult result)
     if (result == GFX_RESULT_SUCCESS) {
         result = gfxBufferMap(readback.buffer, 0, size, &pixels);
     }
+    // Sent before unmapping, so an encoding that keeps the pixels as they are copies nothing
     std::span<const uint8_t> encoded;
     if (result == GFX_RESULT_SUCCESS) {
         encoded = swapchain.encoder->encode(static_cast<const uint8_t*>(pixels));
-        gfxBufferUnmap(readback.buffer);
     }
     sendReply(present.request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
+    if (pixels) {
+        gfxBufferUnmap(readback.buffer);
+    }
 }
 
 bool Server::dispatchPresentation(protocol::Command command, protocol::Reader& reader)
