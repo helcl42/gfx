@@ -39,7 +39,7 @@ struct Address {
 
 Address parseAddress(const std::string& address);
 
-// Each transport adds its scheme to both: tcp://host:port. Null when the address cannot be reached or served
+// Each transport adds its scheme to both: tcp://host:port, ws://host:port. Null when the address cannot be reached or served
 std::unique_ptr<Transport> openTransport(const std::string& address);
 std::unique_ptr<Listener> openListener(const std::string& address);
 

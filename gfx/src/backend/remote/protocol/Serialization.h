@@ -6,8 +6,8 @@
 #include <type_traits>
 
 // One description per struct drives both directions: an Archive either writes the fields (client)
-// or reads them into decoder storage (server). Each struct travels as raw bytes first, then every
-// pointer and handle it holds is written again on its own, so the reader can replace them.
+// or reads them into decoder storage (server). A struct's plain fields travel first, then what each
+// of its pointers and handles holds.
 namespace gfx::backend::remote::protocol {
 
 template <typename F>

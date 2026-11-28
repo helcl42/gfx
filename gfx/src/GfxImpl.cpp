@@ -7,6 +7,8 @@
 
 #ifdef GFX_ENABLE_REMOTE
 #include "backend/remote/client/Link.h"
+#endif
+#ifdef GFX_REMOTE_SERVER
 #include "backend/remote/server/Server.h"
 #endif
 
@@ -261,7 +263,7 @@ GfxResult gfxUnloadAllBackends(void)
 
 GfxResult gfxServeRemote(GfxBackend backend, const char* address)
 {
-#ifdef GFX_ENABLE_REMOTE
+#ifdef GFX_REMOTE_SERVER
     if ((backend != GFX_BACKEND_VULKAN && backend != GFX_BACKEND_WEBGPU) || !address) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }

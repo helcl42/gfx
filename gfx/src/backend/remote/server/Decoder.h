@@ -80,9 +80,11 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount(sizeof(T));
+        count = readCount();
         T* storage = m_arena.make<T>(count);
-        m_reader.bytes(storage, sizeof(T) * count);
+        for (uint32_t i = 0; i < count; ++i) {
+            m_reader.value(storage[i]);
+        }
         items = storage;
     }
 
@@ -93,13 +95,15 @@ public:
             items = nullptr;
             return;
         }
-        if (sizeof(T) * count > m_reader.remaining()) {
+        if (count > m_reader.remaining()) {
             m_reader.fail();
             items = nullptr;
             return;
         }
         T* storage = m_arena.make<T>(count);
-        m_reader.bytes(storage, sizeof(T) * count);
+        for (uint32_t i = 0; i < count; ++i) {
+            m_reader.value(storage[i]);
+        }
         items = storage;
     }
 
@@ -109,7 +113,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount(sizeof(uint64_t));
+        count = readCount();
         H* storage = m_arena.make<H>(count);
         for (uint32_t i = 0; i < count; ++i) {
             handle(storage[i]);
@@ -122,7 +126,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount(sizeof(uint32_t));
+        count = readCount();
         const char** storage = m_arena.make<const char*>(count);
         for (uint32_t i = 0; i < count; ++i) {
             string(storage[i]);
@@ -136,7 +140,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount(1);
+        count = readCount();
         T* storage = m_arena.make<T>(count);
         for (uint32_t i = 0; i < count; ++i) {
             each(storage[i]);
@@ -196,10 +200,11 @@ private:
         return false;
     }
 
-    uint32_t readCount(size_t elementSize)
+    // Each element takes at least a byte
+    uint32_t readCount()
     {
         const auto count = m_reader.value<uint32_t>();
-        if (count * elementSize > m_reader.remaining()) {
+        if (count > m_reader.remaining()) {
             m_reader.fail();
             return 0;
         }

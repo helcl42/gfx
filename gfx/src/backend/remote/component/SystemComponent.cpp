@@ -2,9 +2,11 @@
 
 #include "backend/remote/client/Calls.h"
 #include "backend/remote/protocol/Handshake.h"
+#include "backend/remote/transport/Transport.h"
+#ifdef GFX_REMOTE_SERVER
 #include "backend/remote/server/Server.h"
 #include "backend/remote/transport/Loopback.h"
-#include "backend/remote/transport/Transport.h"
+#endif
 
 #include "common/Logger.h"
 
@@ -19,11 +21,13 @@ namespace gfx::backend::remote::component {
 
 namespace {
 
+#ifdef GFX_REMOTE_SERVER
     GfxBackend serverBackend()
     {
         const char* name = std::getenv("GFX_REMOTE_BACKEND");
         return name && std::strcmp(name, "webgpu") == 0 ? GFX_BACKEND_WEBGPU : GFX_BACKEND_VULKAN;
     }
+#endif
 
     bool greeted(transport::Transport& stream, const char* serverName)
     {
@@ -49,7 +53,7 @@ namespace {
     // The connection a new instance talks over; null when no server answers.
     // GFX_REMOTE is the server's address (see transport::openTransport); unset or "loopback" serves in this process on
     // GFX_REMOTE_BACKEND (vulkan, webgpu). GFX_REMOTE_SYNC=1 makes every call wait for the server's result, =0 batches;
-    // loopback defaults to 1, TCP to 0
+    // loopback defaults to 1, TCP to 0; a browser needs GFX_REMOTE
     std::unique_ptr<client::Connection> openConnection()
     {
         const char* address = std::getenv("GFX_REMOTE");
@@ -66,6 +70,7 @@ namespace {
             return std::make_unique<client::Connection>(std::move(stream), std::thread(), isSynchronous(false));
         }
 
+#ifdef GFX_REMOTE_SERVER
         auto [clientEnd, serverEnd] = transport::createLoopback();
         std::thread thread([stream = std::move(serverEnd), backend = serverBackend()]() mutable {
             server::Server(std::move(stream), backend).run();
@@ -76,6 +81,10 @@ namespace {
             return nullptr;
         }
         return std::make_unique<client::Connection>(std::move(clientEnd), std::move(thread), isSynchronous(true));
+#else
+        common::Logger::instance().logError("remote: set GFX_REMOTE to the server's address");
+        return nullptr;
+#endif
     }
 
 } // namespace
@@ -229,8 +238,10 @@ GfxResult SystemComponent::adapterEnumerateQueueFamilies(GfxAdapter adapter, uin
     const GfxResult result = object->connection.call(
         protocol::Command::AdapterEnumerateQueueFamilies, [&](protocol::Writer& writer) { writer.value(object->id); },
         [&](protocol::Reader& reader) {
-            families.resize(std::min<size_t>(reader.value<uint32_t>(), reader.remaining() / sizeof(GfxQueueFamilyProperties)));
-            reader.bytes(families.data(), sizeof(GfxQueueFamilyProperties) * families.size());
+            families.resize(std::min<size_t>(reader.value<uint32_t>(), reader.remaining()));
+            for (GfxQueueFamilyProperties& family : families) {
+                reader.value(family);
+            }
         });
     if (result != GFX_RESULT_SUCCESS) {
         return result;
