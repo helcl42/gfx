@@ -28,6 +28,7 @@ add_executable(gfx_api_test
     api/FenceTest.cpp
     api/SemaphoreTest.cpp
     api/QuerySetTest.cpp
+    api/DeviceLinkTest.cpp
     api/UtilTest.cpp
     api/ValidationEnforcement.cpp
     api/SurfaceTest.cpp

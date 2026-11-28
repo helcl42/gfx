@@ -34,6 +34,8 @@ bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect);
 
 // Bytes per texel (per block if compressed) of an aspect in a buffer; 0 if the format lacks it
 uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect);
+// Bytes a buffer<->texture copy covers from its buffer offset, levels back to back; 0 for an empty extent
+uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D, GfxExtent3D extent, uint32_t mipLevelCount, uint32_t bytesPerRow, uint32_t rowsPerImage);
 
 // Descriptor chain utilities
 bool isPreciseOcclusionQuery(const GfxQuerySetDescriptor* descriptor);

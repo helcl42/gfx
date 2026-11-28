@@ -37,6 +37,11 @@ DeviceImpl::DeviceImpl(GfxDevice h)
     m_queue = std::make_shared<QueueImpl>(queueHandle);
 }
 
+GfxDevice DeviceImpl::getHandle() const
+{
+    return m_handle;
+}
+
 void* DeviceImpl::getNativeHandle() const
 {
     void* handle = nullptr;

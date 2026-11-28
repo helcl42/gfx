@@ -446,6 +446,42 @@ To add a transport, implement `Transport` and `Listener` in
 [transport/](gfx/src/backend/remote/transport) and give them a scheme in `Transport.cpp`; to add a frame encoding, give it a `FrameEncoding`, an encoder and a
 decoder in [codec/](gfx/src/backend/remote/codec), and a line in each of `FrameCodec.cpp`'s factories and names.
 
+## Device Links
+
+A device link repeats one copy between two devices, e.g. render on a remote GPU and compose locally. Its
+descriptor embeds one of the four copy descriptors and names a device and a queue on each side; the backends may differ.
+
+```c
+GfxTextureToTextureLinkDescriptor linkDescriptor = {
+    .sType = GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR,
+    .copy = {
+        .source = remoteColor, .sourceFinalLayout = GFX_TEXTURE_LAYOUT_COLOR_ATTACHMENT,
+        .destination = localColor, .destinationFinalLayout = GFX_TEXTURE_LAYOUT_SHADER_READ_ONLY,
+        .extent = { width, height, 1 }, .mipLevelCount = 1,
+    },
+    .sourceDevice = remoteDevice, .sourceQueue = remoteQueue,
+    .destinationDevice = localDevice, .destinationQueue = localQueue,
+};
+GfxDeviceLink link;
+gfxCreateTextureToTextureLink(&linkDescriptor, &link);
+
+// Each frame: wait for the remote render, signal the local composition
+GfxDeviceLinkTransferDescriptor transfer = {
+    .sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR,
+    .waitSemaphores = &remoteRendered, .waitSemaphoreCount = 1, // source device
+    .signalSemaphores = &localReady, .signalSemaphoreCount = 1, // destination device
+};
+gfxDeviceLinkTransfer(link, &transfer);
+```
+
+- Remote <-> local links go through the remote backend, encoded (`DELTA_LZ4` by default). A download waits for its
+  bytes; an upload returns once they are sent.
+- Other links go through host memory as raw bytes. On one device a plain copy is faster.
+- One destination per link: double buffering takes two links. `transfersInFlight` (default 2) bounds the copies
+  still running before a transfer waits.
+- Texture-to-texture links need one format that buffer copies carry both ways (of depth and stencil,
+  `DEPTH16_UNORM` and `STENCIL8`). Buffer ranges are multiples of 4 bytes.
+
 ## Error Handling
 
 ### C API - Explicit Error Codes
