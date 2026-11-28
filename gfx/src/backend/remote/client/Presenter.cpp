@@ -30,6 +30,22 @@ namespace {
         return true;
     }
 
+    // The server's channel order, sRGB exactly when the window is, so the window shows the frame's bytes unchanged
+    GfxFormat frameFormat(GfxFormat server, GfxFormat window)
+    {
+        const bool srgb = window == GFX_FORMAT_R8G8B8A8_UNORM_SRGB || window == GFX_FORMAT_B8G8R8A8_UNORM_SRGB;
+        switch (server) {
+        case GFX_FORMAT_R8G8B8A8_UNORM:
+        case GFX_FORMAT_R8G8B8A8_UNORM_SRGB:
+            return srgb ? GFX_FORMAT_R8G8B8A8_UNORM_SRGB : GFX_FORMAT_R8G8B8A8_UNORM;
+        case GFX_FORMAT_B8G8R8A8_UNORM:
+        case GFX_FORMAT_B8G8R8A8_UNORM_SRGB:
+            return srgb ? GFX_FORMAT_B8G8R8A8_UNORM_SRGB : GFX_FORMAT_B8G8R8A8_UNORM;
+        default:
+            return server;
+        }
+    }
+
 } // namespace
 
 std::unique_ptr<Presenter> Presenter::create(bool debug)
@@ -251,12 +267,12 @@ std::unique_ptr<Display> Display::create(const Presenter& presenter, GfxSurface 
     frameDescriptor.arrayLayerCount = 1;
     frameDescriptor.mipLevelCount = 1;
     frameDescriptor.sampleCount = GFX_SAMPLE_COUNT_1;
-    frameDescriptor.format = display->m_info.format;
+    frameDescriptor.format = frameFormat(descriptor.format, display->m_info.format);
     frameDescriptor.usage = GFX_TEXTURE_USAGE_COPY_DST | GFX_TEXTURE_USAGE_TEXTURE_BINDING;
     GfxTextureViewDescriptor frameViewDescriptor{};
     frameViewDescriptor.sType = GFX_STRUCTURE_TYPE_TEXTURE_VIEW_DESCRIPTOR;
     frameViewDescriptor.viewType = GFX_TEXTURE_VIEW_TYPE_2D;
-    frameViewDescriptor.format = display->m_info.format;
+    frameViewDescriptor.format = frameDescriptor.format;
     frameViewDescriptor.mipLevelCount = 1;
     frameViewDescriptor.arrayLayerCount = 1;
     frameViewDescriptor.aspect = GFX_TEXTURE_ASPECT_ALL;
