@@ -12,9 +12,10 @@ namespace gfx::backend::remote::codec {
 
 // How a swapchain's frames travel from the server to the client, picked when the swapchain is created.
 // Another encoding is a value here, its encoder and decoder in files of their own, and a line in each of
-// FrameCodec.cpp's factories and in its names for GFX_REMOTE_ENCODING
+// FrameCodec.cpp's factories and in its names for GFX_REMOTE_ENCODING; one that needs a library gets a CMake option
 enum class FrameEncoding : uint8_t {
-    DeltaLz4 = 1,
+    Raw = 1,
+    DeltaLz4 = 2, // BUILD_REMOTE_LZ4
 };
 
 // What both ends know of a swapchain's frames
@@ -32,7 +33,7 @@ class FrameEncoder {
 public:
     virtual ~FrameEncoder() = default;
 
-    // Takes bytesPerRow * height bytes; the returned bytes stay valid until the next call
+    // Takes bytesPerRow * height bytes; the returned bytes stay valid until the next call, and no longer than pixels
     virtual std::span<const uint8_t> encode(const uint8_t* pixels) = 0;
 };
 
@@ -48,7 +49,8 @@ public:
 std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const FrameLayout& layout);
 std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const FrameLayout& layout);
 
-// "delta-lz4"; a null or empty name is the default. False for a name no encoding has
+// "raw" or "delta-lz4"; a null or empty name is the default, delta-lz4 where it is built. False for a name this
+// build has no encoding for
 bool parseFrameEncoding(const char* name, FrameEncoding& encoding);
 
 } // namespace gfx::backend::remote::codec

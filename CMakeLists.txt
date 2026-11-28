@@ -34,6 +34,8 @@ else()
     set(GFX_REMOTE_BACKEND_DEFAULT OFF)
 endif()
 option(BUILD_REMOTE_BACKEND "Build the remote backend (renders on a server, shows the frames locally)" ${GFX_REMOTE_BACKEND_DEFAULT})
+# Frame encodings that need a library of their own; raw always comes with the remote backend
+option(BUILD_REMOTE_LZ4 "Let the remote backend send frames LZ4-compressed (fetches lz4)" ON)
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" ON)
 option(ENABLE_ASAN "Enable Address Sanitizer" OFF)
 option(ENABLE_UBSAN "Enable Undefined Behavior Sanitizer" OFF)
@@ -475,26 +477,33 @@ endif()
 
 if(BUILD_REMOTE_BACKEND)
     find_package(Threads REQUIRED)
-    include(FetchContent)
-    FetchContent_Declare(
-        lz4
-        GIT_REPOSITORY https://github.com/lz4/lz4.git
-        GIT_TAG v1.10.0
-        GIT_SHALLOW TRUE
-    )
-    # lz4 keeps its CMake build in build/cmake, so this only downloads it; lz4.c compiles into gfx
-    FetchContent_MakeAvailable(lz4)
-    set(GFX_LZ4_INCLUDE_DIR ${lz4_SOURCE_DIR}/lib)
-    # Every frame goes through it, so it stays optimized in debug builds too
-    if(NOT MSVC)
-        set_source_files_properties(${GFX_LZ4_INCLUDE_DIR}/lz4.c PROPERTIES COMPILE_OPTIONS -O2)
+    if(BUILD_REMOTE_LZ4)
+        include(FetchContent)
+        FetchContent_Declare(
+            lz4
+            GIT_REPOSITORY https://github.com/lz4/lz4.git
+            GIT_TAG v1.10.0
+            GIT_SHALLOW TRUE
+        )
+        # lz4 keeps its CMake build in build/cmake, so this only downloads it; lz4.c compiles into gfx
+        FetchContent_MakeAvailable(lz4)
+        set(GFX_LZ4_INCLUDE_DIR ${lz4_SOURCE_DIR}/lib)
+        # Every frame goes through it, so it stays optimized in debug builds too, and its symbols stay inside gfx,
+        # away from an app's own LZ4 (a Windows DLL exports only what it marks, so there is nothing to hide there)
+        if(NOT MSVC)
+            set_source_files_properties(${GFX_LZ4_INCLUDE_DIR}/lz4.c PROPERTIES COMPILE_OPTIONS "-O2;-fvisibility=hidden")
+        endif()
+        list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/codec/DeltaLz4.cpp
+            ${GFX_LZ4_INCLUDE_DIR}/lz4.c
+        )
     endif()
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
         gfx/src/backend/remote/client/Connection.cpp
         gfx/src/backend/remote/client/Presenter.cpp
-        gfx/src/backend/remote/codec/DeltaLz4.cpp
         gfx/src/backend/remote/codec/FrameCodec.cpp
+        gfx/src/backend/remote/codec/Raw.cpp
         gfx/src/backend/remote/component/CommandComponent.cpp
         gfx/src/backend/remote/component/ComputeComponent.cpp
         gfx/src/backend/remote/component/PresentationComponent.cpp
@@ -518,7 +527,6 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/transport/Loopback.cpp
         gfx/src/backend/remote/transport/Tcp.cpp
         gfx/src/backend/remote/transport/Transport.cpp
-        ${GFX_LZ4_INCLUDE_DIR}/lz4.c
     )
 endif()
 
@@ -548,8 +556,12 @@ target_include_directories(gfx
 
 if(BUILD_REMOTE_BACKEND)
     target_link_libraries(gfx PUBLIC Threads::Threads)
-    target_include_directories(gfx PRIVATE ${GFX_LZ4_INCLUDE_DIR})
     target_compile_definitions(gfx PUBLIC GFX_ENABLE_REMOTE=1)
+    if(BUILD_REMOTE_LZ4)
+        target_include_directories(gfx PRIVATE ${GFX_LZ4_INCLUDE_DIR})
+        # LZ4LIB_VISIBILITY empty, so lz4.h does not force its symbols visible again
+        target_compile_definitions(gfx PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
+    endif()
     if(WIN32)
         target_link_libraries(gfx PRIVATE ws2_32)
     endif()
@@ -886,8 +898,11 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
         # Apply same configuration as main gfx library
         if(BUILD_REMOTE_BACKEND)
             target_link_libraries(gfx_objects PUBLIC Threads::Threads)
-            target_include_directories(gfx_objects PRIVATE ${GFX_LZ4_INCLUDE_DIR})
             target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_REMOTE=1)
+            if(BUILD_REMOTE_LZ4)
+                target_include_directories(gfx_objects PRIVATE ${GFX_LZ4_INCLUDE_DIR})
+                target_compile_definitions(gfx_objects PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
+            endif()
             if(WIN32)
                 target_link_libraries(gfx_objects PUBLIC ws2_32)
             endif()
