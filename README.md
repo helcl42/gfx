@@ -440,6 +440,8 @@ as Vulkan and WebGPU.
 Browsers connect over WebSocket: run the server with `--listen ws://0.0.0.0:7381` and open a web example with
 `?backend=remote&remote=ws://gpu-host:7381`. A page served over HTTPS from another host needs `wss://`, so a TLS proxy
 in front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need it.
+A Vulkan server needs SPIR-V: the web examples carry it when the web build finds a native `tint` (`build/dawn/tint`,
+or `-DGFX_TINT=/path/to/tint`).
 
 A server built with `gfxServeRemote(backend, address)` behaves like `gfx_remote_server`. Anyone who can reach the
 server runs GPU work on it, so serve other networks only where they are trusted. Client and server must be built

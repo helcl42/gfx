@@ -40,13 +40,25 @@ if(NOT BUILD_FOR_WEB AND NOT ANDROID AND NOT IOS)
     endif()
 endif()
 
-# Gives a native example its own directory holding the executable, its WGSL shaders with their
-# SPIR-V compiled by tint, and its textures, so no two examples write the same files
+# A web build has no tint of its own: a native one compiles the SPIR-V a Vulkan remote server needs
+if(BUILD_FOR_WEB)
+    find_program(GFX_TINT tint HINTS "${PROJECT_SOURCE_DIR}/build/dawn" DOC "Native tint for the web examples' SPIR-V")
+    if(NOT GFX_TINT)
+        message(STATUS "Web examples carry WGSL only: set GFX_TINT to a native tint to add SPIR-V")
+    endif()
+endif()
+
+# Gives an example its own directory holding its WGSL shaders with their SPIR-V compiled by tint
+# and its textures, so no two examples write the same files; a web example preloads them
 function(add_example_assets target)
     cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "SHADERS;TEXTURES")
     set(example_dir "${CMAKE_CURRENT_BINARY_DIR}/${target}")
-    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${example_dir}")
-    if(ARG_SHADERS AND NOT BUILD_WEBGPU_BACKEND)
+    if(BUILD_FOR_WEB)
+        set(tint "${GFX_TINT}")
+    elseif(BUILD_WEBGPU_BACKEND)
+        set(tint "$<TARGET_FILE:tint_cmd_tint_cmd>")
+        set(tint_target tint_cmd_tint_cmd)
+    else()
         message(WARNING "No SPIR-V shaders for ${target}: compiling WGSL needs tint from the WebGPU backend")
     endif()
 
@@ -62,14 +74,14 @@ function(add_example_assets target)
         )
         list(APPEND outputs "${wgsl_output}")
 
-        if(BUILD_WEBGPU_BACKEND)
+        if(tint)
             string(REGEX REPLACE "\\.wgsl$" ".spv" spirv_name "${shader_name}")
             set(spirv_output "${example_dir}/shaders/${spirv_name}")
             add_custom_command(
                 OUTPUT "${spirv_output}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${example_dir}/shaders"
-                COMMAND $<TARGET_FILE:tint_cmd_tint_cmd> "${shader}" -o "${spirv_output}" --format spirv --entry-point main
-                DEPENDS "${shader}" tint_cmd_tint_cmd
+                COMMAND "${tint}" "${shader}" -o "${spirv_output}" --format spirv --entry-point main
+                DEPENDS "${shader}" ${tint_target}
                 COMMENT "Compiling WGSL shader for ${target}: ${shader_name} -> ${spirv_name}"
                 VERBATIM
             )
@@ -90,6 +102,17 @@ function(add_example_assets target)
     endforeach()
 
     target_sources(${target} PRIVATE ${outputs})
+    if(BUILD_FOR_WEB)
+        if(ARG_SHADERS)
+            target_link_options(${target} PRIVATE "--preload-file=${example_dir}/shaders@shaders")
+        endif()
+        if(ARG_TEXTURES)
+            target_link_options(${target} PRIVATE "--preload-file=${example_dir}/textures@textures")
+        endif()
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${outputs})
+    else()
+        set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${example_dir}")
+    endif()
 endfunction()
 
 # =============================================================================
@@ -110,14 +133,17 @@ if(BUILD_FOR_WEB)
     # Web Cube Example (Emscripten)
     add_executable(cube_example_web ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/CubeExample.c)
     target_link_libraries(cube_example_web gfx stb_image)
+    add_example_assets(cube_example_web
+        SHADERS
+            ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders/cube_textured.vert.wgsl
+            ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders/cube_textured.frag.wgsl
+        TEXTURES
+            ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/textures/vulkan.png
+    )
     
     # Emscripten-specific flags for web cube example
     target_compile_options(cube_example_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
-    target_link_options(cube_example_web PRIVATE
-        ${WEB_EXAMPLE_LINK_OPTIONS}
-        --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders@shaders
-        --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/cube/textures@textures
-    )
+    target_link_options(cube_example_web PRIVATE ${WEB_EXAMPLE_LINK_OPTIONS})
     
     # Set output to create HTML, JS, and WASM
     set_target_properties(cube_example_web PROPERTIES
@@ -130,13 +156,16 @@ if(BUILD_FOR_WEB)
     # Web Compute Example (Emscripten)
     add_executable(compute_example_web ${CMAKE_CURRENT_SOURCE_DIR}/c/compute/ComputeExample.c)
     target_link_libraries(compute_example_web gfx)
+    add_example_assets(compute_example_web
+        SHADERS
+            ${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders/generate.comp.wgsl
+            ${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders/fullscreen.vert.wgsl
+            ${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders/postprocess.frag.wgsl
+    )
     
     # Emscripten-specific flags for web compute example
     target_compile_options(compute_example_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
-    target_link_options(compute_example_web PRIVATE
-        ${WEB_EXAMPLE_LINK_OPTIONS}
-        --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders@shaders
-    )
+    target_link_options(compute_example_web PRIVATE ${WEB_EXAMPLE_LINK_OPTIONS})
     
     # Set output to create HTML, JS, and WASM
     set_target_properties(compute_example_web PROPERTIES
@@ -150,13 +179,15 @@ if(BUILD_FOR_WEB)
     if(BUILD_CPP_WRAPPER)
         add_executable(cube_example_cpp_web ${CMAKE_CURRENT_SOURCE_DIR}/cpp/cube/CubeExample.cpp)
         target_link_libraries(cube_example_cpp_web gfx_cpp)
+        add_example_assets(cube_example_cpp_web
+            SHADERS
+                ${CMAKE_CURRENT_SOURCE_DIR}/cpp/cube/shaders/cube.vert.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/cpp/cube/shaders/cube.frag.wgsl
+        )
     
     # Emscripten-specific flags for web C++ cube example
     target_compile_options(cube_example_cpp_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
-    target_link_options(cube_example_cpp_web PRIVATE
-        ${WEB_EXAMPLE_LINK_OPTIONS}
-        --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/cpp/cube/shaders@shaders
-    )
+    target_link_options(cube_example_cpp_web PRIVATE ${WEB_EXAMPLE_LINK_OPTIONS})
     
     # Set output to create HTML, JS, and WASM
     set_target_properties(cube_example_cpp_web PROPERTIES
@@ -171,13 +202,16 @@ if(BUILD_FOR_WEB)
     if(BUILD_CPP_WRAPPER)
         add_executable(compute_example_cpp_web ${CMAKE_CURRENT_SOURCE_DIR}/cpp/compute/ComputeExample.cpp)
         target_link_libraries(compute_example_cpp_web gfx_cpp)
+        add_example_assets(compute_example_cpp_web
+            SHADERS
+                ${CMAKE_CURRENT_SOURCE_DIR}/cpp/compute/shaders/generate.comp.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/cpp/compute/shaders/fullscreen.vert.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/cpp/compute/shaders/postprocess.frag.wgsl
+        )
         
         # Emscripten-specific flags for web C++ compute example
         target_compile_options(compute_example_cpp_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
-        target_link_options(compute_example_cpp_web PRIVATE
-            ${WEB_EXAMPLE_LINK_OPTIONS}
-            --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders@shaders
-        )
+        target_link_options(compute_example_cpp_web PRIVATE ${WEB_EXAMPLE_LINK_OPTIONS})
         
         # Set output to create HTML, JS, and WASM
         set_target_properties(compute_example_cpp_web PROPERTIES
