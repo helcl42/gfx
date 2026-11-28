@@ -139,8 +139,17 @@
     <div id="output"></div>
 
     <script type="text/javascript">
+        // ?backend=remote&remote=ws://host:port renders on a remote server
+        var query = new URLSearchParams(window.location.search);
+
         // Configure Emscripten Module before it loads
         var Module = {
+            arguments: query.has('backend') ? ['--backend', query.get('backend')] : [],
+            preRun: [function () {
+                if (query.has('remote')) {
+                    ENV.GFX_REMOTE = query.get('remote');
+                }
+            }],
             canvas: (function () {
                 var canvas = document.getElementById('canvas');
                 // As a default initial behavior, pop up an alert when webgl context is lost.

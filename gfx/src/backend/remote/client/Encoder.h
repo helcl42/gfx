@@ -52,15 +52,17 @@ public:
             return;
         }
         m_writer.value(count);
-        m_writer.bytes(items, sizeof(T) * count);
+        for (uint32_t i = 0; i < count; ++i) {
+            m_writer.value(items[i]);
+        }
     }
 
     template <typename T>
     void optionalValues(const T*& items, uint32_t count)
     {
         m_writer.value(items != nullptr);
-        if (items) {
-            m_writer.bytes(items, sizeof(T) * count);
+        for (uint32_t i = 0; items && i < count; ++i) {
+            m_writer.value(items[i]);
         }
     }
 

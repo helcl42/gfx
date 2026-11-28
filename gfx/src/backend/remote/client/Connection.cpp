@@ -10,15 +10,19 @@ Connection::Connection(std::unique_ptr<transport::Transport> stream, std::thread
     : m_transport(std::move(stream))
     , m_server(std::move(serverThread))
     , m_synchronous(synchronous)
-    , m_reader([this] { readReplies(); })
 {
+#ifndef GFX_HAS_EMSCRIPTEN
+    m_reader = std::thread([this] { readReplies(); });
+#endif
 }
 
 Connection::~Connection()
 {
     flush();
     m_transport->close();
-    m_reader.join();
+    if (m_reader.joinable()) {
+        m_reader.join();
+    }
     if (m_server.joinable()) {
         m_server.join();
     }
@@ -31,6 +35,14 @@ uint64_t Connection::newId()
 }
 
 bool Connection::arrived(uint32_t request)
+{
+#ifdef GFX_HAS_EMSCRIPTEN
+    readUntilArrived(request, false);
+#endif
+    return hasArrived(request);
+}
+
+bool Connection::hasArrived(uint32_t request) const
 {
     std::scoped_lock lock(m_replyMutex);
     return m_lost || m_replies.at(request).has_value();
@@ -97,6 +109,9 @@ uint32_t Connection::expectReply()
 
 bool Connection::awaitReply(uint32_t request, std::vector<uint8_t>& reply)
 {
+#ifdef GFX_HAS_EMSCRIPTEN
+    readUntilArrived(request, true);
+#endif
     std::unique_lock lock(m_replyMutex);
     m_replyArrived.wait(lock, [&] { return m_lost || m_replies.at(request).has_value(); });
     auto awaited = m_replies.extract(request);
@@ -107,45 +122,59 @@ bool Connection::awaitReply(uint32_t request, std::vector<uint8_t>& reply)
     return true;
 }
 
+bool Connection::readMessage()
+{
+    uint8_t header[protocol::MESSAGE_HEADER_SIZE];
+    if (!m_transport->receive(header, sizeof(header))) {
+        return false;
+    }
+    uint32_t size = 0;
+    protocol::MessageKind kind{};
+    std::memcpy(&size, header, sizeof(size));
+    std::memcpy(&kind, header + sizeof(size), sizeof(kind));
+    m_received += protocol::MESSAGE_HEADER_SIZE + size;
+    uint32_t request = 0;
+    if (kind == protocol::MessageKind::Reply) {
+        if (size < sizeof(request) || !m_transport->receive(&request, sizeof(request))) {
+            return false;
+        }
+        size -= sizeof(request);
+    }
+    std::vector<uint8_t> payload(size);
+    if (size > 0 && !m_transport->receive(payload.data(), size)) {
+        return false;
+    }
+
+    if (kind == protocol::MessageKind::Reply) {
+        {
+            std::scoped_lock lock(m_replyMutex);
+            const auto it = m_replies.find(request);
+            if (it != m_replies.end()) {
+                it->second = std::move(payload);
+            }
+        }
+        m_replyArrived.notify_all();
+    } else {
+        protocol::Reader reader(payload.data(), payload.size());
+        const auto command = reader.value<protocol::Command>();
+        const auto result = reader.value<GfxResult>();
+        common::Logger::instance().logError("remote: command {} failed on the server: {}", static_cast<int>(command), gfxResultToString(result));
+    }
+    return true;
+}
+
+void Connection::readUntilArrived(uint32_t request, bool wait)
+{
+    while (!hasArrived(request) && (wait || m_transport->readable(std::chrono::milliseconds(0)))) {
+        if (!readMessage()) {
+            m_lost = true;
+        }
+    }
+}
+
 void Connection::readReplies()
 {
-    for (;;) {
-        uint8_t header[protocol::MESSAGE_HEADER_SIZE];
-        if (!m_transport->receive(header, sizeof(header))) {
-            break;
-        }
-        uint32_t size = 0;
-        protocol::MessageKind kind{};
-        std::memcpy(&size, header, sizeof(size));
-        std::memcpy(&kind, header + sizeof(size), sizeof(kind));
-        m_received += protocol::MESSAGE_HEADER_SIZE + size;
-        uint32_t request = 0;
-        if (kind == protocol::MessageKind::Reply) {
-            if (size < sizeof(request) || !m_transport->receive(&request, sizeof(request))) {
-                break;
-            }
-            size -= sizeof(request);
-        }
-        std::vector<uint8_t> payload(size);
-        if (size > 0 && !m_transport->receive(payload.data(), size)) {
-            break;
-        }
-
-        if (kind == protocol::MessageKind::Reply) {
-            {
-                std::scoped_lock lock(m_replyMutex);
-                const auto it = m_replies.find(request);
-                if (it != m_replies.end()) {
-                    it->second = std::move(payload);
-                }
-            }
-            m_replyArrived.notify_all();
-        } else {
-            protocol::Reader reader(payload.data(), payload.size());
-            const auto command = reader.value<protocol::Command>();
-            const auto result = reader.value<GfxResult>();
-            common::Logger::instance().logError("remote: command {} failed on the server: {}", static_cast<int>(command), gfxResultToString(result));
-        }
+    while (readMessage()) {
     }
     {
         std::scoped_lock lock(m_replyMutex);

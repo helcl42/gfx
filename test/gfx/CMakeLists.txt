@@ -164,6 +164,7 @@ if(BUILD_REMOTE_BACKEND AND NOT BUILD_FOR_WEB)
         internal/backend/remote/codec/FrameCodecTest.cpp
         internal/backend/remote/protocol/HandshakeTest.cpp
         internal/backend/remote/protocol/SerializationTest.cpp
+        internal/backend/remote/protocol/WireTest.cpp
         internal/backend/remote/server/ObjectTableTest.cpp
         internal/backend/remote/server/ServerTest.cpp
         internal/backend/remote/transport/TransportTest.cpp

@@ -3,6 +3,10 @@
 
 #include <gfx/gfx.h>
 
+#include "Fields.h"
+
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -154,7 +158,13 @@ inline constexpr uint32_t NULL_STRING = 0xFFFFFFFFu;
 // The layouts gfxDeviceGetAccessFlagsForLayout answers for, UNDEFINED through PRESENT_SRC
 inline constexpr uint32_t TEXTURE_LAYOUT_COUNT = GFX_TEXTURE_LAYOUT_PRESENT_SRC + 1;
 
-// Both ends must share one ABI: structs travel as raw bytes, then pointers and handles are patched
+// Values travel little-endian, the same on every ABI: structs field by field, scalars as WireScalar, pointers not at all
+static_assert(std::endian::native == std::endian::little);
+
+// long, unsigned long and size_t take 8 bytes on the wire whatever the ABI
+template <typename T>
+using WireScalar = std::conditional_t<std::is_same_v<T, long>, int64_t, std::conditional_t<std::is_same_v<T, unsigned long>, uint64_t, T>>;
+
 class Writer {
 public:
     void bytes(const void* data, size_t size);
@@ -163,8 +173,15 @@ public:
     template <typename T>
     void value(const T& value)
     {
-        static_assert(std::is_trivially_copyable_v<T>);
-        bytes(&value, sizeof(T));
+        if constexpr (requires { writeValue(*this, value); }) {
+            writeValue(*this, value);
+        } else if constexpr (std::is_pointer_v<T>) {
+        } else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
+            const WireScalar<T> scalar = value;
+            bytes(&scalar, sizeof(scalar));
+        } else {
+            forEachField(value, [this](const auto& field) { this->value(field); });
+        }
     }
 
     void patch(size_t offset, uint32_t value);
@@ -186,8 +203,17 @@ public:
     template <typename T>
     void value(T& value)
     {
-        static_assert(std::is_trivially_copyable_v<T>);
-        bytes(&value, sizeof(T));
+        if constexpr (requires { readValue(*this, value); }) {
+            readValue(*this, value);
+        } else if constexpr (std::is_pointer_v<T>) {
+            value = nullptr;
+        } else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
+            WireScalar<T> scalar{};
+            bytes(&scalar, sizeof(scalar));
+            value = static_cast<T>(scalar);
+        } else {
+            forEachField(value, [this](auto& field) { this->value(field); });
+        }
     }
 
     template <typename T>
@@ -208,6 +234,58 @@ private:
     size_t m_offset{};
     bool m_ok{ true };
 };
+
+template <typename T, size_t N>
+void writeValue(Writer& writer, const std::array<T, N>& items)
+{
+    for (const T& item : items) {
+        writer.value(item);
+    }
+}
+
+template <typename T, size_t N>
+void readValue(Reader& reader, std::array<T, N>& items)
+{
+    for (T& item : items) {
+        reader.value(item);
+    }
+}
+
+// Every member of the union fits in its first 4 bytes
+inline void writeValue(Writer& writer, const GfxConstantValue& value)
+{
+    static_assert(sizeof(GfxConstantValue) == sizeof(uint32_t));
+    writer.bytes(&value, sizeof(value));
+}
+
+inline void readValue(Reader& reader, GfxConstantValue& value)
+{
+    reader.bytes(&value, sizeof(value));
+}
+
+// The union's buffer range travels; its handles go through the archive
+inline void writeValue(Writer& writer, const GfxBindGroupEntry& entry)
+{
+    writer.value(entry.binding);
+    writer.value(entry.arrayElement);
+    writer.value(entry.type);
+    if (entry.type == GFX_BIND_GROUP_ENTRY_TYPE_BUFFER) {
+        writer.value(entry.resource.buffer.offset);
+        writer.value(entry.resource.buffer.size);
+    }
+}
+
+inline void readValue(Reader& reader, GfxBindGroupEntry& entry)
+{
+    entry = {};
+    reader.value(entry.binding);
+    reader.value(entry.arrayElement);
+    reader.value(entry.type);
+    if (entry.type == GFX_BIND_GROUP_ENTRY_TYPE_BUFFER) {
+        reader.value(entry.resource.buffer.offset);
+        reader.value(entry.resource.buffer.size);
+    }
+}
 
 // Zeroed storage for one decoded message
 class Arena {

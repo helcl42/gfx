@@ -153,7 +153,9 @@ bool Server::dispatchSystem(protocol::Command command, protocol::Reader& reader)
         }
         reply(result, [&](protocol::Writer& writer) {
             writer.value(count);
-            writer.bytes(families.data(), sizeof(GfxQueueFamilyProperties) * count);
+            for (uint32_t i = 0; i < count; ++i) {
+                writer.value(families[i]);
+            }
         });
         return true;
     }

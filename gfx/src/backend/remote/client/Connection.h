@@ -25,8 +25,8 @@ struct Traffic {
     uint64_t calls;
 };
 
-// The client's end: calls without output are batched unless synchronous; a call sends the batch and waits
-// for its own reply, which a reader thread hands over, so a waiting thread never holds up the others
+// The client's end: calls without output batch unless synchronous; a call waits for its own reply, which a reader
+// thread hands over (in a browser, without threads, the call reads it itself)
 class Connection {
 public:
     // serverThread serves the other end in this process and is joined once the stream closes; empty for a remote server
@@ -108,7 +108,13 @@ private:
     void send();
     uint32_t expectReply();
     bool awaitReply(uint32_t request, std::vector<uint8_t>& reply);
+    // Takes the next message off the stream; false once it ends
+    bool readMessage();
+    // The reader thread's loop
     void readReplies();
+    // Without a reader thread: reads until the reply arrives, or while messages wait
+    void readUntilArrived(uint32_t request, bool wait);
+    bool hasArrived(uint32_t request) const;
 
     static constexpr size_t FLUSH_SIZE = 1 << 20;
 
@@ -120,7 +126,7 @@ private:
     protocol::Writer m_pending;
     uint32_t m_lastRequest{};
 
-    std::mutex m_replyMutex;
+    mutable std::mutex m_replyMutex;
     std::condition_variable m_replyArrived;
     // Requests awaiting a reply, holding it once it has arrived
     std::unordered_map<uint32_t, std::optional<std::vector<uint8_t>>> m_replies;

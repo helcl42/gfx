@@ -13,8 +13,12 @@ namespace {
 
     GfxBackend presenterBackend()
     {
+#ifdef GFX_HAS_EMSCRIPTEN
+        return GFX_BACKEND_WEBGPU;
+#else
         const char* name = std::getenv("GFX_REMOTE_PRESENTER");
         return name && std::strcmp(name, "webgpu") == 0 ? GFX_BACKEND_WEBGPU : GFX_BACKEND_VULKAN;
+#endif
     }
 
     bool succeeded(GfxResult result, const char* what)

@@ -430,12 +430,16 @@ as Vulkan and WebGPU.
 
 | Variable | Meaning |
 |----------|---------|
-| `GFX_REMOTE` | The server's address, `host:port` or `tcp://host:port`; unset or `loopback` serves in this process |
+| `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port` or `ws://host:port`; unset or `loopback` serves in this process |
 | `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
 | `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed, or `raw`, as they are: the reference, at about ten times the bandwidth |
 | `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
+
+Browsers connect over WebSocket: run the server with `--listen ws://0.0.0.0:7381` and open a web example with
+`?backend=remote&remote=ws://gpu-host:7381`. A page served over HTTPS from another host needs `wss://`, so a TLS proxy
+in front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need it.
 
 A server built with `gfxServeRemote(backend, address)` behaves like `gfx_remote_server`. Anyone who can reach the
 server runs GPU work on it, so serve other networks only where they are trusted. Client and server must be built
