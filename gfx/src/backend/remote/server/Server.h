@@ -5,6 +5,9 @@
 #include "backend/remote/codec/FrameCodec.h"
 #include "backend/remote/protocol/Wire.h"
 #include "backend/remote/transport/Transport.h"
+#include "link/Destination.h"
+#include "link/Link.h"
+#include "link/Source.h"
 
 #include <gfx/gfx.h>
 
@@ -61,6 +64,26 @@ private:
         std::unique_ptr<codec::FrameEncoder> encoder;
     };
 
+    // A download's read, replied to once its fence signals
+    struct PendingRead {
+        uint32_t request;
+        uint32_t readback;
+    };
+
+    // A link's side on the server: a download reads and sends encoded bytes, an upload decodes and writes them
+    struct LinkSide {
+        std::unique_ptr<gfx::link::Source> source;
+        std::unique_ptr<codec::FrameEncoder> encoder;
+        uint32_t readbackCount;
+        // Oldest first
+        std::deque<PendingRead> reads;
+
+        std::unique_ptr<gfx::link::Destination> destination;
+        std::unique_ptr<codec::FrameDecoder> decoder;
+        // Last decoded bytes, the delta's base
+        std::vector<uint8_t> bytes;
+    };
+
     // A fence or semaphore wait the server answers once it is met or times out, serving other commands meanwhile:
     // the command that meets it may still be on its way, from another of the client's threads
     struct PendingWait {
@@ -79,6 +102,7 @@ private:
     bool dispatchCommand(protocol::Command command, protocol::Reader& reader);
     bool dispatchSync(protocol::Command command, protocol::Reader& reader);
     bool dispatchQuery(protocol::Command command, protocol::Reader& reader);
+    bool dispatchLink(protocol::Command command, protocol::Reader& reader);
 
     // False when the call must not run; decoded stays null when the client passed no descriptor
     template <typename D>
@@ -91,6 +115,9 @@ private:
     void record(protocol::Reader& reader, GfxResult (*function)(GfxCommandEncoder, const D*));
     template <typename H>
     H object(protocol::Reader& reader) const;
+    // A link side's copy, its staging buffer null
+    template <typename D>
+    bool decodeStep(protocol::Reader& reader, gfx::link::Step& step);
 
     void createInstance(protocol::Reader& reader);
     void createDevice(protocol::Reader& reader);
@@ -101,6 +128,11 @@ private:
     void present(protocol::Reader& reader);
     // Sends the frame of the swapchain's oldest present, whose readback ended with result
     void finishPresent(Swapchain& swapchain, GfxResult result);
+    void createLink(protocol::Reader& reader);
+    void releaseLink(uint64_t id);
+    void transferLink(protocol::Reader& reader);
+    // Replies to the link's oldest read
+    void finishRead(LinkSide& link, GfxResult result);
     // poll is the wait with a zero timeout
     void wait(std::function<GfxResult()> poll, uint64_t timeoutNs);
     // Whether a wait or a present is still to be answered
@@ -131,6 +163,7 @@ private:
     std::chrono::steady_clock::time_point m_polled;
     std::unordered_map<uint64_t, Mapping> m_mappings;
     std::unordered_map<uint64_t, Swapchain> m_swapchains;
+    std::unordered_map<uint64_t, LinkSide> m_links;
     std::vector<uint64_t> m_deviceIds;
 };
 

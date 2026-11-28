@@ -134,7 +134,8 @@ void Server::wait(std::function<GfxResult()> poll, uint64_t timeoutNs)
 
 bool Server::pending() const
 {
-    return !m_waits.empty() || std::any_of(m_swapchains.begin(), m_swapchains.end(), [](const auto& entry) { return !entry.second.presents.empty(); });
+    return !m_waits.empty() || std::any_of(m_swapchains.begin(), m_swapchains.end(), [](const auto& entry) { return !entry.second.presents.empty(); })
+        || std::any_of(m_links.begin(), m_links.end(), [](const auto& entry) { return !entry.second.reads.empty(); });
 }
 
 void Server::pollPending()
@@ -158,6 +159,15 @@ void Server::pollPending()
             finishPresent(swapchain, result);
         }
     }
+    for (auto& [id, link] : m_links) {
+        while (!link.reads.empty()) {
+            const GfxResult result = gfxFenceWait(link.source->fence(link.reads.front().readback), 0);
+            if (result == GFX_RESULT_TIMEOUT) {
+                break;
+            }
+            finishRead(link, result);
+        }
+    }
 }
 
 void Server::releaseLeftovers()
@@ -177,7 +187,7 @@ bool Server::dispatch(protocol::Command command, protocol::Reader& reader)
 {
     return dispatchSystem(command, reader) || dispatchPresentation(command, reader) || dispatchResource(command, reader)
         || dispatchRender(command, reader) || dispatchCompute(command, reader) || dispatchCommand(command, reader)
-        || dispatchSync(command, reader) || dispatchQuery(command, reader);
+        || dispatchSync(command, reader) || dispatchQuery(command, reader) || dispatchLink(command, reader);
 }
 
 GfxResult serve(GfxBackend backend, const std::string& address)

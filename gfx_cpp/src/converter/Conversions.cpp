@@ -9,6 +9,8 @@
 #include "../core/resource/TextureView.h"
 #include "../core/sync/Fence.h"
 #include "../core/sync/Semaphore.h"
+#include "../core/system/Device.h"
+#include "../core/system/Queue.h"
 #include "../core/util/HandleExtractor.h"
 
 #include <stdexcept>
@@ -640,6 +642,115 @@ void convertCopyTextureToTextureDescriptor(const CopyTextureToTextureDescriptor&
     output.destinationFinalLayout = cppLayoutToCLayout(input.destinationFinalLayout);
     output.extent = cppExtent3DToCExtent3D(input.extent);
     output.mipLevelCount = input.mipLevelCount;
+}
+
+namespace {
+
+    // Null handles are left for the C API to reject
+    GfxQueue queueHandle(const std::shared_ptr<Queue>& queue)
+    {
+        if (!queue) {
+            return nullptr;
+        }
+        auto impl = std::dynamic_pointer_cast<QueueImpl>(queue);
+        if (!impl) {
+            throw std::runtime_error("Invalid queue type");
+        }
+        return impl->getHandle();
+    }
+
+    GfxDevice deviceHandle(const std::shared_ptr<Device>& device)
+    {
+        if (!device) {
+            return nullptr;
+        }
+        auto impl = std::dynamic_pointer_cast<DeviceImpl>(device);
+        if (!impl) {
+            throw std::runtime_error("Invalid device type");
+        }
+        return impl->getHandle();
+    }
+
+    template <typename Input, typename Output>
+    void convertLinkFields(const Input& input, GfxStructureType type, Output& output)
+    {
+        output.sType = type;
+        output.pNext = nullptr;
+        output.label = input.label.c_str();
+        output.sourceDevice = deviceHandle(input.sourceDevice);
+        output.sourceQueue = queueHandle(input.sourceQueue);
+        output.destinationDevice = deviceHandle(input.destinationDevice);
+        output.destinationQueue = queueHandle(input.destinationQueue);
+        output.encoding = static_cast<GfxLinkEncoding>(input.encoding);
+        output.transfersInFlight = input.transfersInFlight;
+    }
+
+    void convertSemaphores(const std::vector<std::shared_ptr<Semaphore>>& input, std::vector<GfxSemaphore>& output)
+    {
+        output.clear();
+        for (const auto& semaphore : input) {
+            auto impl = std::dynamic_pointer_cast<SemaphoreImpl>(semaphore);
+            if (!impl) {
+                throw std::runtime_error("Invalid semaphore type");
+            }
+            output.push_back(impl->getHandle());
+        }
+    }
+
+} // namespace
+
+void convertBufferToBufferLinkDescriptor(const BufferToBufferLinkDescriptor& input, GfxBufferToBufferLinkDescriptor& output)
+{
+    output = {};
+    convertCopyBufferToBufferDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR, output);
+}
+
+void convertBufferToTextureLinkDescriptor(const BufferToTextureLinkDescriptor& input, GfxBufferToTextureLinkDescriptor& output)
+{
+    output = {};
+    convertCopyBufferToTextureDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_BUFFER_TO_TEXTURE_LINK_DESCRIPTOR, output);
+}
+
+void convertTextureToBufferLinkDescriptor(const TextureToBufferLinkDescriptor& input, GfxTextureToBufferLinkDescriptor& output)
+{
+    output = {};
+    convertCopyTextureToBufferDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_TEXTURE_TO_BUFFER_LINK_DESCRIPTOR, output);
+}
+
+void convertTextureToTextureLinkDescriptor(const TextureToTextureLinkDescriptor& input, GfxTextureToTextureLinkDescriptor& output)
+{
+    output = {};
+    convertCopyTextureToTextureDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR, output);
+}
+
+void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores)
+{
+    convertSemaphores(input.waitSemaphores, waitSemaphores);
+    convertSemaphores(input.destinationWaitSemaphores, destinationWaitSemaphores);
+    convertSemaphores(input.signalSemaphores, signalSemaphores);
+
+    output = {};
+    output.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR;
+    output.waitSemaphores = waitSemaphores.empty() ? nullptr : waitSemaphores.data();
+    output.waitValues = input.waitValues.empty() ? nullptr : input.waitValues.data();
+    output.waitSemaphoreCount = static_cast<uint32_t>(waitSemaphores.size());
+    output.destinationWaitSemaphores = destinationWaitSemaphores.empty() ? nullptr : destinationWaitSemaphores.data();
+    output.destinationWaitValues = input.destinationWaitValues.empty() ? nullptr : input.destinationWaitValues.data();
+    output.destinationWaitSemaphoreCount = static_cast<uint32_t>(destinationWaitSemaphores.size());
+    output.signalSemaphores = signalSemaphores.empty() ? nullptr : signalSemaphores.data();
+    output.signalValues = input.signalValues.empty() ? nullptr : input.signalValues.data();
+    output.signalSemaphoreCount = static_cast<uint32_t>(signalSemaphores.size());
+    if (input.signalFence) {
+        auto fenceImpl = std::dynamic_pointer_cast<FenceImpl>(input.signalFence);
+        if (!fenceImpl) {
+            throw std::runtime_error("Invalid fence type");
+        }
+        output.signalFence = fenceImpl->getHandle();
+    }
 }
 
 void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor& input, GfxBlitTextureToTextureDescriptor& output)

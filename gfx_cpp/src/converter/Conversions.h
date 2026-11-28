@@ -121,6 +121,13 @@ void convertCopyBufferToBufferDescriptor(const CopyBufferToBufferDescriptor& inp
 void convertCopyBufferToTextureDescriptor(const CopyBufferToTextureDescriptor& input, GfxCopyBufferToTextureDescriptor& output);
 void convertCopyTextureToBufferDescriptor(const CopyTextureToBufferDescriptor& input, GfxCopyTextureToBufferDescriptor& output);
 void convertCopyTextureToTextureDescriptor(const CopyTextureToTextureDescriptor& input, GfxCopyTextureToTextureDescriptor& output);
+
+// Device link conversions
+void convertBufferToBufferLinkDescriptor(const BufferToBufferLinkDescriptor& input, GfxBufferToBufferLinkDescriptor& output);
+void convertBufferToTextureLinkDescriptor(const BufferToTextureLinkDescriptor& input, GfxBufferToTextureLinkDescriptor& output);
+void convertTextureToBufferLinkDescriptor(const TextureToBufferLinkDescriptor& input, GfxTextureToBufferLinkDescriptor& output);
+void convertTextureToTextureLinkDescriptor(const TextureToTextureLinkDescriptor& input, GfxTextureToTextureLinkDescriptor& output);
+void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores);
 void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor& input, GfxBlitTextureToTextureDescriptor& output);
 
 // Pipeline barrier descriptor conversion

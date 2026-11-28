@@ -366,6 +366,12 @@ set(GFX_C_SOURCES
     gfx/src/common/Extensions.cpp
     gfx/src/common/Logger.cpp
     gfx/src/common/Strings.cpp
+    gfx/src/link/Destination.cpp
+    gfx/src/link/HostLink.cpp
+    gfx/src/link/Link.cpp
+    gfx/src/link/Plan.cpp
+    gfx/src/link/Source.cpp
+    gfx/src/link/Staging.cpp
     gfx/src/util/Utils.cpp
     gfx/src/validator/Validations.cpp
 )
@@ -501,6 +507,7 @@ if(BUILD_REMOTE_BACKEND)
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
         gfx/src/backend/remote/client/Connection.cpp
+        gfx/src/backend/remote/client/Link.cpp
         gfx/src/backend/remote/client/Presenter.cpp
         gfx/src/backend/remote/codec/FrameCodec.cpp
         gfx/src/backend/remote/codec/Raw.cpp
@@ -516,6 +523,7 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/protocol/Wire.cpp
         gfx/src/backend/remote/server/CommandDispatch.cpp
         gfx/src/backend/remote/server/ComputeDispatch.cpp
+        gfx/src/backend/remote/server/LinkDispatch.cpp
         gfx/src/backend/remote/server/ObjectTable.cpp
         gfx/src/backend/remote/server/PresentationDispatch.cpp
         gfx/src/backend/remote/server/QueryDispatch.cpp
@@ -749,6 +757,9 @@ if(BUILD_CPP_WRAPPER)
         gfx_cpp/src/core/presentation/Surface.cpp
         gfx_cpp/src/core/presentation/Swapchain.h
         gfx_cpp/src/core/presentation/Swapchain.cpp
+        # Link
+        gfx_cpp/src/core/link/DeviceLink.h
+        gfx_cpp/src/core/link/DeviceLink.cpp
         # System
         gfx_cpp/src/core/system/Queue.h
         gfx_cpp/src/core/system/Queue.cpp

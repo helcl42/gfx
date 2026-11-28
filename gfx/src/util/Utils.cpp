@@ -1,6 +1,8 @@
 #include "util/Utils.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <numeric>
 
 #ifdef GFX_HAS_COCOA
 #include <objc/message.h>
@@ -223,6 +225,33 @@ uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect)
     default:
         return getFormatBlockSize(format);
     }
+}
+
+uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D, GfxExtent3D extent, uint32_t mipLevelCount, uint32_t bytesPerRow, uint32_t rowsPerImage)
+{
+    if (extent.width == 0 || extent.height == 0 || extent.depth == 0) {
+        return 0;
+    }
+    uint32_t blockWidth = 1;
+    uint32_t blockHeight = 1;
+    getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+    const uint32_t texelSize = getCopyTexelSize(format, aspect);
+    // Smallest valid pitch: a multiple of 256 and of the texel size
+    const uint64_t rowAlignment = std::lcm(256u, std::max(texelSize, 1u));
+
+    uint64_t levelOffset = 0;
+    uint64_t size = 0;
+    for (uint32_t level = 0; level < mipLevelCount; ++level) {
+        const auto halve = [level](uint32_t value) { return uint64_t{ std::max(value >> level, 1u) }; };
+        const uint64_t rows = (halve(extent.height) + blockHeight - 1) / blockHeight;
+        const uint64_t images = is3D ? halve(extent.depth) : extent.depth;
+        const uint64_t packedBytesPerRow = (halve(extent.width) + blockWidth - 1) / blockWidth * texelSize;
+        const uint64_t rowPitch = bytesPerRow != 0 ? bytesPerRow : alignUp(packedBytesPerRow, rowAlignment);
+        const uint64_t imageRows = rowsPerImage != 0 ? rowsPerImage : rows;
+        size = levelOffset + rowPitch * imageRows * (images - 1) + rowPitch * (rows - 1) + packedBytesPerRow;
+        levelOffset += rowPitch * imageRows * images;
+    }
+    return size;
 }
 
 bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect)
