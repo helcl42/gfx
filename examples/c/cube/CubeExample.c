@@ -1496,6 +1496,7 @@ static bool loadTexture(CubeApp* app)
         .origin = { 0, 0, 0 },
         .extent = { (uint32_t)width, (uint32_t)height, 1 },
         .mipLevel = 0,
+        .mipLevelCount = 1,
         .finalLayout = GFX_TEXTURE_LAYOUT_SHADER_READ_ONLY
     };
 

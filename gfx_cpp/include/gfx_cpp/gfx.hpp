@@ -1589,12 +1589,13 @@ struct CopyBufferToBufferDescriptor {
 struct CopyBufferToTextureDescriptor {
     std::shared_ptr<Buffer> source;
     uint64_t sourceOffset = 0;
-    uint32_t bytesPerRow = 0; // 0 = tightly packed
+    uint32_t bytesPerRow = 0; // 0 = the smallest valid stride
     uint32_t rowsPerImage = 0; // 0 = tightly packed
     std::shared_ptr<Texture> destination;
     Origin3D origin = {};
     Extent3D extent = {};
     uint32_t mipLevel = 0;
+    uint32_t mipLevelCount = 1;
     uint32_t arrayLayer = 0;
     TextureAspect aspect = TextureAspect::All;
     TextureLayout finalLayout = TextureLayout::Undefined;
@@ -1604,11 +1605,12 @@ struct CopyTextureToBufferDescriptor {
     std::shared_ptr<Texture> source;
     Origin3D origin = {};
     uint32_t mipLevel = 0;
+    uint32_t mipLevelCount = 1;
     uint32_t arrayLayer = 0;
     TextureAspect aspect = TextureAspect::All;
     std::shared_ptr<Buffer> destination;
     uint64_t destinationOffset = 0;
-    uint32_t bytesPerRow = 0; // 0 = tightly packed
+    uint32_t bytesPerRow = 0; // 0 = the smallest valid stride
     uint32_t rowsPerImage = 0; // 0 = tightly packed
     Extent3D extent = {};
     TextureLayout finalLayout = TextureLayout::Undefined;
@@ -1639,6 +1641,7 @@ struct CopyTextureToTextureDescriptor {
     uint32_t destinationArrayLayer = 0;
     TextureLayout destinationFinalLayout = TextureLayout::Undefined;
     Extent3D extent = {};
+    uint32_t mipLevelCount = 1;
 };
 
 struct BlitTextureToTextureDescriptor {

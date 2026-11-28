@@ -1,5 +1,6 @@
 #include "CommonTest.h"
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -434,8 +435,8 @@ TEST_P(GfxCommandEncoderTest, CopyTextureToBufferWithNullDescriptor)
     gfxCommandEncoderDestroy(encoder);
 }
 
-// Multi-row buffer<->texture copies need a 256-byte-aligned row pitch, tightly packed or not
-TEST_P(GfxCommandEncoderTest, BufferTextureCopiesRequireAlignedRowPitch)
+// The row pitch of buffer<->texture copies is a multiple of 256 bytes; 0 rounds the packed row up to one
+TEST_P(GfxCommandEncoderTest, BufferTextureCopiesTakeAlignedRowPitch)
 {
     GfxTextureDescriptor textureDesc = {};
     textureDesc.type = GFX_TEXTURE_TYPE_2D;
@@ -455,37 +456,354 @@ TEST_P(GfxCommandEncoderTest, BufferTextureCopiesRequireAlignedRowPitch)
     GfxBuffer buffer = nullptr;
     ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
 
-    GfxCommandEncoder encoder = nullptr;
-    GfxCommandEncoderDescriptor encoderDesc = {};
-    ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
-
     GfxCopyBufferToTextureDescriptor upload = {};
     upload.source = buffer;
     upload.destination = texture;
     upload.extent = { 100, 100, 1 };
+    upload.mipLevelCount = 1;
     upload.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
 
     GfxCopyTextureToBufferDescriptor readback = {};
     readback.source = texture;
     readback.destination = buffer;
     readback.extent = { 100, 100, 1 };
+    readback.mipLevelCount = 1;
     readback.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
 
-    for (uint32_t bytesPerRow : { 0u, 400u }) {
-        upload.bytesPerRow = bytesPerRow;
-        readback.bytesPerRow = bytesPerRow;
-        EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &upload), GFX_RESULT_ERROR_INVALID_ARGUMENT) << bytesPerRow;
-        EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &readback), GFX_RESULT_ERROR_INVALID_ARGUMENT) << bytesPerRow;
+    // One encoder per pair: pairs recorded together would race on the shared buffer
+    const auto expectCopies = [&](uint32_t bytesPerRow, GfxResult expected) {
+        GfxCommandEncoderDescriptor encoderDesc = {};
+        GfxCommandEncoder encoder = nullptr;
+        ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+        upload.bytesPerRow = readback.bytesPerRow = bytesPerRow;
+        EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &upload), expected) << bytesPerRow;
+        EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &readback), expected) << bytesPerRow;
+        gfxCommandEncoderDestroy(encoder);
+    };
+    expectCopies(400, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectCopies(0, GFX_RESULT_SUCCESS);
+    expectCopies(512, GFX_RESULT_SUCCESS);
+
+    gfxBufferDestroy(buffer);
+    gfxTextureDestroy(texture);
+}
+
+// All levels of a layered texture go buffer -> texture -> texture -> buffer, each level's rows padded to 256 bytes
+TEST_P(GfxCommandEncoderTest, CopiesCoverMipLevels)
+{
+    GfxQueue queue = nullptr;
+    ASSERT_EQ(gfxDeviceGetQueue(device, &queue), GFX_RESULT_SUCCESS);
+
+    constexpr uint32_t kSize = 32;
+    constexpr uint32_t kLevels = 6;
+    constexpr uint32_t kLayers = 2;
+    constexpr uint32_t kRowPitch = 256; // every level's packed row (at most 128 bytes) rounds up to 256
+    GfxTextureDescriptor textureDesc = {};
+    textureDesc.type = GFX_TEXTURE_TYPE_2D;
+    textureDesc.size = { kSize, kSize, 1 };
+    textureDesc.arrayLayerCount = kLayers;
+    textureDesc.mipLevelCount = kLevels;
+    textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+    textureDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    textureDesc.usage = GFX_FLAGS(GFX_TEXTURE_USAGE_COPY_SRC | GFX_TEXTURE_USAGE_COPY_DST);
+    GfxTexture source = nullptr;
+    GfxTexture destination = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &source), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &destination), GFX_RESULT_SUCCESS);
+
+    struct Row {
+        uint64_t offset;
+        uint32_t size;
+    };
+    std::vector<Row> rows;
+    uint64_t size = 0;
+    for (uint32_t level = 0; level < kLevels; ++level) {
+        const uint32_t extent = kSize >> level;
+        for (uint32_t image = 0; image < kLayers * extent; ++image) {
+            rows.push_back({ size, extent * 4 });
+            size += kRowPitch;
+        }
+    }
+    std::vector<uint8_t> pixels(size);
+    for (size_t i = 0; i < pixels.size(); ++i) {
+        pixels[i] = static_cast<uint8_t>(i * 7 + i / kRowPitch);
     }
 
-    upload.bytesPerRow = 512;
-    readback.bytesPerRow = 512;
-    EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &upload), GFX_RESULT_SUCCESS);
-    EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &readback), GFX_RESULT_SUCCESS);
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = size;
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST);
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer upload = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &upload), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxQueueWriteBuffer(queue, upload, 0, pixels.data(), size), GFX_RESULT_SUCCESS);
+
+    GfxBufferDescriptor readbackDesc = {};
+    readbackDesc.size = size;
+    readbackDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST);
+    readbackDesc.memoryProperties = GFX_FLAGS(GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT);
+    GfxBuffer readback = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &readbackDesc, &readback), GFX_RESULT_SUCCESS);
+
+    GfxCommandEncoderDescriptor encoderDesc = {};
+    GfxCommandEncoder encoder = nullptr;
+    ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+
+    GfxCopyBufferToTextureDescriptor toTexture = {};
+    toTexture.source = upload;
+    toTexture.destination = source;
+    toTexture.extent = { kSize, kSize, kLayers };
+    toTexture.mipLevelCount = kLevels;
+    toTexture.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    ASSERT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_SUCCESS);
+
+    GfxCopyTextureToTextureDescriptor textureToTexture = {};
+    textureToTexture.source = source;
+    textureToTexture.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    textureToTexture.destination = destination;
+    textureToTexture.destinationFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    textureToTexture.extent = { kSize, kSize, kLayers };
+    textureToTexture.mipLevelCount = kLevels;
+    ASSERT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_SUCCESS);
+
+    GfxCopyTextureToBufferDescriptor toBuffer = {};
+    toBuffer.source = destination;
+    toBuffer.destination = readback;
+    toBuffer.extent = { kSize, kSize, kLayers };
+    toBuffer.mipLevelCount = kLevels;
+    toBuffer.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &toBuffer), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);
+
+    GfxFenceDescriptor fenceDesc = {};
+    GfxFence fence = nullptr;
+    ASSERT_EQ(gfxDeviceCreateFence(device, &fenceDesc, &fence), GFX_RESULT_SUCCESS);
+    GfxSubmitDescriptor submitDesc = {};
+    submitDesc.commandEncoders = &encoder;
+    submitDesc.commandEncoderCount = 1;
+    submitDesc.signalFence = fence;
+    ASSERT_EQ(gfxQueueSubmit(queue, &submitDesc), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxFenceWait(fence, GFX_TIMEOUT_INFINITE), GFX_RESULT_SUCCESS);
+
+    void* mapped = nullptr;
+    ASSERT_EQ(gfxBufferMap(readback, 0, size, &mapped), GFX_RESULT_SUCCESS);
+    const auto* bytes = static_cast<const uint8_t*>(mapped);
+    for (const Row& row : rows) {
+        ASSERT_EQ(std::memcmp(bytes + row.offset, pixels.data() + row.offset, row.size), 0) << "row at " << row.offset;
+    }
+    ASSERT_EQ(gfxBufferUnmap(readback), GFX_RESULT_SUCCESS);
+
+    gfxFenceDestroy(fence);
+    gfxCommandEncoderDestroy(encoder);
+    gfxBufferDestroy(readback);
+    gfxBufferDestroy(upload);
+    gfxTextureDestroy(destination);
+    gfxTextureDestroy(source);
+}
+
+// Whole levels of a compressed texture go buffer -> texture -> buffer, down to levels smaller than a block
+TEST_P(GfxCommandEncoderTest, CopiesCoverCompressedMipLevels)
+{
+    bool supported = false;
+    ASSERT_EQ(gfxDeviceSupportsFormat(device, GFX_FORMAT_BC1_RGBA_UNORM, &supported), GFX_RESULT_SUCCESS);
+    if (!supported) {
+        GTEST_SKIP() << "BC texture compression not supported by this device";
+    }
+
+    GfxQueue queue = nullptr;
+    ASSERT_EQ(gfxDeviceGetQueue(device, &queue), GFX_RESULT_SUCCESS);
+
+    constexpr uint32_t kSize = 16;
+    constexpr uint32_t kLevels = 5; // 16, 8, 4, 2 and 1 texels: the last two are one block each
+    constexpr uint32_t kBlockBytes = 8;
+    constexpr uint32_t kRowPitch = 256;
+    GfxTextureDescriptor textureDesc = {};
+    textureDesc.type = GFX_TEXTURE_TYPE_2D;
+    textureDesc.size = { kSize, kSize, 1 };
+    textureDesc.arrayLayerCount = 1;
+    textureDesc.mipLevelCount = kLevels;
+    textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+    textureDesc.format = GFX_FORMAT_BC1_RGBA_UNORM;
+    textureDesc.usage = GFX_FLAGS(GFX_TEXTURE_USAGE_COPY_SRC | GFX_TEXTURE_USAGE_COPY_DST);
+    GfxTexture texture = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &texture), GFX_RESULT_SUCCESS);
+
+    struct Row {
+        uint64_t offset;
+        uint32_t size;
+    };
+    std::vector<Row> rows;
+    uint64_t size = 0;
+    for (uint32_t level = 0; level < kLevels; ++level) {
+        const uint32_t blocks = std::max(kSize >> level, 4u) / 4;
+        for (uint32_t row = 0; row < blocks; ++row) {
+            rows.push_back({ size, blocks * kBlockBytes });
+            size += kRowPitch;
+        }
+    }
+    std::vector<uint8_t> blocks(size);
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        blocks[i] = static_cast<uint8_t>(i * 13 + i / kRowPitch);
+    }
+
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = size;
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST);
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer upload = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &upload), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxQueueWriteBuffer(queue, upload, 0, blocks.data(), size), GFX_RESULT_SUCCESS);
+
+    GfxBufferDescriptor readbackDesc = {};
+    readbackDesc.size = size;
+    readbackDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST);
+    readbackDesc.memoryProperties = GFX_FLAGS(GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT);
+    GfxBuffer readback = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &readbackDesc, &readback), GFX_RESULT_SUCCESS);
+
+    GfxCommandEncoderDescriptor encoderDesc = {};
+    GfxCommandEncoder encoder = nullptr;
+    ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+
+    GfxCopyBufferToTextureDescriptor toTexture = {};
+    toTexture.source = upload;
+    toTexture.destination = texture;
+    toTexture.extent = { kSize, kSize, 1 };
+    toTexture.mipLevelCount = kLevels;
+    toTexture.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    ASSERT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_SUCCESS);
+
+    GfxCopyTextureToBufferDescriptor toBuffer = {};
+    toBuffer.source = texture;
+    toBuffer.destination = readback;
+    toBuffer.extent = { kSize, kSize, 1 };
+    toBuffer.mipLevelCount = kLevels;
+    toBuffer.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &toBuffer), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);
+
+    GfxFenceDescriptor fenceDesc = {};
+    GfxFence fence = nullptr;
+    ASSERT_EQ(gfxDeviceCreateFence(device, &fenceDesc, &fence), GFX_RESULT_SUCCESS);
+    GfxSubmitDescriptor submitDesc = {};
+    submitDesc.commandEncoders = &encoder;
+    submitDesc.commandEncoderCount = 1;
+    submitDesc.signalFence = fence;
+    ASSERT_EQ(gfxQueueSubmit(queue, &submitDesc), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxFenceWait(fence, GFX_TIMEOUT_INFINITE), GFX_RESULT_SUCCESS);
+
+    void* mapped = nullptr;
+    ASSERT_EQ(gfxBufferMap(readback, 0, size, &mapped), GFX_RESULT_SUCCESS);
+    const auto* bytes = static_cast<const uint8_t*>(mapped);
+    for (const Row& row : rows) {
+        ASSERT_EQ(std::memcmp(bytes + row.offset, blocks.data() + row.offset, row.size), 0) << "row at " << row.offset;
+    }
+    ASSERT_EQ(gfxBufferUnmap(readback), GFX_RESULT_SUCCESS);
+
+    gfxFenceDestroy(fence);
+    gfxCommandEncoderDestroy(encoder);
+    gfxBufferDestroy(readback);
+    gfxBufferDestroy(upload);
+    gfxTextureDestroy(texture);
+}
+
+// A copy names at least one existing level; several levels are copied whole, in the default buffer layout
+TEST_P(GfxCommandEncoderTest, CopiesRejectInvalidMipLevels)
+{
+    GfxTextureDescriptor textureDesc = {};
+    textureDesc.type = GFX_TEXTURE_TYPE_2D;
+    textureDesc.size = { 64, 64, 1 };
+    textureDesc.arrayLayerCount = 1;
+    textureDesc.mipLevelCount = 3;
+    textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+    textureDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    textureDesc.usage = GFX_FLAGS(GFX_TEXTURE_USAGE_COPY_SRC | GFX_TEXTURE_USAGE_COPY_DST);
+    GfxTexture source = nullptr;
+    GfxTexture destination = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &source), GFX_RESULT_SUCCESS);
+    textureDesc.mipLevelCount = 2;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &destination), GFX_RESULT_SUCCESS);
+
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = 256 * (64 + 32 + 16);
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST);
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer buffer = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
+
+    GfxCommandEncoderDescriptor encoderDesc = {};
+
+    GfxCopyBufferToTextureDescriptor toTexture = {};
+    toTexture.source = buffer;
+    toTexture.destination = source;
+    toTexture.extent = { 64, 64, 1 };
+    toTexture.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    GfxCopyTextureToBufferDescriptor toBuffer = {};
+    toBuffer.source = source;
+    toBuffer.destination = buffer;
+    toBuffer.extent = { 64, 64, 1 };
+    toBuffer.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    // One encoder per pair: pairs recorded together would race on the shared buffer
+    const auto expectBufferCopies = [&](uint32_t mipLevel, uint32_t mipLevelCount, uint32_t bytesPerRow, uint32_t rowsPerImage, GfxResult expected) {
+        GfxCommandEncoder encoder = nullptr;
+        ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+        toTexture.mipLevel = toBuffer.mipLevel = mipLevel;
+        toTexture.mipLevelCount = toBuffer.mipLevelCount = mipLevelCount;
+        toTexture.bytesPerRow = toBuffer.bytesPerRow = bytesPerRow;
+        toTexture.rowsPerImage = toBuffer.rowsPerImage = rowsPerImage;
+        toTexture.extent = toBuffer.extent = { 64u >> mipLevel, 64u >> mipLevel, 1 };
+        EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), expected) << mipLevel << "+" << mipLevelCount;
+        EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &toBuffer), expected) << mipLevel << "+" << mipLevelCount;
+        gfxCommandEncoderDestroy(encoder);
+    };
+    expectBufferCopies(0, 0, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectBufferCopies(0, 4, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectBufferCopies(2, 2, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectBufferCopies(3, 1, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectBufferCopies(0, 2, 256, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectBufferCopies(0, 2, 0, 64, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    expectBufferCopies(0, 3, 0, 0, GFX_RESULT_SUCCESS);
+    expectBufferCopies(1, 2, 0, 0, GFX_RESULT_SUCCESS);
+    expectBufferCopies(2, 1, 256, 16, GFX_RESULT_SUCCESS);
+
+    GfxCommandEncoder encoder = nullptr;
+    ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+    toTexture.mipLevel = 0;
+    toTexture.mipLevelCount = 2;
+    toTexture.bytesPerRow = 0;
+    toTexture.rowsPerImage = 0;
+    toTexture.origin = { 32, 0, 0 }; // half of level 0
+    toTexture.extent = { 32, 64, 1 };
+    EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    toTexture.mipLevelCount = 1;
+    EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_SUCCESS);
+    toTexture.mipLevel = UINT32_MAX; // mipLevel + mipLevelCount wraps around
+    toTexture.mipLevelCount = 2;
+    EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    gfxCommandEncoderDestroy(encoder);
+
+    ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+    GfxCopyTextureToTextureDescriptor textureToTexture = {};
+    textureToTexture.source = source;
+    textureToTexture.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    textureToTexture.destination = destination;
+    textureToTexture.destinationFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_DST;
+    textureToTexture.extent = { 64, 64, 1 };
+    EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    textureToTexture.mipLevelCount = 3; // the destination has two levels
+    EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    textureToTexture.mipLevelCount = 2;
+    textureToTexture.extent = { 32, 64, 1 }; // part of level 0
+    EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    textureToTexture.extent = { 64, 64, 1 };
+    EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_SUCCESS);
+    textureToTexture.sourceMipLevel = 2; // the source has no fourth level
+    textureToTexture.extent = { 16, 16, 1 };
+    EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
 
     gfxCommandEncoderDestroy(encoder);
     gfxBufferDestroy(buffer);
-    gfxTextureDestroy(texture);
+    gfxTextureDestroy(destination);
+    gfxTextureDestroy(source);
 }
 
 // A texture cannot be left in the UNDEFINED layout after a copy or blit
@@ -520,6 +838,7 @@ TEST_P(GfxCommandEncoderTest, CopiesRejectUndefinedFinalLayout)
     toTexture.destination = destination;
     toTexture.bytesPerRow = 64 * 4;
     toTexture.extent = { 64, 64, 1 };
+    toTexture.mipLevelCount = 1;
     EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
     toTexture.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_DST;
     EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), GFX_RESULT_SUCCESS);
@@ -529,6 +848,7 @@ TEST_P(GfxCommandEncoderTest, CopiesRejectUndefinedFinalLayout)
     toBuffer.destination = buffer;
     toBuffer.bytesPerRow = 64 * 4;
     toBuffer.extent = { 64, 64, 1 };
+    toBuffer.mipLevelCount = 1;
     EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &toBuffer), GFX_RESULT_ERROR_INVALID_ARGUMENT);
 
     GfxCopyTextureToTextureDescriptor textureToTexture = {};
@@ -536,6 +856,7 @@ TEST_P(GfxCommandEncoderTest, CopiesRejectUndefinedFinalLayout)
     textureToTexture.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     textureToTexture.destination = destination;
     textureToTexture.extent = { 64, 64, 1 };
+    textureToTexture.mipLevelCount = 1;
     EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &textureToTexture), GFX_RESULT_ERROR_INVALID_ARGUMENT);
 
     GfxBlitTextureToTextureDescriptor blit = {};
@@ -650,6 +971,7 @@ TEST_P(GfxCommandEncoderTest, GenerateMipmaps3DFiltersDepth)
     GfxCopyTextureToBufferDescriptor copyDesc = {};
     copyDesc.source = texture;
     copyDesc.mipLevel = 1;
+    copyDesc.mipLevelCount = 1;
     copyDesc.destination = readback;
     copyDesc.bytesPerRow = kBytesPerRow;
     copyDesc.rowsPerImage = 2;

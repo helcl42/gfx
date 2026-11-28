@@ -377,6 +377,7 @@ TEST_P(GfxQueueTest, WriteTexturePartialPreservesContents)
     copyDesc.destination = readback;
     copyDesc.bytesPerRow = kBytesPerRow;
     copyDesc.extent = { kSize, kSize, 1 };
+    copyDesc.mipLevelCount = 1;
     copyDesc.finalLayout = GFX_TEXTURE_LAYOUT_SHADER_READ_ONLY;
     ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &copyDesc), GFX_RESULT_SUCCESS);
     ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);
@@ -451,6 +452,7 @@ TEST_P(GfxQueueTest, CopySingleRowTightlyPacked)
     copyDesc.source = texture;
     copyDesc.destination = readback;
     copyDesc.extent = { kWidth, 1, 1 };
+    copyDesc.mipLevelCount = 1;
     copyDesc.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &copyDesc), GFX_RESULT_SUCCESS);
     ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);

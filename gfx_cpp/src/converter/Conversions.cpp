@@ -586,6 +586,7 @@ void convertCopyBufferToTextureDescriptor(const CopyBufferToTextureDescriptor& i
     output.origin = cppOrigin3DToCOrigin3D(input.origin);
     output.extent = cppExtent3DToCExtent3D(input.extent);
     output.mipLevel = input.mipLevel;
+    output.mipLevelCount = input.mipLevelCount;
     output.arrayLayer = input.arrayLayer;
     output.aspect = cppTextureAspectToCTextureAspect(input.aspect);
     output.finalLayout = cppLayoutToCLayout(input.finalLayout);
@@ -605,6 +606,7 @@ void convertCopyTextureToBufferDescriptor(const CopyTextureToBufferDescriptor& i
     output.source = srcImpl->getHandle();
     output.origin = cppOrigin3DToCOrigin3D(input.origin);
     output.mipLevel = input.mipLevel;
+    output.mipLevelCount = input.mipLevelCount;
     output.arrayLayer = input.arrayLayer;
     output.aspect = cppTextureAspectToCTextureAspect(input.aspect);
     output.destination = dstImpl->getHandle();
@@ -637,6 +639,7 @@ void convertCopyTextureToTextureDescriptor(const CopyTextureToTextureDescriptor&
     output.destinationArrayLayer = input.destinationArrayLayer;
     output.destinationFinalLayout = cppLayoutToCLayout(input.destinationFinalLayout);
     output.extent = cppExtent3DToCExtent3D(input.extent);
+    output.mipLevelCount = input.mipLevelCount;
 }
 
 void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor& input, GfxBlitTextureToTextureDescriptor& output)

@@ -6,6 +6,8 @@
 #include "../system/Queue.h"
 #include "../util/Utils.h"
 
+#include <algorithm>
+#include <numeric>
 #include <stdexcept>
 
 namespace gfx::backend::vulkan::core {
@@ -50,6 +52,60 @@ namespace {
             throw std::runtime_error("Failed to allocate command buffer");
         }
         return buffer;
+    }
+
+    struct CopyLevelRegion {
+        VkOffset3D origin;
+        VkExtent3D extent;
+    };
+
+    // One level copies the given region; several copy whole levels (extent.depth stays the layer count)
+    CopyLevelRegion getCopyLevelRegion(const Texture* texture, VkOffset3D origin, VkExtent3D extent, uint32_t mipLevel, uint32_t mipLevelCount)
+    {
+        if (mipLevelCount == 1) {
+            return { origin, extent };
+        }
+        const VkExtent3D size = texture->getSize();
+        const bool is3D = texture->getImageType() == VK_IMAGE_TYPE_3D;
+        return {
+            { 0, 0, 0 },
+            { std::max(size.width >> mipLevel, 1u), std::max(size.height >> mipLevel, 1u), is3D ? std::max(size.depth >> mipLevel, 1u) : extent.depth },
+        };
+    }
+
+    // One copy per level, the levels one after another in the buffer; bytesPerRow = 0 takes the smallest
+    // stride that holds the packed row and is a multiple of both 256 and the texel size
+    std::vector<VkBufferImageCopy> getBufferImageCopies(const Texture* texture, uint64_t bufferOffset, VkOffset3D origin, VkExtent3D extent, uint32_t mipLevel, uint32_t mipLevelCount, uint32_t arrayLayer, uint32_t bytesPerRow, uint32_t rowsPerImage, VkImageAspectFlags aspectMask)
+    {
+        const bool is3D = texture->getImageType() == VK_IMAGE_TYPE_3D;
+        const uint32_t texelSize = getAspectTexelSize(texture->getFormat(), aspectMask); // block size for compressed formats
+        uint32_t blockWidth = 1;
+        uint32_t blockHeight = 1;
+        getVkFormatBlockDimensions(texture->getFormat(), &blockWidth, &blockHeight);
+        const uint32_t rowAlignment = texelSize == 0 ? 256 : std::lcm(256u, texelSize);
+
+        std::vector<VkBufferImageCopy> copies(mipLevelCount);
+        for (uint32_t level = 0; level < mipLevelCount; ++level) {
+            const CopyLevelRegion region = getCopyLevelRegion(texture, origin, extent, mipLevel + level, mipLevelCount);
+            const uint32_t packedBytesPerRow = ((region.extent.width + blockWidth - 1) / blockWidth) * texelSize;
+            const uint32_t rowPitch = bytesPerRow != 0 ? bytesPerRow : (packedBytesPerRow + rowAlignment - 1) / rowAlignment * rowAlignment;
+
+            VkBufferImageCopy& copy = copies[level];
+            copy.bufferOffset = bufferOffset;
+            // bufferRowLength is in texels: blocks per row (bytesPerRow / blockBytes) x texels per block
+            copy.bufferRowLength = texelSize == 0 ? 0 : (rowPitch / texelSize) * blockWidth;
+            copy.bufferImageHeight = rowsPerImage;
+            copy.imageSubresource.aspectMask = aspectMask;
+            copy.imageSubresource.mipLevel = mipLevel + level;
+            copy.imageSubresource.baseArrayLayer = is3D ? 0 : arrayLayer;
+            copy.imageSubresource.layerCount = is3D ? 1 : region.extent.depth;
+            copy.imageOffset = { region.origin.x, region.origin.y, is3D ? region.origin.z : 0 };
+            copy.imageExtent = { region.extent.width, region.extent.height, is3D ? region.extent.depth : 1 };
+
+            const uint32_t rowCount = (region.extent.height + blockHeight - 1) / blockHeight;
+            bufferOffset += uint64_t{ rowPitch } * rowCount * region.extent.depth;
+        }
+        return copies;
     }
 
 } // anonymous namespace
@@ -267,107 +323,72 @@ void CommandEncoder::copyBufferToBuffer(Buffer* source, uint64_t sourceOffset, B
     vkCmdCopyBuffer(m_commandBuffer, source->handle(), destination->handle(), 1, &copyRegion);
 }
 
-void CommandEncoder::copyBufferToTexture(Buffer* source, uint64_t sourceOffset, Texture* destination, VkOffset3D origin, VkExtent3D extent, uint32_t mipLevel, uint32_t arrayLayer, uint32_t bytesPerRow, uint32_t rowsPerImage, VkImageAspectFlags aspectMask, VkImageLayout finalLayout)
+void CommandEncoder::copyBufferToTexture(Buffer* source, uint64_t sourceOffset, Texture* destination, VkOffset3D origin, VkExtent3D extent, uint32_t mipLevel, uint32_t mipLevelCount, uint32_t arrayLayer, uint32_t bytesPerRow, uint32_t rowsPerImage, VkImageAspectFlags aspectMask, VkImageLayout finalLayout)
 {
     // For 3D textures extent.depth is the number of depth slices; for 1D/2D textures
     // it is the number of array layers to copy starting at arrayLayer
-    bool is3D = destination->getImageType() == VK_IMAGE_TYPE_3D;
-    uint32_t layerCount = is3D ? 1 : (extent.depth > 0 ? extent.depth : 1);
-    uint32_t texelSize = getAspectTexelSize(destination->getFormat(), aspectMask); // block size for compressed formats
-    uint32_t blockWidth = 1;
-    getVkFormatBlockDimensions(destination->getFormat(), &blockWidth, nullptr);
+    const uint32_t layerCount = destination->getImageType() == VK_IMAGE_TYPE_3D ? 1 : extent.depth;
 
     // A full-subresource copy overwrites all prior contents, so transition from UNDEFINED — always valid,
     // and correct per array layer (the single tracked layout is wrong for individually-filled layers).
     // Partial copies must preserve untouched texels, so they keep using the tracked layout.
+    // Several levels are copied whole, so the first level decides for all of them.
     if (destination->isFullSubresource(origin, extent, mipLevel)) {
-        destination->transitionLayout(this, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipLevel, 1, arrayLayer, layerCount);
+        destination->transitionLayout(this, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipLevel, mipLevelCount, arrayLayer, layerCount);
     } else {
-        destination->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipLevel, 1, arrayLayer, layerCount);
+        destination->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipLevel, mipLevelCount, arrayLayer, layerCount);
     }
 
-    // Copy buffer to image
-    VkBufferImageCopy region{};
-    region.bufferOffset = sourceOffset;
-    // bufferRowLength is in texels: blocks per row (bytesPerRow / blockBytes) x texels per block
-    region.bufferRowLength = (bytesPerRow == 0 || texelSize == 0) ? 0 : (bytesPerRow / texelSize) * blockWidth;
-    region.bufferImageHeight = rowsPerImage;
-    region.imageSubresource.aspectMask = aspectMask;
-    region.imageSubresource.mipLevel = mipLevel;
-    region.imageSubresource.baseArrayLayer = is3D ? 0 : arrayLayer;
-    region.imageSubresource.layerCount = layerCount;
-    region.imageOffset = { origin.x, origin.y, is3D ? origin.z : 0 };
-    region.imageExtent = { extent.width, extent.height, is3D ? extent.depth : 1 };
+    const auto copies = getBufferImageCopies(destination, sourceOffset, origin, extent, mipLevel, mipLevelCount, arrayLayer, bytesPerRow, rowsPerImage, aspectMask);
+    vkCmdCopyBufferToImage(m_commandBuffer, source->handle(), destination->handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(copies.size()), copies.data());
 
-    vkCmdCopyBufferToImage(m_commandBuffer, source->handle(), destination->handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-    // Transition image layout to final layout
-    destination->transitionLayout(this, finalLayout, mipLevel, 1, arrayLayer, layerCount);
+    destination->transitionLayout(this, finalLayout, mipLevel, mipLevelCount, arrayLayer, layerCount);
 }
 
-void CommandEncoder::copyTextureToBuffer(Texture* source, VkOffset3D origin, uint32_t mipLevel, uint32_t arrayLayer, Buffer* destination, uint64_t destinationOffset, VkExtent3D extent, uint32_t bytesPerRow, uint32_t rowsPerImage, VkImageAspectFlags aspectMask, VkImageLayout finalLayout)
+void CommandEncoder::copyTextureToBuffer(Texture* source, VkOffset3D origin, uint32_t mipLevel, uint32_t mipLevelCount, uint32_t arrayLayer, Buffer* destination, uint64_t destinationOffset, VkExtent3D extent, uint32_t bytesPerRow, uint32_t rowsPerImage, VkImageAspectFlags aspectMask, VkImageLayout finalLayout)
 {
     // For 3D textures extent.depth is the number of depth slices; for 1D/2D textures
     // it is the number of array layers to copy starting at arrayLayer
-    bool is3D = source->getImageType() == VK_IMAGE_TYPE_3D;
-    uint32_t layerCount = is3D ? 1 : (extent.depth > 0 ? extent.depth : 1);
-    uint32_t texelSize = getAspectTexelSize(source->getFormat(), aspectMask); // block size for compressed formats
-    uint32_t blockWidth = 1;
-    getVkFormatBlockDimensions(source->getFormat(), &blockWidth, nullptr);
+    const uint32_t layerCount = source->getImageType() == VK_IMAGE_TYPE_3D ? 1 : extent.depth;
 
-    // Transition image layout to transfer src optimal
-    source->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mipLevel, 1, arrayLayer, layerCount);
+    source->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mipLevel, mipLevelCount, arrayLayer, layerCount);
 
-    // Copy image to buffer
-    VkBufferImageCopy region{};
-    region.bufferOffset = destinationOffset;
-    // bufferRowLength is in texels: blocks per row (bytesPerRow / blockBytes) x texels per block
-    region.bufferRowLength = (bytesPerRow == 0 || texelSize == 0) ? 0 : (bytesPerRow / texelSize) * blockWidth;
-    region.bufferImageHeight = rowsPerImage;
-    region.imageSubresource.aspectMask = aspectMask;
-    region.imageSubresource.mipLevel = mipLevel;
-    region.imageSubresource.baseArrayLayer = is3D ? 0 : arrayLayer;
-    region.imageSubresource.layerCount = layerCount;
-    region.imageOffset = { origin.x, origin.y, is3D ? origin.z : 0 };
-    region.imageExtent = { extent.width, extent.height, is3D ? extent.depth : 1 };
+    const auto copies = getBufferImageCopies(source, destinationOffset, origin, extent, mipLevel, mipLevelCount, arrayLayer, bytesPerRow, rowsPerImage, aspectMask);
+    vkCmdCopyImageToBuffer(m_commandBuffer, source->handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination->handle(), static_cast<uint32_t>(copies.size()), copies.data());
 
-    vkCmdCopyImageToBuffer(m_commandBuffer, source->handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination->handle(), 1, &region);
-
-    // Transition image layout to final layout
-    source->transitionLayout(this, finalLayout, mipLevel, 1, arrayLayer, layerCount);
+    source->transitionLayout(this, finalLayout, mipLevel, mipLevelCount, arrayLayer, layerCount);
 }
 
-void CommandEncoder::copyTextureToTexture(Texture* source, VkOffset3D sourceOrigin, uint32_t sourceMipLevel, uint32_t sourceArrayLayer, VkImageLayout srcFinalLayout, Texture* destination, VkOffset3D destinationOrigin, uint32_t destinationMipLevel, uint32_t destinationArrayLayer, VkImageLayout dstFinalLayout, VkExtent3D extent)
+void CommandEncoder::copyTextureToTexture(Texture* source, VkOffset3D sourceOrigin, uint32_t sourceMipLevel, uint32_t sourceArrayLayer, VkImageLayout srcFinalLayout, Texture* destination, VkOffset3D destinationOrigin, uint32_t destinationMipLevel, uint32_t destinationArrayLayer, VkImageLayout dstFinalLayout, VkExtent3D extent, uint32_t mipLevelCount)
 {
-    VkExtent3D srcSize = source->getSize();
-    bool is3DTexture = (srcSize.depth > 1);
+    const bool is3D = source->getImageType() == VK_IMAGE_TYPE_3D;
+    const uint32_t layerCount = is3D ? 1 : extent.depth;
 
-    uint32_t layerCount = is3DTexture ? 1 : extent.depth;
-    uint32_t copyDepth = is3DTexture ? extent.depth : 1;
+    source->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sourceMipLevel, mipLevelCount, sourceArrayLayer, layerCount);
+    destination->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, destinationMipLevel, mipLevelCount, destinationArrayLayer, layerCount);
 
-    // Transition images to transfer layouts
-    source->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sourceMipLevel, 1, sourceArrayLayer, layerCount);
-    destination->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, destinationMipLevel, 1, destinationArrayLayer, layerCount);
+    std::vector<VkImageCopy> copies(mipLevelCount);
+    for (uint32_t level = 0; level < mipLevelCount; ++level) {
+        const CopyLevelRegion sourceRegion = getCopyLevelRegion(source, sourceOrigin, extent, sourceMipLevel + level, mipLevelCount);
+        const CopyLevelRegion destinationRegion = getCopyLevelRegion(destination, destinationOrigin, extent, destinationMipLevel + level, mipLevelCount);
 
-    // Copy image to image
-    VkImageCopy region{};
-    region.srcSubresource.aspectMask = getImageAspectMask(source->getFormat());
-    region.srcSubresource.mipLevel = sourceMipLevel;
-    region.srcSubresource.baseArrayLayer = is3DTexture ? 0 : sourceArrayLayer;
-    region.srcSubresource.layerCount = layerCount;
-    region.srcOffset = { sourceOrigin.x, sourceOrigin.y, is3DTexture ? sourceOrigin.z : 0 };
-    region.dstSubresource.aspectMask = getImageAspectMask(destination->getFormat());
-    region.dstSubresource.mipLevel = destinationMipLevel;
-    region.dstSubresource.baseArrayLayer = is3DTexture ? 0 : destinationArrayLayer;
-    region.dstSubresource.layerCount = layerCount;
-    region.dstOffset = { destinationOrigin.x, destinationOrigin.y, is3DTexture ? destinationOrigin.z : 0 };
-    region.extent = { extent.width, extent.height, copyDepth };
+        VkImageCopy& copy = copies[level];
+        copy.srcSubresource.aspectMask = getImageAspectMask(source->getFormat());
+        copy.srcSubresource.mipLevel = sourceMipLevel + level;
+        copy.srcSubresource.baseArrayLayer = is3D ? 0 : sourceArrayLayer;
+        copy.srcSubresource.layerCount = layerCount;
+        copy.srcOffset = { sourceRegion.origin.x, sourceRegion.origin.y, is3D ? sourceRegion.origin.z : 0 };
+        copy.dstSubresource.aspectMask = getImageAspectMask(destination->getFormat());
+        copy.dstSubresource.mipLevel = destinationMipLevel + level;
+        copy.dstSubresource.baseArrayLayer = is3D ? 0 : destinationArrayLayer;
+        copy.dstSubresource.layerCount = layerCount;
+        copy.dstOffset = { destinationRegion.origin.x, destinationRegion.origin.y, is3D ? destinationRegion.origin.z : 0 };
+        copy.extent = { sourceRegion.extent.width, sourceRegion.extent.height, is3D ? sourceRegion.extent.depth : 1 };
+    }
+    vkCmdCopyImage(m_commandBuffer, source->handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination->handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(copies.size()), copies.data());
 
-    vkCmdCopyImage(m_commandBuffer, source->handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination->handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-    // Transition images to final layouts
-    source->transitionLayout(this, srcFinalLayout, sourceMipLevel, 1, sourceArrayLayer, layerCount);
-    destination->transitionLayout(this, dstFinalLayout, destinationMipLevel, 1, destinationArrayLayer, layerCount);
+    source->transitionLayout(this, srcFinalLayout, sourceMipLevel, mipLevelCount, sourceArrayLayer, layerCount);
+    destination->transitionLayout(this, dstFinalLayout, destinationMipLevel, mipLevelCount, destinationArrayLayer, layerCount);
 }
 
 void CommandEncoder::blitTextureToTexture(Texture* source, VkOffset3D sourceOrigin, VkExtent3D sourceExtent, uint32_t sourceMipLevel, uint32_t sourceArrayLayer, VkImageLayout srcFinalLayout, Texture* destination, VkOffset3D destinationOrigin, VkExtent3D destinationExtent, uint32_t destinationMipLevel, uint32_t destinationArrayLayer, VkImageLayout dstFinalLayout, VkFilter filter)

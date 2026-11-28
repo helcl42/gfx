@@ -1287,22 +1287,26 @@ typedef struct {
 } GfxCopyBufferToBufferDescriptor;
 
 // Buffer data layout for buffer<->texture copies:
-// - bytesPerRow: byte stride between rows in the buffer, 0 = tightly packed (extent.width * texel size)
-//   Must be a multiple of 256 (as in WebGPU); 0 is accepted only for a single row or when the
-//   packed row already is. gfxQueueWriteTexture has no such restriction.
+// - bytesPerRow: row stride in the buffer, a multiple of 256 (as in WebGPU); 0 = the smallest valid
+//   stride (unlike gfxQueueWriteTexture, where 0 is tightly packed)
 // - rowsPerImage: rows per image slice in the buffer, 0 = tightly packed (= extent.height)
 // Extent semantics:
 // - 3D textures: extent.depth = number of depth slices to copy (origin.z = first slice)
 // - 1D/2D textures: extent.depth = number of array layers to copy (arrayLayer = first layer)
+// Mip levels:
+// - mipLevelCount levels from mipLevel, at least 1
+// - Several levels are copied whole: origin 0 and extent the size of mipLevel, any array layers;
+//   they follow each other in the buffer in the default layout, so bytesPerRow and rowsPerImage are 0
 typedef struct {
     GfxBuffer source;
     uint64_t sourceOffset;
-    uint32_t bytesPerRow; // 0 = tightly packed
+    uint32_t bytesPerRow; // 0 = the smallest valid stride
     uint32_t rowsPerImage; // 0 = tightly packed
     GfxTexture destination;
     GfxOrigin3D origin;
     GfxExtent3D extent;
     uint32_t mipLevel;
+    uint32_t mipLevelCount;
     uint32_t arrayLayer;
     GfxTextureAspect aspect; // Must be DEPTH_ONLY or STENCIL_ONLY for combined depth-stencil formats
     GfxTextureLayout finalLayout;
@@ -1312,11 +1316,12 @@ typedef struct {
     GfxTexture source;
     GfxOrigin3D origin;
     uint32_t mipLevel;
+    uint32_t mipLevelCount;
     uint32_t arrayLayer;
     GfxTextureAspect aspect; // Must be DEPTH_ONLY or STENCIL_ONLY for combined depth-stencil formats
     GfxBuffer destination;
     uint64_t destinationOffset;
-    uint32_t bytesPerRow; // 0 = tightly packed
+    uint32_t bytesPerRow; // 0 = the smallest valid stride
     uint32_t rowsPerImage; // 0 = tightly packed
     GfxExtent3D extent;
     GfxTextureLayout finalLayout;
@@ -1334,6 +1339,7 @@ typedef struct {
     uint32_t destinationArrayLayer;
     GfxTextureLayout destinationFinalLayout;
     GfxExtent3D extent;
+    uint32_t mipLevelCount; // At least 1; several levels are copied whole, as for buffer<->texture copies
 } GfxCopyTextureToTextureDescriptor;
 
 // The source needs COPY_SRC and TEXTURE_BINDING usage, the destination COPY_DST and RENDER_ATTACHMENT:

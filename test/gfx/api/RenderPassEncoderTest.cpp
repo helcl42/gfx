@@ -276,6 +276,7 @@ TEST_P(GfxRenderPassEncoderTest, CopyAfterRenderPassKeepsContents)
     copyDesc.destination = readback;
     copyDesc.bytesPerRow = kBytesPerRow;
     copyDesc.extent = { kSize, kSize, 1 };
+    copyDesc.mipLevelCount = 1;
     copyDesc.finalLayout = GFX_TEXTURE_LAYOUT_SHADER_READ_ONLY;
     ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &copyDesc), GFX_RESULT_SUCCESS);
     ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);
@@ -397,6 +398,7 @@ TEST_P(GfxRenderPassEncoderTest, LoadKeepsContentsAfterOtherUse)
     copyDesc.destination = readback;
     copyDesc.bytesPerRow = kBytesPerRow;
     copyDesc.extent = { kSize, kSize, 1 };
+    copyDesc.mipLevelCount = 1;
     copyDesc.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &copyDesc), GFX_RESULT_SUCCESS);
     ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);
@@ -511,6 +513,7 @@ TEST_P(GfxRenderPassEncoderTest, ClearWithoutClearValueClearsToZero)
     copyDesc.destination = readback;
     copyDesc.bytesPerRow = kBytesPerRow;
     copyDesc.extent = { kSize, kSize, 1 };
+    copyDesc.mipLevelCount = 1;
     copyDesc.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &copyDesc), GFX_RESULT_SUCCESS);
     ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);
@@ -657,6 +660,7 @@ TEST_P(GfxRenderPassEncoderTest, DepthResolveWritesSampleZero)
     copyDesc.bytesPerRow = kBytesPerRow;
     copyDesc.rowsPerImage = kSize;
     copyDesc.extent = { kSize, kSize, 1 };
+    copyDesc.mipLevelCount = 1;
     copyDesc.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     ASSERT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &copyDesc), GFX_RESULT_SUCCESS);
     ASSERT_EQ(gfxCommandEncoderEnd(encoder), GFX_RESULT_SUCCESS);

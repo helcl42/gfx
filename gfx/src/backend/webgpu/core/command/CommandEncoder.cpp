@@ -7,6 +7,7 @@
 #include "../util/Blit.h"
 #include "../util/Utils.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace gfx::backend::webgpu::core {
@@ -67,20 +68,59 @@ namespace {
         }
     }
 
-    // bytesPerRow = 0 means tightly packed; a single-row copy leaves the pitch undefined, since WebGPU
-    // requires a defined pitch to be a multiple of 256 (validation ensures that for multi-row copies)
-    uint32_t bufferCopyBytesPerRow(uint32_t bytesPerRow, WGPUTextureFormat format, WGPUTextureAspect aspect, const WGPUExtent3D& extent)
+    struct CopyLevelRegion {
+        WGPUOrigin3D origin;
+        WGPUExtent3D extent;
+    };
+
+    // One level copies the given region; several copy whole levels (extent.depthOrArrayLayers stays the layer count),
+    // in whole blocks as WebGPU requires, so a level smaller than a block is copied as one block
+    CopyLevelRegion getCopyLevelRegion(Texture* texture, const WGPUOrigin3D& origin, const WGPUExtent3D& extent, uint32_t mipLevel, uint32_t mipLevelCount)
     {
-        if (bytesPerRow != 0) {
-            return bytesPerRow;
+        if (mipLevelCount == 1) {
+            return { origin, extent };
         }
+        uint32_t blockWidth = 1;
+        uint32_t blockHeight = 1;
+        getWGPUFormatBlockDimensions(texture->getFormat(), &blockWidth, &blockHeight);
+        const auto levelSize = [mipLevel](uint32_t size, uint32_t block) { return (std::max(size >> mipLevel, 1u) + block - 1) / block * block; };
+        const WGPUExtent3D size = texture->getSize();
+        const bool is3D = texture->getDimension() == WGPUTextureDimension_3D;
+        return {
+            { 0, 0, 0 },
+            { levelSize(size.width, blockWidth), levelSize(size.height, blockHeight), is3D ? levelSize(size.depthOrArrayLayers, 1) : extent.depthOrArrayLayers },
+        };
+    }
+
+    // bytesPerRow = 0 rounds the packed row up to a multiple of 256, as WebGPU requires
+    WGPUTexelCopyBufferLayout getBufferCopyLayout(uint64_t offset, uint32_t bytesPerRow, uint32_t rowsPerImage, WGPUTextureFormat format, WGPUTextureAspect aspect, const WGPUExtent3D& extent)
+    {
         uint32_t blockHeight = 1;
         getWGPUFormatBlockDimensions(format, nullptr, &blockHeight);
-        const uint32_t rowCount = (extent.height + blockHeight - 1) / blockHeight;
-        if (rowCount <= 1 && extent.depthOrArrayLayers <= 1) {
-            return WGPU_COPY_STRIDE_UNDEFINED;
+        WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+        layout.offset = offset;
+        layout.bytesPerRow = bytesPerRow != 0 ? bytesPerRow : (getPackedBytesPerRow(format, aspect, extent.width) + 255) / 256 * 256;
+        layout.rowsPerImage = rowsPerImage != 0 ? rowsPerImage : (extent.height + blockHeight - 1) / blockHeight; // rows of blocks for compressed formats
+        return layout;
+    }
+
+    uint64_t getBufferCopySize(const WGPUTexelCopyBufferLayout& layout, const WGPUExtent3D& extent)
+    {
+        return uint64_t{ layout.bytesPerRow } * layout.rowsPerImage * extent.depthOrArrayLayers;
+    }
+
+    // For 1D/2D textures origin.z selects the array layer; for 3D textures it is the depth slice
+    WGPUTexelCopyTextureInfo getTextureCopyInfo(Texture* texture, uint32_t mipLevel, const WGPUOrigin3D& origin, uint32_t arrayLayer, WGPUTextureAspect aspect)
+    {
+        WGPUTexelCopyTextureInfo info = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+        info.texture = texture->handle();
+        info.mipLevel = mipLevel;
+        info.origin = origin;
+        if (texture->getDimension() != WGPUTextureDimension_3D) {
+            info.origin.z = arrayLayer;
         }
-        return getPackedBytesPerRow(format, aspect, extent.width);
+        info.aspect = aspect;
+        return info;
     }
 
 } // anonymous namespace
@@ -204,73 +244,47 @@ void CommandEncoder::copyBufferToBuffer(Buffer* source, uint64_t sourceOffset, B
     wgpuCommandEncoderCopyBufferToBuffer(m_encoder, source->handle(), sourceOffset, destination->handle(), destinationOffset, copySize);
 }
 
-void CommandEncoder::copyBufferToTexture(Buffer* source, uint64_t sourceOffset, Texture* destination, const WGPUOrigin3D& origin, const WGPUExtent3D& extent, uint32_t mipLevel, uint32_t arrayLayer, uint32_t bytesPerRow, uint32_t rowsPerImage, WGPUTextureAspect aspect)
+void CommandEncoder::copyBufferToTexture(Buffer* source, uint64_t sourceOffset, Texture* destination, const WGPUOrigin3D& origin, const WGPUExtent3D& extent, uint32_t mipLevel, uint32_t mipLevelCount, uint32_t arrayLayer, uint32_t bytesPerRow, uint32_t rowsPerImage, WGPUTextureAspect aspect)
 {
-    uint32_t blockWidth = 1, blockHeight = 1;
-    getWGPUFormatBlockDimensions(destination->getFormat(), &blockWidth, &blockHeight);
+    for (uint32_t level = 0; level < mipLevelCount; ++level) {
+        const CopyLevelRegion region = getCopyLevelRegion(destination, origin, extent, mipLevel + level, mipLevelCount);
 
-    WGPUTexelCopyBufferInfo sourceInfo = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
-    sourceInfo.buffer = source->handle();
-    sourceInfo.layout.offset = sourceOffset;
-    sourceInfo.layout.bytesPerRow = bufferCopyBytesPerRow(bytesPerRow, destination->getFormat(), aspect, extent);
-    sourceInfo.layout.rowsPerImage = (rowsPerImage == 0) ? (extent.height + blockHeight - 1) / blockHeight : rowsPerImage; // rows of blocks for compressed formats
+        WGPUTexelCopyBufferInfo sourceInfo = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
+        sourceInfo.buffer = source->handle();
+        sourceInfo.layout = getBufferCopyLayout(sourceOffset, bytesPerRow, rowsPerImage, destination->getFormat(), aspect, region.extent);
+        const WGPUTexelCopyTextureInfo destInfo = getTextureCopyInfo(destination, mipLevel + level, region.origin, arrayLayer, aspect);
 
-    WGPUTexelCopyTextureInfo destInfo = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-    destInfo.texture = destination->handle();
-    destInfo.mipLevel = mipLevel;
-    destInfo.origin = origin;
-    // For 1D/2D textures origin.z selects the array layer; for 3D textures it is the depth slice
-    if (destination->getDimension() != WGPUTextureDimension_3D) {
-        destInfo.origin.z = arrayLayer;
+        wgpuCommandEncoderCopyBufferToTexture(m_encoder, &sourceInfo, &destInfo, &region.extent);
+        sourceOffset += getBufferCopySize(sourceInfo.layout, region.extent);
     }
-    destInfo.aspect = aspect;
-
-    wgpuCommandEncoderCopyBufferToTexture(m_encoder, &sourceInfo, &destInfo, &extent);
 }
 
-void CommandEncoder::copyTextureToBuffer(Texture* source, const WGPUOrigin3D& origin, uint32_t mipLevel, uint32_t arrayLayer, Buffer* destination, uint64_t destinationOffset, const WGPUExtent3D& extent, uint32_t bytesPerRow, uint32_t rowsPerImage, WGPUTextureAspect aspect)
+void CommandEncoder::copyTextureToBuffer(Texture* source, const WGPUOrigin3D& origin, uint32_t mipLevel, uint32_t mipLevelCount, uint32_t arrayLayer, Buffer* destination, uint64_t destinationOffset, const WGPUExtent3D& extent, uint32_t bytesPerRow, uint32_t rowsPerImage, WGPUTextureAspect aspect)
 {
-    uint32_t blockWidth = 1, blockHeight = 1;
-    getWGPUFormatBlockDimensions(source->getFormat(), &blockWidth, &blockHeight);
+    for (uint32_t level = 0; level < mipLevelCount; ++level) {
+        const CopyLevelRegion region = getCopyLevelRegion(source, origin, extent, mipLevel + level, mipLevelCount);
 
-    WGPUTexelCopyTextureInfo sourceInfo = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-    sourceInfo.texture = source->handle();
-    sourceInfo.mipLevel = mipLevel;
-    sourceInfo.origin = origin;
-    // For 1D/2D textures origin.z selects the array layer; for 3D textures it is the depth slice
-    if (source->getDimension() != WGPUTextureDimension_3D) {
-        sourceInfo.origin.z = arrayLayer;
+        const WGPUTexelCopyTextureInfo sourceInfo = getTextureCopyInfo(source, mipLevel + level, region.origin, arrayLayer, aspect);
+        WGPUTexelCopyBufferInfo destInfo = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
+        destInfo.buffer = destination->handle();
+        destInfo.layout = getBufferCopyLayout(destinationOffset, bytesPerRow, rowsPerImage, source->getFormat(), aspect, region.extent);
+
+        wgpuCommandEncoderCopyTextureToBuffer(m_encoder, &sourceInfo, &destInfo, &region.extent);
+        destinationOffset += getBufferCopySize(destInfo.layout, region.extent);
     }
-    sourceInfo.aspect = aspect;
-
-    WGPUTexelCopyBufferInfo destInfo = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
-    destInfo.buffer = destination->handle();
-    destInfo.layout.offset = destinationOffset;
-    destInfo.layout.bytesPerRow = bufferCopyBytesPerRow(bytesPerRow, source->getFormat(), aspect, extent);
-    destInfo.layout.rowsPerImage = (rowsPerImage == 0) ? (extent.height + blockHeight - 1) / blockHeight : rowsPerImage; // rows of blocks for compressed formats
-
-    wgpuCommandEncoderCopyTextureToBuffer(m_encoder, &sourceInfo, &destInfo, &extent);
 }
 
-void CommandEncoder::copyTextureToTexture(Texture* source, const WGPUOrigin3D& sourceOrigin, uint32_t sourceMipLevel, uint32_t sourceArrayLayer, Texture* destination, const WGPUOrigin3D& destinationOrigin, uint32_t destinationMipLevel, uint32_t destinationArrayLayer, const WGPUExtent3D& extent)
+void CommandEncoder::copyTextureToTexture(Texture* source, const WGPUOrigin3D& sourceOrigin, uint32_t sourceMipLevel, uint32_t sourceArrayLayer, Texture* destination, const WGPUOrigin3D& destinationOrigin, uint32_t destinationMipLevel, uint32_t destinationArrayLayer, const WGPUExtent3D& extent, uint32_t mipLevelCount)
 {
-    WGPUTexelCopyTextureInfo sourceInfo = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-    sourceInfo.texture = source->handle();
-    sourceInfo.mipLevel = sourceMipLevel;
-    sourceInfo.origin = sourceOrigin;
-    if (source->getDimension() != WGPUTextureDimension_3D) {
-        sourceInfo.origin.z = sourceArrayLayer;
-    }
+    for (uint32_t level = 0; level < mipLevelCount; ++level) {
+        const CopyLevelRegion sourceRegion = getCopyLevelRegion(source, sourceOrigin, extent, sourceMipLevel + level, mipLevelCount);
+        const CopyLevelRegion destinationRegion = getCopyLevelRegion(destination, destinationOrigin, extent, destinationMipLevel + level, mipLevelCount);
 
-    WGPUTexelCopyTextureInfo destInfo = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-    destInfo.texture = destination->handle();
-    destInfo.mipLevel = destinationMipLevel;
-    destInfo.origin = destinationOrigin;
-    if (destination->getDimension() != WGPUTextureDimension_3D) {
-        destInfo.origin.z = destinationArrayLayer;
-    }
+        const WGPUTexelCopyTextureInfo sourceInfo = getTextureCopyInfo(source, sourceMipLevel + level, sourceRegion.origin, sourceArrayLayer, WGPUTextureAspect_All);
+        const WGPUTexelCopyTextureInfo destInfo = getTextureCopyInfo(destination, destinationMipLevel + level, destinationRegion.origin, destinationArrayLayer, WGPUTextureAspect_All);
 
-    wgpuCommandEncoderCopyTextureToTexture(m_encoder, &sourceInfo, &destInfo, &extent);
+        wgpuCommandEncoderCopyTextureToTexture(m_encoder, &sourceInfo, &destInfo, &sourceRegion.extent);
+    }
 }
 
 void CommandEncoder::blitTextureToTexture(Texture* source, const WGPUOrigin3D& sourceOrigin, const WGPUExtent3D& sourceExtent, uint32_t sourceMipLevel, uint32_t sourceArrayLayer, Texture* destination, const WGPUOrigin3D& destinationOrigin, const WGPUExtent3D& destinationExtent, uint32_t destinationMipLevel, uint32_t destinationArrayLayer, WGPUFilterMode filter)

@@ -142,7 +142,7 @@ GfxResult CommandComponent::commandEncoderCopyBufferToTexture(GfxCommandEncoder 
     VkImageLayout vkLayout = converter::gfxLayoutToVkImageLayout(descriptor->finalLayout);
     VkImageAspectFlags vkAspect = converter::gfxTextureAspectToVkAspectMask(descriptor->aspect, dstTex->getFormat());
 
-    enc->copyBufferToTexture(srcBuf, descriptor->sourceOffset, dstTex, vkOrigin, vkExtent, descriptor->mipLevel, descriptor->arrayLayer, descriptor->bytesPerRow, descriptor->rowsPerImage, vkAspect, vkLayout);
+    enc->copyBufferToTexture(srcBuf, descriptor->sourceOffset, dstTex, vkOrigin, vkExtent, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->arrayLayer, descriptor->bytesPerRow, descriptor->rowsPerImage, vkAspect, vkLayout);
 
     return GFX_RESULT_SUCCESS;
 }
@@ -163,7 +163,7 @@ GfxResult CommandComponent::commandEncoderCopyTextureToBuffer(GfxCommandEncoder 
     VkImageLayout vkLayout = converter::gfxLayoutToVkImageLayout(descriptor->finalLayout);
     VkImageAspectFlags vkAspect = converter::gfxTextureAspectToVkAspectMask(descriptor->aspect, srcTex->getFormat());
 
-    enc->copyTextureToBuffer(srcTex, vkOrigin, descriptor->mipLevel, descriptor->arrayLayer, dstBuf, descriptor->destinationOffset, vkExtent, descriptor->bytesPerRow, descriptor->rowsPerImage, vkAspect, vkLayout);
+    enc->copyTextureToBuffer(srcTex, vkOrigin, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->arrayLayer, dstBuf, descriptor->destinationOffset, vkExtent, descriptor->bytesPerRow, descriptor->rowsPerImage, vkAspect, vkLayout);
 
     return GFX_RESULT_SUCCESS;
 }
@@ -187,7 +187,7 @@ GfxResult CommandComponent::commandEncoderCopyTextureToTexture(GfxCommandEncoder
 
     enc->copyTextureToTexture(srcTex, vkSrcOrigin, descriptor->sourceMipLevel, descriptor->sourceArrayLayer, vkSrcLayout,
         dstTex, vkDstOrigin, descriptor->destinationMipLevel, descriptor->destinationArrayLayer, vkDstLayout,
-        vkExtent);
+        vkExtent, descriptor->mipLevelCount);
     return GFX_RESULT_SUCCESS;
 }
 

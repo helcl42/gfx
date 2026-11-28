@@ -15,6 +15,7 @@
 #include "common/Extensions.h"
 #include "util/Utils.h"
 
+#include <algorithm>
 #include <cstdint>
 
 namespace gfx::backend::webgpu::validator {
@@ -694,27 +695,35 @@ namespace {
         return GFX_RESULT_SUCCESS;
     }
 
-    // WebGPU rule: the buffer row pitch of a buffer<->texture copy must be a multiple of 256 bytes;
-    // bytesPerRow = 0 (tightly packed) qualifies when the copy is a single row or the packed row is aligned
-    GfxResult validateBufferCopyRowPitch(GfxTexture texture, GfxTextureAspect aspect, const GfxExtent3D& extent, uint32_t bytesPerRow)
+    // Row pitches are multiples of 256 bytes (as in WebGPU); several levels each take the default layout
+    GfxResult validateBufferCopyLayout(uint32_t bytesPerRow, uint32_t rowsPerImage, uint32_t mipLevelCount)
     {
         if (bytesPerRow % 256 != 0) {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        if (bytesPerRow != 0) {
-            return GFX_RESULT_SUCCESS;
-        }
-
-        const auto* tex = converter::toNative<core::Texture>(texture);
-        WGPUTextureFormat format = tex->getFormat();
-        uint32_t blockHeight = 1;
-        core::getWGPUFormatBlockDimensions(format, nullptr, &blockHeight);
-        const uint32_t rowCount = (extent.height + blockHeight - 1) / blockHeight;
-        const uint32_t packedBytesPerRow = core::getPackedBytesPerRow(format, converter::gfxTextureAspectToWGPUTextureAspect(aspect), extent.width);
-        if ((rowCount > 1 || extent.depth > 1) && packedBytesPerRow % 256 != 0) {
+        if (mipLevelCount > 1 && (bytesPerRow != 0 || rowsPerImage != 0)) {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
         return GFX_RESULT_SUCCESS;
+    }
+
+    // At least one existing level; several levels are copied whole, any array layers
+    GfxResult validateCopyMipLevels(GfxTexture texture, uint32_t mipLevel, uint32_t mipLevelCount, const GfxOrigin3D& origin, const GfxExtent3D& extent)
+    {
+        const auto* tex = converter::toNative<core::Texture>(texture);
+        const uint32_t levelCount = tex->getMipLevels();
+        if (mipLevelCount == 0 || mipLevel >= levelCount || mipLevelCount > levelCount - mipLevel) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        if (mipLevelCount == 1) {
+            return GFX_RESULT_SUCCESS;
+        }
+        const WGPUExtent3D size = tex->getSize();
+        const bool is3D = tex->getDimension() == WGPUTextureDimension_3D;
+        const bool wholeLevel = origin.x == 0 && origin.y == 0 && (!is3D || origin.z == 0)
+            && extent.width == std::max(size.width >> mipLevel, 1u) && extent.height == std::max(size.height >> mipLevel, 1u)
+            && (!is3D || extent.depth == std::max(size.depthOrArrayLayers >> mipLevel, 1u));
+        return wholeLevel ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     GfxResult validateCopyBufferToTextureDescriptor(const GfxCopyBufferToTextureDescriptor* descriptor)
@@ -740,7 +749,11 @@ namespace {
         if (aspectResult != GFX_RESULT_SUCCESS) {
             return aspectResult;
         }
-        return validateBufferCopyRowPitch(descriptor->destination, descriptor->aspect, descriptor->extent, descriptor->bytesPerRow);
+        GfxResult mipResult = validateCopyMipLevels(descriptor->destination, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->origin, descriptor->extent);
+        if (mipResult != GFX_RESULT_SUCCESS) {
+            return mipResult;
+        }
+        return validateBufferCopyLayout(descriptor->bytesPerRow, descriptor->rowsPerImage, descriptor->mipLevelCount);
     }
 
     GfxResult validateCopyTextureToBufferDescriptor(const GfxCopyTextureToBufferDescriptor* descriptor)
@@ -766,7 +779,11 @@ namespace {
         if (aspectResult != GFX_RESULT_SUCCESS) {
             return aspectResult;
         }
-        return validateBufferCopyRowPitch(descriptor->source, descriptor->aspect, descriptor->extent, descriptor->bytesPerRow);
+        GfxResult mipResult = validateCopyMipLevels(descriptor->source, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->origin, descriptor->extent);
+        if (mipResult != GFX_RESULT_SUCCESS) {
+            return mipResult;
+        }
+        return validateBufferCopyLayout(descriptor->bytesPerRow, descriptor->rowsPerImage, descriptor->mipLevelCount);
     }
 
     GfxResult validateCopyTextureToTextureDescriptor(const GfxCopyTextureToTextureDescriptor* descriptor)
@@ -788,7 +805,11 @@ namespace {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
-        return GFX_RESULT_SUCCESS;
+        GfxResult sourceResult = validateCopyMipLevels(descriptor->source, descriptor->sourceMipLevel, descriptor->mipLevelCount, descriptor->sourceOrigin, descriptor->extent);
+        if (sourceResult != GFX_RESULT_SUCCESS) {
+            return sourceResult;
+        }
+        return validateCopyMipLevels(descriptor->destination, descriptor->destinationMipLevel, descriptor->mipLevelCount, descriptor->destinationOrigin, descriptor->extent);
     }
 
     // Blits and mipmaps use transfer commands on Vulkan but render on WebGPU, so they need the usage of both
