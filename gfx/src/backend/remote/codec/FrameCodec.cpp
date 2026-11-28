@@ -1,6 +1,9 @@
 #include "FrameCodec.h"
 
+#include "Raw.h"
+#ifdef GFX_REMOTE_LZ4
 #include "DeltaLz4.h"
+#endif
 
 #include "util/Utils.h"
 
@@ -16,8 +19,17 @@ namespace {
     };
 
     constexpr NamedEncoding ENCODINGS[] = {
+        { "raw", FrameEncoding::Raw },
+#ifdef GFX_REMOTE_LZ4
         { "delta-lz4", FrameEncoding::DeltaLz4 },
+#endif
     };
+
+#ifdef GFX_REMOTE_LZ4
+    constexpr FrameEncoding DEFAULT_ENCODING = FrameEncoding::DeltaLz4;
+#else
+    constexpr FrameEncoding DEFAULT_ENCODING = FrameEncoding::Raw;
+#endif
 
 } // namespace
 
@@ -29,25 +41,35 @@ uint32_t frameBytesPerRow(uint32_t width, GfxFormat format)
 std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const FrameLayout& layout)
 {
     switch (encoding) {
+    case FrameEncoding::Raw:
+        return std::make_unique<RawEncoder>(layout);
+#ifdef GFX_REMOTE_LZ4
     case FrameEncoding::DeltaLz4:
         return std::make_unique<DeltaLz4Encoder>(layout);
+#endif
+    default:
+        return nullptr;
     }
-    return nullptr;
 }
 
 std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const FrameLayout& layout)
 {
     switch (encoding) {
+    case FrameEncoding::Raw:
+        return std::make_unique<RawDecoder>(layout);
+#ifdef GFX_REMOTE_LZ4
     case FrameEncoding::DeltaLz4:
         return std::make_unique<DeltaLz4Decoder>(layout);
+#endif
+    default:
+        return nullptr;
     }
-    return nullptr;
 }
 
 bool parseFrameEncoding(const char* name, FrameEncoding& encoding)
 {
     if (!name || !*name) {
-        encoding = FrameEncoding::DeltaLz4;
+        encoding = DEFAULT_ENCODING;
         return true;
     }
     for (const NamedEncoding& named : ENCODINGS) {

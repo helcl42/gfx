@@ -108,6 +108,7 @@ cmake -B build -DBUILD_CPP_WRAPPER=ON      # Build C++ API (default: ON)
 cmake -B build -DBUILD_EXAMPLES=ON         # Build examples (default: ON)
 cmake -B build -DBUILD_TESTS=ON            # Build unit tests (default: ON)
 cmake -B build -DBUILD_REMOTE_BACKEND=ON   # Build the remote backend and gfx_remote_server (default: ON when building gfx itself)
+cmake -B build -DBUILD_REMOTE_LZ4=ON       # Let it send frames LZ4-compressed; fetches lz4 (default: ON, frames go raw without it)
 
 # Library type
 cmake -B build -DBUILD_SHARED_LIBS=OFF     # Build static libs (default: ON for shared)
@@ -433,7 +434,7 @@ as Vulkan and WebGPU.
 | `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
-| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed |
+| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed, or `raw`, as they are: the reference, at about ten times the bandwidth |
 | `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
 
 A server built with `gfxServeRemote(backend, address)` behaves like `gfx_remote_server`. Anyone who can reach the
