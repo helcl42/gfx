@@ -6,9 +6,9 @@
 
 namespace gfx::backend::remote::client {
 
-Connection::Connection(std::unique_ptr<transport::Transport> transport, std::thread server, bool synchronous)
-    : m_transport(std::move(transport))
-    , m_server(std::move(server))
+Connection::Connection(std::unique_ptr<transport::Transport> stream, std::thread serverThread, bool synchronous)
+    : m_transport(std::move(stream))
+    , m_server(std::move(serverThread))
     , m_synchronous(synchronous)
     , m_reader([this] { readReplies(); })
 {
