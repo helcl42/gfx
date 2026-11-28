@@ -25,18 +25,18 @@ namespace {
         return name && std::strcmp(name, "webgpu") == 0 ? GFX_BACKEND_WEBGPU : GFX_BACKEND_VULKAN;
     }
 
-    bool greeted(transport::Transport& transport, const char* server)
+    bool greeted(transport::Transport& stream, const char* serverName)
     {
-        switch (protocol::greetServer(transport)) {
+        switch (protocol::greetServer(stream)) {
         case protocol::Greeting::Accepted:
             return true;
         case protocol::Greeting::Refused:
-            common::Logger::instance().logError("remote: {} runs another protocol version or struct layout", server);
+            common::Logger::instance().logError("remote: {} runs another protocol version or struct layout", serverName);
             return false;
         case protocol::Greeting::Lost:
             break;
         }
-        common::Logger::instance().logError("remote: {} closed the connection before the handshake", server);
+        common::Logger::instance().logError("remote: {} closed the connection before the handshake", serverName);
         return false;
     }
 
@@ -54,28 +54,28 @@ namespace {
     {
         const char* address = std::getenv("GFX_REMOTE");
         if (address && std::strcmp(address, "loopback") != 0) {
-            auto transport = transport::openTransport(address);
-            if (!transport) {
+            auto stream = transport::openTransport(address);
+            if (!stream) {
                 common::Logger::instance().logError("remote: cannot connect to {}", address);
                 return nullptr;
             }
-            if (!greeted(*transport, address)) {
+            if (!greeted(*stream, address)) {
                 return nullptr;
             }
             common::Logger::instance().logInfo("remote: connected to {}", address);
-            return std::make_unique<client::Connection>(std::move(transport), std::thread(), isSynchronous(false));
+            return std::make_unique<client::Connection>(std::move(stream), std::thread(), isSynchronous(false));
         }
 
-        auto [client, server] = transport::createLoopback();
-        std::thread thread([transport = std::move(server), backend = serverBackend()]() mutable {
-            server::Server(std::move(transport), backend).run();
+        auto [clientEnd, serverEnd] = transport::createLoopback();
+        std::thread thread([stream = std::move(serverEnd), backend = serverBackend()]() mutable {
+            server::Server(std::move(stream), backend).run();
         });
-        if (!greeted(*client, "the loopback server")) {
-            client->close();
+        if (!greeted(*clientEnd, "the loopback server")) {
+            clientEnd->close();
             thread.join();
             return nullptr;
         }
-        return std::make_unique<client::Connection>(std::move(client), std::move(thread), isSynchronous(true));
+        return std::make_unique<client::Connection>(std::move(clientEnd), std::move(thread), isSynchronous(true));
     }
 
 } // namespace
