@@ -102,6 +102,7 @@ GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descripto
         return result;
     }
     instance->surfaceEnabled = client::enables(descriptor->enabledExtensions, descriptor->enabledExtensionCount, GFX_INSTANCE_EXTENSION_SURFACE);
+    instance->debugEnabled = client::enables(descriptor->enabledExtensions, descriptor->enabledExtensionCount, GFX_INSTANCE_EXTENSION_DEBUG);
     *outInstance = client::toHandle<GfxInstance>(instance.release());
     return GFX_RESULT_SUCCESS;
 }

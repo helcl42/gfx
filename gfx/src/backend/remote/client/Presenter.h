@@ -11,7 +11,8 @@ namespace gfx::backend::remote::client {
 // A local device that owns the app's windows; GFX_REMOTE_PRESENTER picks vulkan (default) or webgpu
 class Presenter {
 public:
-    static std::unique_ptr<Presenter> create();
+    // debug turns validation on, as the app asked for its own instance
+    static std::unique_ptr<Presenter> create(bool debug);
     ~Presenter();
 
     GfxInstance instance() const;
