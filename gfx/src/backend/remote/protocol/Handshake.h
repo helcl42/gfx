@@ -17,8 +17,8 @@ enum class Greeting {
 
 uint64_t layoutFingerprint();
 
-Greeting greetServer(transport::Transport& transport);
-Greeting greetClient(transport::Transport& transport);
+Greeting greetServer(transport::Transport& stream);
+Greeting greetClient(transport::Transport& stream);
 
 } // namespace gfx::backend::remote::protocol
 

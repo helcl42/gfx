@@ -23,7 +23,7 @@ namespace gfx::backend::remote::server {
 // Runs a client's calls on a real backend through the public API
 class Server {
 public:
-    Server(std::unique_ptr<transport::Transport> transport, GfxBackend backend);
+    Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend);
 
     void run();
 

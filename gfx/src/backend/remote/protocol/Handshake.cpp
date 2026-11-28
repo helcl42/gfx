@@ -50,29 +50,29 @@ uint64_t layoutFingerprint()
     return FINGERPRINT;
 }
 
-Greeting greetServer(transport::Transport& transport)
+Greeting greetServer(transport::Transport& stream)
 {
     uint8_t hello[sizeof(MAGIC) + sizeof(FINGERPRINT)];
     std::memcpy(hello, MAGIC, sizeof(MAGIC));
     std::memcpy(hello + sizeof(MAGIC), &FINGERPRINT, sizeof(FINGERPRINT));
     uint8_t accepted = 0;
-    if (!transport.send(hello, sizeof(hello)) || !transport.receive(&accepted, sizeof(accepted))) {
+    if (!stream.send(hello, sizeof(hello)) || !stream.receive(&accepted, sizeof(accepted))) {
         return Greeting::Lost;
     }
     return accepted == 1 ? Greeting::Accepted : Greeting::Refused;
 }
 
-Greeting greetClient(transport::Transport& transport)
+Greeting greetClient(transport::Transport& stream)
 {
     uint8_t hello[sizeof(MAGIC) + sizeof(FINGERPRINT)];
-    if (!transport.receive(hello, sizeof(hello))) {
+    if (!stream.receive(hello, sizeof(hello))) {
         return Greeting::Lost;
     }
     uint64_t fingerprint = 0;
     std::memcpy(&fingerprint, hello + sizeof(MAGIC), sizeof(fingerprint));
     const bool matches = std::memcmp(hello, MAGIC, sizeof(MAGIC)) == 0 && fingerprint == FINGERPRINT;
     const uint8_t accepted = matches ? 1 : 0;
-    if (!transport.send(&accepted, sizeof(accepted))) {
+    if (!stream.send(&accepted, sizeof(accepted))) {
         return Greeting::Lost;
     }
     return matches ? Greeting::Accepted : Greeting::Refused;

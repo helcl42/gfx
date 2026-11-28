@@ -35,8 +35,8 @@ namespace {
 
 } // namespace
 
-Server::Server(std::unique_ptr<transport::Transport> transport, GfxBackend backend)
-    : m_transport(std::move(transport))
+Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend)
+    : m_transport(std::move(stream))
     , m_backend(backend)
 {
 }
@@ -188,10 +188,10 @@ GfxResult serve(GfxBackend backend, const std::string& address)
         return GFX_RESULT_ERROR_UNKNOWN;
     }
     common::Logger::instance().logInfo("remote server: listening on {}", address);
-    while (auto transport = listener->accept()) {
+    while (auto stream = listener->accept()) {
         common::Logger::instance().logInfo("remote server: a client connected");
-        std::thread([transport = std::move(transport), backend]() mutable {
-            Server(std::move(transport), backend).run();
+        std::thread([stream = std::move(stream), backend]() mutable {
+            Server(std::move(stream), backend).run();
             common::Logger::instance().logInfo("remote server: a client disconnected");
         }).detach();
     }

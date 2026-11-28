@@ -29,8 +29,8 @@ struct Traffic {
 // for its own reply, which a reader thread hands over, so a waiting thread never holds up the others
 class Connection {
 public:
-    // server is a thread serving the other end in this process, joined once the stream closes; empty for a remote server
-    Connection(std::unique_ptr<transport::Transport> transport, std::thread server, bool synchronous);
+    // serverThread serves the other end in this process and is joined once the stream closes; empty for a remote server
+    Connection(std::unique_ptr<transport::Transport> stream, std::thread serverThread, bool synchronous);
     ~Connection();
 
     // Unique across connections, so a server finds no object for a handle of another connection
