@@ -24,6 +24,11 @@ enum class FormatCompressionFamily {
 FormatCompressionFamily getFormatCompressionFamily(GfxFormat format);
 bool isCompressedFormat(GfxFormat format);
 
+// WebGPU rule for buffer<->texture copies and texture writes: depth goes through a buffer only for depth16unorm,
+// and out of a depth32float texture; stencil always does
+bool canCopyAspectToBuffer(GfxFormat format, GfxTextureAspect aspect);
+bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect);
+
 // Descriptor chain utilities
 bool isPreciseOcclusionQuery(const GfxQuerySetDescriptor* descriptor);
 const GfxRenderPassMultiviewDescriptor* findRenderPassMultiview(const GfxRenderPassDescriptor* descriptor);

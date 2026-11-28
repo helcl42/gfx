@@ -167,6 +167,26 @@ bool isCompressedFormat(GfxFormat format)
     return getFormatCompressionFamily(format) != FormatCompressionFamily::None;
 }
 
+bool canCopyAspectToBuffer(GfxFormat format, GfxTextureAspect aspect)
+{
+    return aspect == GFX_TEXTURE_ASPECT_STENCIL_ONLY || format != GFX_FORMAT_DEPTH24_PLUS_STENCIL8;
+}
+
+bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect)
+{
+    if (aspect == GFX_TEXTURE_ASPECT_STENCIL_ONLY) {
+        return true;
+    }
+    switch (format) {
+    case GFX_FORMAT_DEPTH32_FLOAT:
+    case GFX_FORMAT_DEPTH24_PLUS_STENCIL8:
+    case GFX_FORMAT_DEPTH32_FLOAT_STENCIL8:
+        return false;
+    default:
+        return true;
+    }
+}
+
 void getFormatBlockDimensions(GfxFormat format, uint32_t* outWidth, uint32_t* outHeight)
 {
     uint32_t width = 1;

@@ -683,6 +683,11 @@ namespace {
         return GFX_RESULT_SUCCESS;
     }
 
+    GfxFormat textureFormat(GfxTexture texture)
+    {
+        return converter::wgpuFormatToGfxFormat(converter::toNative<core::Texture>(texture)->getFormat());
+    }
+
     // Combined depth-stencil formats require a single aspect for buffer<->texture copies
     GfxResult validateCopyAspect(GfxTexture texture, GfxTextureAspect aspect)
     {
@@ -749,6 +754,9 @@ namespace {
         if (aspectResult != GFX_RESULT_SUCCESS) {
             return aspectResult;
         }
+        if (!gfx::util::canCopyAspectFromBuffer(textureFormat(descriptor->destination), descriptor->aspect)) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
         GfxResult mipResult = validateCopyMipLevels(descriptor->destination, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->origin, descriptor->extent);
         if (mipResult != GFX_RESULT_SUCCESS) {
             return mipResult;
@@ -778,6 +786,9 @@ namespace {
         GfxResult aspectResult = validateCopyAspect(descriptor->source, descriptor->aspect);
         if (aspectResult != GFX_RESULT_SUCCESS) {
             return aspectResult;
+        }
+        if (!gfx::util::canCopyAspectToBuffer(textureFormat(descriptor->source), descriptor->aspect)) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
         GfxResult mipResult = validateCopyMipLevels(descriptor->source, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->origin, descriptor->extent);
         if (mipResult != GFX_RESULT_SUCCESS) {
@@ -1549,6 +1560,9 @@ GfxResult validateQueueWriteTexture(GfxQueue queue, const GfxWriteTextureDescrip
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
     if (descriptor->extent.width == 0 || descriptor->extent.height == 0 || descriptor->extent.depth == 0) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    if (!gfx::util::canCopyAspectFromBuffer(textureFormat(descriptor->texture), descriptor->aspect)) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
     return validateCopyAspect(descriptor->texture, descriptor->aspect);

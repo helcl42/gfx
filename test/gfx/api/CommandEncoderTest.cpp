@@ -806,6 +806,91 @@ TEST_P(GfxCommandEncoderTest, CopiesRejectInvalidMipLevels)
     gfxTextureDestroy(source);
 }
 
+// Depth goes through a buffer only where WebGPU allows it, on every backend; stencil always does
+TEST_P(GfxCommandEncoderTest, BufferCopiesTakePortableDepthAspects)
+{
+    GfxQueue queue = nullptr;
+    ASSERT_EQ(gfxDeviceGetQueue(device, &queue), GFX_RESULT_SUCCESS);
+
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = 256 * 4;
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST);
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer buffer = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
+    const std::vector<uint8_t> data(bufferDesc.size);
+
+    struct Case {
+        GfxFormat format;
+        GfxTextureAspect aspect;
+        bool toBuffer;
+        bool fromBuffer;
+    };
+    const Case cases[] = {
+        { GFX_FORMAT_DEPTH16_UNORM, GFX_TEXTURE_ASPECT_ALL, true, true },
+        { GFX_FORMAT_DEPTH32_FLOAT, GFX_TEXTURE_ASPECT_ALL, true, false },
+        { GFX_FORMAT_DEPTH24_PLUS_STENCIL8, GFX_TEXTURE_ASPECT_DEPTH_ONLY, false, false },
+        { GFX_FORMAT_DEPTH24_PLUS_STENCIL8, GFX_TEXTURE_ASPECT_STENCIL_ONLY, true, true },
+        { GFX_FORMAT_DEPTH32_FLOAT_STENCIL8, GFX_TEXTURE_ASPECT_DEPTH_ONLY, true, false },
+        { GFX_FORMAT_DEPTH32_FLOAT_STENCIL8, GFX_TEXTURE_ASPECT_STENCIL_ONLY, true, true },
+    };
+    for (const Case& c : cases) {
+        bool supported = false;
+        ASSERT_EQ(gfxDeviceSupportsFormat(device, c.format, &supported), GFX_RESULT_SUCCESS);
+        if (!supported) {
+            continue;
+        }
+
+        GfxTextureDescriptor textureDesc = {};
+        textureDesc.type = GFX_TEXTURE_TYPE_2D;
+        textureDesc.size = { 4, 4, 1 };
+        textureDesc.arrayLayerCount = 1;
+        textureDesc.mipLevelCount = 1;
+        textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+        textureDesc.format = c.format;
+        textureDesc.usage = GFX_FLAGS(GFX_TEXTURE_USAGE_COPY_SRC | GFX_TEXTURE_USAGE_COPY_DST);
+        GfxTexture texture = nullptr;
+        ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &texture), GFX_RESULT_SUCCESS);
+
+        GfxCommandEncoderDescriptor encoderDesc = {};
+        GfxCommandEncoder encoder = nullptr;
+        ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+
+        const GfxResult fromBuffer = c.fromBuffer ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        const GfxResult toBuffer = c.toBuffer ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
+
+        GfxCopyBufferToTextureDescriptor toTexture = {};
+        toTexture.source = buffer;
+        toTexture.destination = texture;
+        toTexture.extent = { 4, 4, 1 };
+        toTexture.mipLevelCount = 1;
+        toTexture.aspect = c.aspect;
+        toTexture.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &toTexture), fromBuffer) << c.format << " " << c.aspect;
+
+        GfxCopyTextureToBufferDescriptor readback = {};
+        readback.source = texture;
+        readback.mipLevelCount = 1;
+        readback.aspect = c.aspect;
+        readback.destination = buffer;
+        readback.extent = { 4, 4, 1 };
+        readback.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &readback), toBuffer) << c.format << " " << c.aspect;
+
+        GfxWriteTextureDescriptor write = {};
+        write.texture = texture;
+        write.extent = { 4, 4, 1 };
+        write.aspect = c.aspect;
+        write.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        EXPECT_EQ(gfxQueueWriteTexture(queue, &write, data.data(), data.size()), fromBuffer) << c.format << " " << c.aspect;
+
+        gfxCommandEncoderDestroy(encoder);
+        gfxTextureDestroy(texture);
+    }
+
+    gfxBufferDestroy(buffer);
+}
+
 // A texture cannot be left in the UNDEFINED layout after a copy or blit
 TEST_P(GfxCommandEncoderTest, CopiesRejectUndefinedFinalLayout)
 {

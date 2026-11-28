@@ -1297,6 +1297,9 @@ typedef struct {
 // - mipLevelCount levels from mipLevel, at least 1
 // - Several levels are copied whole: origin 0 and extent the size of mipLevel, any array layers;
 //   they follow each other in the buffer in the default layout, so bytesPerRow and rowsPerImage are 0
+// Depth and stencil (as in WebGPU; gfxQueueWriteTexture counts as a copy into the texture):
+// - Stencil goes both ways; depth goes both ways for DEPTH16_UNORM, only out of the texture for
+//   DEPTH32_FLOAT and DEPTH32_FLOAT_STENCIL8, and not at all for DEPTH24_PLUS_STENCIL8
 typedef struct {
     GfxBuffer source;
     uint64_t sourceOffset;

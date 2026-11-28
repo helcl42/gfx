@@ -664,6 +664,11 @@ namespace {
         return GFX_RESULT_SUCCESS;
     }
 
+    GfxFormat textureFormat(GfxTexture texture)
+    {
+        return converter::vkFormatToGfxFormat(converter::toNative<core::Texture>(texture)->getFormat());
+    }
+
     // Common aspect/layout checks for buffer<->texture copies
     GfxResult validateCopyAspectAndRowPitch(GfxTexture texture, GfxTextureAspect aspect, uint32_t bytesPerRow)
     {
@@ -739,6 +744,9 @@ namespace {
         if (aspectResult != GFX_RESULT_SUCCESS) {
             return aspectResult;
         }
+        if (!gfx::util::canCopyAspectFromBuffer(textureFormat(descriptor->destination), descriptor->aspect)) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
         GfxResult mipResult = validateCopyMipLevels(descriptor->destination, descriptor->mipLevel, descriptor->mipLevelCount, descriptor->origin, descriptor->extent);
         if (mipResult != GFX_RESULT_SUCCESS) {
             return mipResult;
@@ -763,6 +771,9 @@ namespace {
         GfxResult aspectResult = validateCopyAspectAndRowPitch(descriptor->source, descriptor->aspect, descriptor->bytesPerRow);
         if (aspectResult != GFX_RESULT_SUCCESS) {
             return aspectResult;
+        }
+        if (!gfx::util::canCopyAspectToBuffer(textureFormat(descriptor->source), descriptor->aspect)) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
         // Validate extent
@@ -1577,6 +1588,9 @@ GfxResult validateQueueWriteTexture(GfxQueue queue, const GfxWriteTextureDescrip
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
     if (descriptor->extent.width == 0 || descriptor->extent.height == 0 || descriptor->extent.depth == 0) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    if (!gfx::util::canCopyAspectFromBuffer(textureFormat(descriptor->texture), descriptor->aspect)) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
     return validateCopyAspectAndRowPitch(descriptor->texture, descriptor->aspect, descriptor->bytesPerRow);
