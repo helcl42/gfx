@@ -2,6 +2,7 @@
 
 #include "../util/Utils.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace gfx::backend::webgpu::core {
@@ -130,6 +131,18 @@ namespace {
     }
 #endif
 
+    WGPUTextureFormat srgbView(WGPUTextureFormat surfaceFormat)
+    {
+        switch (surfaceFormat) {
+        case WGPUTextureFormat_RGBA8Unorm:
+            return WGPUTextureFormat_RGBA8UnormSrgb;
+        case WGPUTextureFormat_BGRA8Unorm:
+            return WGPUTextureFormat_BGRA8UnormSrgb;
+        default:
+            return WGPUTextureFormat_Undefined;
+        }
+    }
+
 } // namespace
 
 Surface::Surface(WGPUInstance instance, const SurfaceCreateInfo& createInfo)
@@ -202,6 +215,35 @@ const WGPUSurfaceCapabilities& Surface::getCapabilities(WGPUAdapter adapter) con
     m_capabilities = caps; // Cache capabilities for future queries
 
     return *m_capabilities;
+}
+
+std::vector<WGPUTextureFormat> Surface::getSupportedFormats(WGPUAdapter adapter) const
+{
+    const WGPUSurfaceCapabilities& capabilities = getCapabilities(adapter);
+    std::vector<WGPUTextureFormat> formats(capabilities.formats, capabilities.formats + capabilities.formatCount);
+    for (size_t i = 0; i < capabilities.formatCount; ++i) {
+        const WGPUTextureFormat view = srgbView(capabilities.formats[i]);
+        if (view != WGPUTextureFormat_Undefined && std::find(formats.begin(), formats.end(), view) == formats.end()) {
+            formats.push_back(view);
+        }
+    }
+    return formats;
+}
+
+WGPUTextureFormat Surface::getSurfaceFormat(WGPUAdapter adapter, WGPUTextureFormat swapchainFormat) const
+{
+    const WGPUSurfaceCapabilities& capabilities = getCapabilities(adapter);
+    for (size_t i = 0; i < capabilities.formatCount; ++i) {
+        if (capabilities.formats[i] == swapchainFormat) {
+            return capabilities.formats[i];
+        }
+    }
+    for (size_t i = 0; i < capabilities.formatCount; ++i) {
+        if (srgbView(capabilities.formats[i]) == swapchainFormat) {
+            return capabilities.formats[i];
+        }
+    }
+    return WGPUTextureFormat_Undefined;
 }
 
 SurfaceInfo Surface::getInfo() const

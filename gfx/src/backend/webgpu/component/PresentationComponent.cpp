@@ -91,9 +91,9 @@ GfxResult PresentationComponent::surfaceEnumerateSupportedFormats(GfxSurface sur
     // Query capabilities for the specific adapter
     auto* surf = converter::toNative<core::Surface>(surface);
     auto* adapterPtr = converter::toNative<core::Adapter>(adapter);
-    const WGPUSurfaceCapabilities& capabilities = surf->getCapabilities(adapterPtr->handle());
+    const std::vector<WGPUTextureFormat> supported = surf->getSupportedFormats(adapterPtr->handle());
 
-    uint32_t count = static_cast<uint32_t>(capabilities.formatCount);
+    uint32_t count = static_cast<uint32_t>(supported.size());
 
     if (count == 0) {
         *formatCount = 0;
@@ -104,7 +104,7 @@ GfxResult PresentationComponent::surfaceEnumerateSupportedFormats(GfxSurface sur
     if (formats) {
         uint32_t copyCount = std::min(count, *formatCount);
         for (uint32_t i = 0; i < copyCount; ++i) {
-            formats[i] = converter::wgpuFormatToGfxFormat(capabilities.formats[i]);
+            formats[i] = converter::wgpuFormatToGfxFormat(supported[i]);
         }
     }
 

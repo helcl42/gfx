@@ -17,29 +17,23 @@ Swapchain::Swapchain(Device* device, Surface* surface, const SwapchainCreateInfo
     , m_surface(surface)
     , m_info(createSwapchainInfo(createInfo))
 {
-    // Get surface capabilities
-    const WGPUSurfaceCapabilities& capabilities = m_surface->getCapabilities(m_device->getAdapter()->handle());
-
     // Choose format
-    WGPUTextureFormat selectedFormat = WGPUTextureFormat_Undefined;
-    for (size_t i = 0; i < capabilities.formatCount; ++i) {
-        if (capabilities.formats[i] == m_info.format) {
-            selectedFormat = capabilities.formats[i];
-            break;
-        }
-    }
+    const WGPUAdapter adapter = m_device->getAdapter()->handle();
+    WGPUTextureFormat surfaceFormat = m_surface->getSurfaceFormat(adapter, m_info.format);
+
+    // Get surface capabilities
+    const WGPUSurfaceCapabilities& capabilities = m_surface->getCapabilities(adapter);
 
     // If requested format not found, fall back to first available format
-    if (selectedFormat == WGPUTextureFormat_Undefined && capabilities.formatCount > 0) {
-        selectedFormat = capabilities.formats[0];
-        gfx::common::Logger::instance().logWarning("[WebGPU Swapchain] Requested format {} not supported, using format {}", static_cast<int>(m_info.format), static_cast<int>(selectedFormat));
+    if (surfaceFormat == WGPUTextureFormat_Undefined && capabilities.formatCount > 0) {
+        surfaceFormat = capabilities.formats[0];
+        gfx::common::Logger::instance().logWarning("[WebGPU Swapchain] Requested format {} not supported, using format {}", static_cast<int>(m_info.format), static_cast<int>(surfaceFormat));
+        m_info.format = surfaceFormat;
     }
 
-    if (selectedFormat == WGPUTextureFormat_Undefined) {
+    if (surfaceFormat == WGPUTextureFormat_Undefined) {
         throw std::runtime_error("No supported surface formats available for swapchain");
     }
-
-    m_info.format = selectedFormat;
 
     // Choose present mode
     WGPUPresentMode selectedPresentMode = WGPUPresentMode_Undefined;
@@ -69,7 +63,12 @@ Swapchain::Swapchain(Device* device, Surface* surface, const SwapchainCreateInfo
     // Configure surface for direct rendering
     WGPUSurfaceConfiguration config = WGPU_SURFACE_CONFIGURATION_INIT;
     config.device = m_device->handle();
-    config.format = m_info.format;
+    config.format = surfaceFormat;
+    // The swapchain renders through sRGB views of the surface format
+    if (m_info.format != surfaceFormat) {
+        config.viewFormatCount = 1;
+        config.viewFormats = &m_info.format;
+    }
     config.usage = createInfo.usage;
     config.width = m_info.width;
     config.height = m_info.height;
@@ -140,8 +139,10 @@ WGPUSurfaceGetCurrentTextureStatus Swapchain::acquireNextImage()
         }
         m_currentTexture = surfaceTexture.texture;
 
-        // Create the view from the new texture
-        m_currentRawView = wgpuTextureCreateView(m_currentTexture, nullptr);
+        // Create the view from the new texture, in the swapchain's format
+        WGPUTextureViewDescriptor viewDescriptor = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+        viewDescriptor.format = m_info.format;
+        m_currentRawView = wgpuTextureCreateView(m_currentTexture, &viewDescriptor);
         if (!m_currentRawView) {
             gfx::common::Logger::instance().logError("[WebGPU] Failed to create texture view");
         }

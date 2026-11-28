@@ -4,6 +4,7 @@
 #include "../CoreTypes.h"
 
 #include <optional>
+#include <vector>
 
 namespace gfx::backend::webgpu::core {
 
@@ -19,6 +20,10 @@ public:
     WGPUSurface handle() const;
 
     const WGPUSurfaceCapabilities& getCapabilities(WGPUAdapter adapter) const;
+    // The surface's formats plus sRGB views of its 8-bit ones, since a browser canvas has no sRGB formats
+    std::vector<WGPUTextureFormat> getSupportedFormats(WGPUAdapter adapter) const;
+    // The surface format a swapchain renders to: its own, or the one it is an sRGB view of; Undefined if neither
+    WGPUTextureFormat getSurfaceFormat(WGPUAdapter adapter, WGPUTextureFormat swapchainFormat) const;
 
     SurfaceInfo getInfo() const;
 
