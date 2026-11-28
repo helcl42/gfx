@@ -441,9 +441,9 @@ server runs GPU work on it, so serve other networks only where they are trusted.
 from the same gfx: they compare a fingerprint of the wire format when they connect and refuse each other otherwise.
 
 Batched calls report their errors late, in the log; native handles and imports are not available remotely.
-To add a transport, implement `Transport` and `Listener` and give them a scheme in
-[Transport.cpp](gfx/src/backend/remote/Transport.cpp); to add a frame encoding, add a `FrameEncoding` with its
-encoder, decoder and name in [FrameCodec.cpp](gfx/src/backend/remote/FrameCodec.cpp).
+To add a transport, implement `Transport` and `Listener` in
+[transport/](gfx/src/backend/remote/transport) and give them a scheme in `Transport.cpp`; to add a frame encoding, give it a `FrameEncoding`, an encoder and a
+decoder in [codec/](gfx/src/backend/remote/codec), and a line in each of `FrameCodec.cpp`'s factories and names.
 
 ## Error Handling
 

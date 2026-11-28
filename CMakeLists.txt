@@ -491,15 +491,33 @@ if(BUILD_REMOTE_BACKEND)
     endif()
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
-        gfx/src/backend/remote/Connection.cpp
-        gfx/src/backend/remote/FrameCodec.cpp
-        gfx/src/backend/remote/Handshake.cpp
-        gfx/src/backend/remote/ObjectTable.cpp
-        gfx/src/backend/remote/Presenter.cpp
-        gfx/src/backend/remote/Server.cpp
-        gfx/src/backend/remote/Tcp.cpp
-        gfx/src/backend/remote/Transport.cpp
-        gfx/src/backend/remote/Wire.cpp
+        gfx/src/backend/remote/client/Connection.cpp
+        gfx/src/backend/remote/client/Presenter.cpp
+        gfx/src/backend/remote/codec/DeltaLz4.cpp
+        gfx/src/backend/remote/codec/FrameCodec.cpp
+        gfx/src/backend/remote/component/CommandComponent.cpp
+        gfx/src/backend/remote/component/ComputeComponent.cpp
+        gfx/src/backend/remote/component/PresentationComponent.cpp
+        gfx/src/backend/remote/component/QueryComponent.cpp
+        gfx/src/backend/remote/component/RenderComponent.cpp
+        gfx/src/backend/remote/component/ResourceComponent.cpp
+        gfx/src/backend/remote/component/SyncComponent.cpp
+        gfx/src/backend/remote/component/SystemComponent.cpp
+        gfx/src/backend/remote/protocol/Handshake.cpp
+        gfx/src/backend/remote/protocol/Wire.cpp
+        gfx/src/backend/remote/server/CommandDispatch.cpp
+        gfx/src/backend/remote/server/ComputeDispatch.cpp
+        gfx/src/backend/remote/server/ObjectTable.cpp
+        gfx/src/backend/remote/server/PresentationDispatch.cpp
+        gfx/src/backend/remote/server/QueryDispatch.cpp
+        gfx/src/backend/remote/server/RenderDispatch.cpp
+        gfx/src/backend/remote/server/ResourceDispatch.cpp
+        gfx/src/backend/remote/server/Server.cpp
+        gfx/src/backend/remote/server/SyncDispatch.cpp
+        gfx/src/backend/remote/server/SystemDispatch.cpp
+        gfx/src/backend/remote/transport/Loopback.cpp
+        gfx/src/backend/remote/transport/Tcp.cpp
+        gfx/src/backend/remote/transport/Transport.cpp
         ${GFX_LZ4_INCLUDE_DIR}/lz4.c
     )
 endif()
