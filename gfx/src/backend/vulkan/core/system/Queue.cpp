@@ -235,7 +235,7 @@ void Queue::writeTexture(Texture* texture, const VkOffset3D& origin, uint32_t mi
     allocator->unmapMemory(staging.allocation);
 
     // As in CommandEncoder::copyBufferToTexture: only a full-subresource write may discard prior contents
-    if (texture->isFullSubresource(origin, extent, mipLevel)) {
+    if (texture->isFullSubresource(origin, extent, mipLevel, aspectMask)) {
         texture->setLayout(VK_IMAGE_LAYOUT_UNDEFINED);
     }
 

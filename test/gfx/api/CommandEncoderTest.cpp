@@ -852,12 +852,20 @@ TEST_P(GfxCommandEncoderTest, BufferCopiesTakePortableDepthAspects)
         GfxTexture texture = nullptr;
         ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &texture), GFX_RESULT_SUCCESS);
 
+        const GfxResult fromBuffer = c.fromBuffer ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        const GfxResult toBuffer = c.toBuffer ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
+
+        // Before recording: Vulkan tracks layouts at record time, and these copies never run
+        GfxWriteTextureDescriptor write = {};
+        write.texture = texture;
+        write.extent = { 4, 4, 1 };
+        write.aspect = c.aspect;
+        write.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        EXPECT_EQ(gfxQueueWriteTexture(queue, &write, data.data(), data.size()), fromBuffer) << c.format << " " << c.aspect;
+
         GfxCommandEncoderDescriptor encoderDesc = {};
         GfxCommandEncoder encoder = nullptr;
         ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
-
-        const GfxResult fromBuffer = c.fromBuffer ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
-        const GfxResult toBuffer = c.toBuffer ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
 
         GfxCopyBufferToTextureDescriptor toTexture = {};
         toTexture.source = buffer;
@@ -876,13 +884,6 @@ TEST_P(GfxCommandEncoderTest, BufferCopiesTakePortableDepthAspects)
         readback.extent = { 4, 4, 1 };
         readback.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
         EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &readback), toBuffer) << c.format << " " << c.aspect;
-
-        GfxWriteTextureDescriptor write = {};
-        write.texture = texture;
-        write.extent = { 4, 4, 1 };
-        write.aspect = c.aspect;
-        write.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
-        EXPECT_EQ(gfxQueueWriteTexture(queue, &write, data.data(), data.size()), fromBuffer) << c.format << " " << c.aspect;
 
         gfxCommandEncoderDestroy(encoder);
         gfxTextureDestroy(texture);

@@ -111,8 +111,11 @@ const TextureInfo& Texture::getInfo() const
     return m_info;
 }
 
-bool Texture::isFullSubresource(const VkOffset3D& origin, const VkExtent3D& extent, uint32_t mipLevel) const
+bool Texture::isFullSubresource(const VkOffset3D& origin, const VkExtent3D& extent, uint32_t mipLevel, VkImageAspectFlags aspectMask) const
 {
+    if (aspectMask != getImageAspectMask(m_info.format)) {
+        return false;
+    }
     const uint32_t mipWidth = std::max(1u, m_info.size.width >> mipLevel);
     const uint32_t mipHeight = std::max(1u, m_info.size.height >> mipLevel);
     const uint32_t mipDepth = std::max(1u, m_info.size.depth >> mipLevel);

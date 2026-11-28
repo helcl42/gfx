@@ -217,6 +217,31 @@ TEST_F(VulkanTextureTest, CreateTexture_DepthStencilFormat_CreatesSuccessfully)
     EXPECT_EQ(texture.getFormat(), format);
 }
 
+// One aspect of a combined depth-stencil texture is not a full subresource
+TEST_F(VulkanTextureTest, FullSubresource_CoversEveryAspect)
+{
+    const VkFormat format = adapter->supportsFormat(VK_FORMAT_D24_UNORM_S8_UINT) ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
+
+    gfx::backend::vulkan::core::TextureCreateInfo createInfo{};
+    createInfo.format = format;
+    createInfo.size = { 64, 64, 1 };
+    createInfo.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    createInfo.sampleCount = VK_SAMPLE_COUNT_1_BIT;
+    createInfo.mipLevelCount = 2;
+    createInfo.imageType = VK_IMAGE_TYPE_2D;
+    createInfo.arrayLayers = 1;
+    createInfo.flags = 0;
+
+    gfx::backend::vulkan::core::Texture texture(device.get(), createInfo);
+
+    const VkImageAspectFlags both = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    EXPECT_TRUE(texture.isFullSubresource({ 0, 0, 0 }, { 64, 64, 1 }, 0, both));
+    EXPECT_TRUE(texture.isFullSubresource({ 0, 0, 0 }, { 32, 32, 1 }, 1, both));
+    EXPECT_FALSE(texture.isFullSubresource({ 0, 0, 0 }, { 64, 64, 1 }, 0, VK_IMAGE_ASPECT_DEPTH_BIT));
+    EXPECT_FALSE(texture.isFullSubresource({ 0, 0, 0 }, { 64, 64, 1 }, 0, VK_IMAGE_ASPECT_STENCIL_BIT));
+    EXPECT_FALSE(texture.isFullSubresource({ 0, 0, 0 }, { 32, 64, 1 }, 0, both));
+}
+
 TEST_F(VulkanTextureTest, CreateTexture_SRGBFormat_CreatesSuccessfully)
 {
     gfx::backend::vulkan::core::TextureCreateInfo createInfo{};

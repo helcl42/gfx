@@ -29,7 +29,8 @@ public:
     VkSampleCountFlagBits getSampleCount() const;
     VkImageUsageFlags getUsage() const;
     const TextureInfo& getInfo() const;
-    bool isFullSubresource(const VkOffset3D& origin, const VkExtent3D& extent, uint32_t mipLevel) const;
+    // All texels of the level in all of the format's aspects
+    bool isFullSubresource(const VkOffset3D& origin, const VkExtent3D& extent, uint32_t mipLevel, VkImageAspectFlags aspectMask) const;
 
     VkImageLayout getLayout() const;
     void setLayout(VkImageLayout layout);

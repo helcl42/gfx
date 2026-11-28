@@ -333,7 +333,7 @@ void CommandEncoder::copyBufferToTexture(Buffer* source, uint64_t sourceOffset, 
     // and correct per array layer (the single tracked layout is wrong for individually-filled layers).
     // Partial copies must preserve untouched texels, so they keep using the tracked layout.
     // Several levels are copied whole, so the first level decides for all of them.
-    if (destination->isFullSubresource(origin, extent, mipLevel)) {
+    if (destination->isFullSubresource(origin, extent, mipLevel, aspectMask)) {
         destination->transitionLayout(this, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipLevel, mipLevelCount, arrayLayer, layerCount);
     } else {
         destination->transitionLayout(this, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipLevel, mipLevelCount, arrayLayer, layerCount);
