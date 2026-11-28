@@ -160,12 +160,12 @@ endif()
 # =============================================================================
 if(BUILD_REMOTE_BACKEND AND NOT BUILD_FOR_WEB)
     add_executable(gfx_internal_remote_test
-        internal/backend/remote/CodecTest.cpp
-        internal/backend/remote/FrameCodecTest.cpp
-        internal/backend/remote/HandshakeTest.cpp
-        internal/backend/remote/ObjectTableTest.cpp
-        internal/backend/remote/ServerTest.cpp
-        internal/backend/remote/TransportTest.cpp
+        internal/backend/remote/codec/FrameCodecTest.cpp
+        internal/backend/remote/protocol/HandshakeTest.cpp
+        internal/backend/remote/protocol/SerializationTest.cpp
+        internal/backend/remote/server/ObjectTableTest.cpp
+        internal/backend/remote/server/ServerTest.cpp
+        internal/backend/remote/transport/TransportTest.cpp
     )
 
     if(BUILD_SHARED_LIBS)

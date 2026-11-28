@@ -2,7 +2,14 @@
 #define GFX_BACKEND_REMOTE_H
 
 #include "../IBackend.h"
-#include "Wire.h"
+#include "component/CommandComponent.h"
+#include "component/ComputeComponent.h"
+#include "component/PresentationComponent.h"
+#include "component/QueryComponent.h"
+#include "component/RenderComponent.h"
+#include "component/ResourceComponent.h"
+#include "component/SyncComponent.h"
+#include "component/SystemComponent.h"
 
 #include <gfx/gfx.h>
 
@@ -186,6 +193,16 @@ public:
 
     // Helper functions
     GfxAccessFlags getAccessFlagsForLayout(GfxDevice device, GfxTextureLayout layout) const override;
+
+private:
+    component::SystemComponent m_systemComponent;
+    component::PresentationComponent m_presentationComponent;
+    component::ResourceComponent m_resourceComponent;
+    component::RenderComponent m_renderComponent;
+    component::ComputeComponent m_computeComponent;
+    component::CommandComponent m_commandComponent;
+    component::SyncComponent m_syncComponent;
+    component::QueryComponent m_queryComponent;
 };
 
 } // namespace gfx::backend::remote
