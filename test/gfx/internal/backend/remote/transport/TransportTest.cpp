@@ -1,12 +1,15 @@
 #include <backend/remote/transport/Loopback.h>
 #include <backend/remote/transport/Transport.h>
+#include <backend/remote/transport/WebSocket.h>
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -94,6 +97,65 @@ TEST(RemoteTcpTest, CarriesBytesBothWays)
 
     client->close();
     EXPECT_FALSE(server->receive(received, 1));
+}
+
+TEST(RemoteWebSocketTest, TheAcceptAnswersTheRfcExample)
+{
+    EXPECT_EQ(gfx::backend::remote::transport::webSocketAccept("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+}
+
+// Sizes for each of the three length fields
+TEST(RemoteWebSocketTest, CarriesBytesBothWays)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47381");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::thread accepting([&] { server = listener->accept(); });
+    const auto client = gfx::backend::remote::transport::openTransport("ws://127.0.0.1:47381/remote");
+    accepting.join();
+    ASSERT_NE(client, nullptr);
+    ASSERT_NE(server, nullptr);
+
+    for (const size_t size : { size_t{ 4 }, size_t{ 300 }, size_t{ 100000 } }) {
+        std::vector<uint8_t> sent(size);
+        for (size_t i = 0; i < size; ++i) {
+            sent[i] = static_cast<uint8_t>(i * 7);
+        }
+        ASSERT_TRUE(client->send(sent.data(), sent.size()));
+        EXPECT_TRUE(server->readable(std::chrono::milliseconds(1000)));
+        std::vector<uint8_t> received(size);
+        ASSERT_TRUE(server->receive(received.data(), received.size()));
+        EXPECT_EQ(received, sent) << size;
+        ASSERT_TRUE(server->send(sent.data(), sent.size()));
+        ASSERT_TRUE(client->receive(received.data(), received.size()));
+        EXPECT_EQ(received, sent) << size;
+    }
+
+    client->close();
+    char byte = 0;
+    EXPECT_FALSE(server->receive(&byte, 1));
+}
+
+// A request without a key gets a 400; the listener waits for the next
+TEST(RemoteWebSocketTest, ARequestWithoutAKeyIsRefused)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47382");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::thread accepting([&] { server = listener->accept(); });
+
+    const auto plain = gfx::backend::remote::transport::openTransport("tcp://127.0.0.1:47382");
+    ASSERT_NE(plain, nullptr);
+    const std::string request = "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+    ASSERT_TRUE(plain->send(request.data(), request.size()));
+    char status[12]{};
+    ASSERT_TRUE(plain->receive(status, sizeof(status) - 1));
+    EXPECT_STREQ(status, "HTTP/1.1 40");
+
+    const auto client = gfx::backend::remote::transport::openTransport("ws://127.0.0.1:47382");
+    accepting.join();
+    EXPECT_NE(client, nullptr);
+    EXPECT_NE(server, nullptr);
 }
 
 } // namespace

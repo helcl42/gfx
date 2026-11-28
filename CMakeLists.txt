@@ -12,7 +12,6 @@ if(EMSCRIPTEN)
     set(BUILD_FOR_WEB TRUE)
     # Force options for web builds
     set(BUILD_VULKAN_BACKEND OFF CACHE BOOL "Vulkan not available on web" FORCE)
-    set(BUILD_REMOTE_BACKEND OFF CACHE BOOL "The remote backend needs threads and sockets" FORCE)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "Static libraries for web" FORCE)
     set(ENABLE_ASAN OFF CACHE BOOL "Sanitizers not supported on web" FORCE)
     set(ENABLE_UBSAN OFF CACHE BOOL "Sanitizers not supported on web" FORCE)
@@ -33,6 +32,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 else()
     set(GFX_REMOTE_BACKEND_DEFAULT OFF)
 endif()
+# On the web: the client alone, over a WebSocket
 option(BUILD_REMOTE_BACKEND "Build the remote backend (renders on a server, shows the frames locally)" ${GFX_REMOTE_BACKEND_DEFAULT})
 # Frame encodings that need a library of their own; raw always comes with the remote backend
 option(BUILD_REMOTE_LZ4 "Let the remote backend send frames LZ4-compressed (fetches lz4)" ON)
@@ -482,7 +482,9 @@ if(BUILD_WEBGPU_BACKEND)
 endif()
 
 if(BUILD_REMOTE_BACKEND)
-    find_package(Threads REQUIRED)
+    if(NOT EMSCRIPTEN)
+        find_package(Threads REQUIRED)
+    endif()
     if(BUILD_REMOTE_LZ4)
         include(FetchContent)
         FetchContent_Declare(
@@ -521,21 +523,28 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/component/SystemComponent.cpp
         gfx/src/backend/remote/protocol/Handshake.cpp
         gfx/src/backend/remote/protocol/Wire.cpp
-        gfx/src/backend/remote/server/CommandDispatch.cpp
-        gfx/src/backend/remote/server/ComputeDispatch.cpp
-        gfx/src/backend/remote/server/LinkDispatch.cpp
-        gfx/src/backend/remote/server/ObjectTable.cpp
-        gfx/src/backend/remote/server/PresentationDispatch.cpp
-        gfx/src/backend/remote/server/QueryDispatch.cpp
-        gfx/src/backend/remote/server/RenderDispatch.cpp
-        gfx/src/backend/remote/server/ResourceDispatch.cpp
-        gfx/src/backend/remote/server/Server.cpp
-        gfx/src/backend/remote/server/SyncDispatch.cpp
-        gfx/src/backend/remote/server/SystemDispatch.cpp
-        gfx/src/backend/remote/transport/Loopback.cpp
-        gfx/src/backend/remote/transport/Tcp.cpp
         gfx/src/backend/remote/transport/Transport.cpp
     )
+    if(EMSCRIPTEN)
+        list(APPEND GFX_C_SOURCES gfx/src/backend/remote/transport/BrowserWebSocket.cpp)
+    else()
+        list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/server/CommandDispatch.cpp
+            gfx/src/backend/remote/server/ComputeDispatch.cpp
+            gfx/src/backend/remote/server/LinkDispatch.cpp
+            gfx/src/backend/remote/server/ObjectTable.cpp
+            gfx/src/backend/remote/server/PresentationDispatch.cpp
+            gfx/src/backend/remote/server/QueryDispatch.cpp
+            gfx/src/backend/remote/server/RenderDispatch.cpp
+            gfx/src/backend/remote/server/ResourceDispatch.cpp
+            gfx/src/backend/remote/server/Server.cpp
+            gfx/src/backend/remote/server/SyncDispatch.cpp
+            gfx/src/backend/remote/server/SystemDispatch.cpp
+            gfx/src/backend/remote/transport/Loopback.cpp
+            gfx/src/backend/remote/transport/Tcp.cpp
+            gfx/src/backend/remote/transport/WebSocket.cpp
+        )
+    endif()
 endif()
 
 # Create library based on BUILD_SHARED_LIBS option
@@ -563,8 +572,13 @@ target_include_directories(gfx
 )
 
 if(BUILD_REMOTE_BACKEND)
-    target_link_libraries(gfx PUBLIC Threads::Threads)
     target_compile_definitions(gfx PUBLIC GFX_ENABLE_REMOTE=1)
+    if(EMSCRIPTEN)
+        target_link_options(gfx PUBLIC -lwebsocket.js)
+    else()
+        target_link_libraries(gfx PUBLIC Threads::Threads)
+        target_compile_definitions(gfx PRIVATE GFX_REMOTE_SERVER=1)
+    endif()
     if(BUILD_REMOTE_LZ4)
         target_include_directories(gfx PRIVATE ${GFX_LZ4_INCLUDE_DIR})
         # LZ4LIB_VISIBILITY empty, so lz4.h does not force its symbols visible again
@@ -574,8 +588,10 @@ if(BUILD_REMOTE_BACKEND)
         target_link_libraries(gfx PRIVATE ws2_32)
     endif()
 
-    add_executable(gfx_remote_server tools/remote_server/RemoteServer.c)
-    target_link_libraries(gfx_remote_server PRIVATE gfx)
+    if(NOT EMSCRIPTEN)
+        add_executable(gfx_remote_server tools/remote_server/RemoteServer.c)
+        target_link_libraries(gfx_remote_server PRIVATE gfx)
+    endif()
 endif()
 
 # Link Vulkan if available
@@ -909,7 +925,7 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
         # Apply same configuration as main gfx library
         if(BUILD_REMOTE_BACKEND)
             target_link_libraries(gfx_objects PUBLIC Threads::Threads)
-            target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_REMOTE=1)
+            target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_REMOTE=1 GFX_REMOTE_SERVER=1)
             if(BUILD_REMOTE_LZ4)
                 target_include_directories(gfx_objects PRIVATE ${GFX_LZ4_INCLUDE_DIR})
                 target_compile_definitions(gfx_objects PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
