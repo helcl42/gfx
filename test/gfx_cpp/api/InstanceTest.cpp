@@ -299,6 +299,8 @@ TEST_P(GfxCppInstanceTest, EnumerateInstanceExtensionsNoDuplicates)
 
 TEST_P(GfxCppInstanceTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     gfx::InstanceDescriptor desc{
         .backend = backend,
         .enabledExtensions = { gfx::INSTANCE_EXTENSION_DEBUG }

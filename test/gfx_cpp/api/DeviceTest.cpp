@@ -130,7 +130,7 @@ TEST_P(GfxCppDeviceTest, MultipleDevices)
     ASSERT_NE(adapter, nullptr);
 
     // WebGPU backend doesn't support multiple devices from the same adapter
-    if (backend == gfx::Backend::WebGPU) {
+    if (runningBackend(*adapter) == gfx::Backend::WebGPU) {
         GTEST_SKIP() << "WebGPU doesn't support multiple devices from same adapter";
     }
 
@@ -196,7 +196,7 @@ TEST_P(GfxCppDeviceTest, SupportsShaderFormat_WGSL)
 
     bool supported = device->supportsShaderFormat(gfx::ShaderSourceType::WGSL);
     // Vulkan doesn't support WGSL, WebGPU does
-    if (backend == gfx::Backend::Vulkan) {
+    if (runningBackend(*adapter) == gfx::Backend::Vulkan) {
         EXPECT_FALSE(supported);
     } else {
         EXPECT_TRUE(supported);
@@ -227,13 +227,15 @@ TEST_P(GfxCppDeviceTest, GetAccessFlagsForLayout)
     };
     // WebGPU synchronizes implicitly, so it reports no access for any layout
     for (const auto& c : cases) {
-        const gfx::AccessFlags expected = (backend == gfx::Backend::Vulkan) ? c.vulkanAccess : gfx::AccessFlags::None;
+        const gfx::AccessFlags expected = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? c.vulkanAccess : gfx::AccessFlags::None;
         EXPECT_EQ(device->getAccessFlagsForLayout(c.layout), expected) << "layout " << static_cast<int>(c.layout);
     }
 }
 
 TEST_P(GfxCppDeviceTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(adapter, nullptr);
 
     gfx::DeviceDescriptor desc{};
