@@ -109,6 +109,7 @@ cmake -B build -DBUILD_EXAMPLES=ON         # Build examples (default: ON)
 cmake -B build -DBUILD_TESTS=ON            # Build unit tests (default: ON)
 cmake -B build -DBUILD_REMOTE_BACKEND=ON   # Build the remote backend and gfx_remote_server (default: ON when building gfx itself)
 cmake -B build -DBUILD_REMOTE_LZ4=ON       # Let it send frames LZ4-compressed; fetches lz4 (default: ON, frames go raw without it)
+cmake -B build -DBUILD_REMOTE_JPEG=ON      # Let it send frames as JPEG; builds libjpeg-turbo (default: ON)
 
 # Library type
 cmake -B build -DBUILD_SHARED_LIBS=OFF     # Build static libs (default: ON for shared)
@@ -434,14 +435,14 @@ as Vulkan and WebGPU.
 | `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
-| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed, or `raw`, as they are: the reference, at about ten times the bandwidth |
+| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed; `jpeg`, each frame on its own at quality 85, far smaller once the picture moves but not exact; or `raw`, as they are: the reference, at about ten times the bandwidth |
 | `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
 
 Browsers connect over WebSocket: run the server with `--listen ws://0.0.0.0:7381` and open a web example with
-`?backend=remote&remote=ws://gpu-host:7381`. A page served over HTTPS from another host needs `wss://`, so a TLS proxy
-in front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need it.
-A Vulkan server needs SPIR-V: the web examples carry it when the web build finds a native `tint` (`build/dawn/tint`,
-or `-DGFX_TINT=/path/to/tint`).
+`?backend=remote&remote=ws://gpu-host:7381`, adding `&encoding=jpeg` to pick the frame encoding. A page served over
+HTTPS from another host needs `wss://`, so a TLS proxy in front of the server. Any page can reach a WebSocket on
+localhost, so serve `ws://` only while you need it. A Vulkan server needs SPIR-V: the web examples carry it when the
+web build finds a native `tint` (`build/dawn/tint`, or `-DGFX_TINT=/path/to/tint`).
 
 A server built with `gfxServeRemote(backend, address)` behaves like `gfx_remote_server`. Anyone who can reach the
 server runs GPU work on it, so serve other networks only where they are trusted. Client and server must be built

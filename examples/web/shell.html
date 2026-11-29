@@ -139,7 +139,7 @@
     <div id="output"></div>
 
     <script type="text/javascript">
-        // ?backend=remote&remote=ws://host:port renders on a remote server
+        // ?backend=remote&remote=ws://host:port renders on a remote server; &encoding=jpeg picks the frame encoding
         var query = new URLSearchParams(window.location.search);
 
         // Configure Emscripten Module before it loads
@@ -148,6 +148,9 @@
             preRun: [function () {
                 if (query.has('remote')) {
                     ENV.GFX_REMOTE = query.get('remote');
+                }
+                if (query.has('encoding')) {
+                    ENV.GFX_REMOTE_ENCODING = query.get('encoding');
                 }
             }],
             canvas: (function () {

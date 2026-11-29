@@ -159,6 +159,7 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
     swapchain->frameBytesPerRow = codec::frameBytesPerRow(descriptor->extent.width, descriptor->format);
     swapchain->decoder = codec::createFrameDecoder(encoding, { descriptor->extent.width, descriptor->extent.height, swapchain->frameBytesPerRow, descriptor->format });
     if (!swapchain->decoder) {
+        common::Logger::instance().logError("remote: the frame encoding cannot carry the swapchain's format");
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
     swapchain->frame.resize(size_t{ swapchain->frameBytesPerRow } * descriptor->extent.height);
