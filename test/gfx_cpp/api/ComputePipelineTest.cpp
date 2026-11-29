@@ -171,8 +171,8 @@ TEST_P(GfxCppComputePipelineTest, CreateBasicComputePipeline)
 
     gfx::ShaderDescriptor shaderDesc{
         .label = "Test Compute Shader",
-        .sourceType = (backend == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = (backend == gfx::Backend::Vulkan)
+        .sourceType = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = (runningBackend(*adapter) == gfx::Backend::Vulkan)
             ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader))
             : toShaderCode(wgslComputeShader),
         .entryPoint = "main"
@@ -196,8 +196,8 @@ TEST_P(GfxCppComputePipelineTest, CreateComputePipelineWithEmptyLabel)
 
     gfx::ShaderDescriptor shaderDesc{
         .label = "Test Compute Shader",
-        .sourceType = (backend == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = (backend == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
+        .sourceType = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
         .entryPoint = "main"
     };
 
@@ -238,8 +238,8 @@ TEST_P(GfxCppComputePipelineTest, CreateComputePipelineWithBindGroupLayouts)
     // Create compute shader
     gfx::ShaderDescriptor shaderDesc{
         .label = "Test Compute Shader",
-        .sourceType = (backend == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = (backend == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
+        .sourceType = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
         .entryPoint = "main"
     };
 
@@ -299,8 +299,8 @@ TEST_P(GfxCppComputePipelineTest, CreateComputePipelineWithMultipleBindGroupLayo
     // Create compute shader
     gfx::ShaderDescriptor shaderDesc{
         .label = "Test Compute Shader",
-        .sourceType = (backend == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = (backend == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
+        .sourceType = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
         .entryPoint = "main"
     };
 
@@ -324,8 +324,8 @@ TEST_P(GfxCppComputePipelineTest, CreateComputePipelineWithEmptyBindGroupLayouts
 
     gfx::ShaderDescriptor shaderDesc{
         .label = "Test Compute Shader",
-        .sourceType = (backend == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = (backend == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
+        .sourceType = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = (runningBackend(*adapter) == gfx::Backend::Vulkan) ? toShaderCode(spirvComputeShader, sizeof(spirvComputeShader)) : toShaderCode(wgslComputeShader),
         .entryPoint = "main"
     };
 

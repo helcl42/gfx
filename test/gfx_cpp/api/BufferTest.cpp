@@ -236,6 +236,8 @@ TEST_P(GfxCppBufferTest, CreateBufferWithAllUsageFlags)
 
 TEST_P(GfxCppBufferTest, ImportBufferInvalidArguments)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     // Null device would be a programming error in C++
@@ -255,6 +257,8 @@ TEST_P(GfxCppBufferTest, ImportBufferInvalidArguments)
 
 TEST_P(GfxCppBufferTest, ImportBufferZeroSize)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     gfx::BufferImportDescriptor desc{
@@ -269,6 +273,8 @@ TEST_P(GfxCppBufferTest, ImportBufferZeroSize)
 
 TEST_P(GfxCppBufferTest, ImportBufferNoUsage)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     gfx::BufferImportDescriptor desc{
@@ -283,6 +289,8 @@ TEST_P(GfxCppBufferTest, ImportBufferNoUsage)
 
 TEST_P(GfxCppBufferTest, ImportBufferFromNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     // First, create a normal buffer

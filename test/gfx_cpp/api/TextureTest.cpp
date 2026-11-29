@@ -328,6 +328,8 @@ TEST_P(GfxCppTextureTest, CreateDepthTexture)
 
 TEST_P(GfxCppTextureTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     gfx::TextureDescriptor desc{
@@ -349,6 +351,8 @@ TEST_P(GfxCppTextureTest, GetNativeHandle)
 
 TEST_P(GfxCppTextureTest, ImportTextureInvalidArguments)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     // Null device would be a programming error in C++
@@ -374,6 +378,8 @@ TEST_P(GfxCppTextureTest, ImportTextureInvalidArguments)
 
 TEST_P(GfxCppTextureTest, ImportTextureZeroSize)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     gfx::TextureImportDescriptor desc{
@@ -394,6 +400,8 @@ TEST_P(GfxCppTextureTest, ImportTextureZeroSize)
 
 TEST_P(GfxCppTextureTest, ImportTextureNoUsage)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     gfx::TextureImportDescriptor desc{
@@ -414,6 +422,8 @@ TEST_P(GfxCppTextureTest, ImportTextureNoUsage)
 
 TEST_P(GfxCppTextureTest, ImportTextureFromNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(device, nullptr);
 
     // First, create a normal texture
