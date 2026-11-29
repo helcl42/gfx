@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -45,6 +47,36 @@ TEST(RemoteServerTest, AnswersAndEndsTheSessionOnAMalformedCommand)
 
     uint8_t byte = 0;
     EXPECT_FALSE(client->receive(&byte, sizeof(byte)));
+    session.join();
+}
+
+TEST(RemoteServerTest, SendsWhatItLogsToTheClient)
+{
+    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    std::thread session([transport = std::move(server)]() mutable {
+        gfx::backend::remote::server::Server(std::move(transport), GFX_BACKEND_MAX_ENUM).run();
+    });
+    GfxBackend serverBackend{};
+    ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
+
+    uint8_t header[gfx::backend::remote::protocol::MESSAGE_HEADER_SIZE];
+    ASSERT_TRUE(client->receive(header, sizeof(header)));
+    uint32_t size = 0;
+    gfx::backend::remote::protocol::MessageKind kind{};
+    std::memcpy(&size, header, sizeof(size));
+    std::memcpy(&kind, header + sizeof(size), sizeof(kind));
+    EXPECT_EQ(kind, gfx::backend::remote::protocol::MessageKind::Log);
+
+    std::vector<uint8_t> payload(size);
+    ASSERT_GT(size, sizeof(GfxLogLevel));
+    ASSERT_TRUE(client->receive(payload.data(), size));
+    GfxLogLevel level{};
+    std::memcpy(&level, payload.data(), sizeof(level));
+    const std::string message(payload.begin() + sizeof(level), payload.end());
+    EXPECT_EQ(level, GFX_LOG_LEVEL_ERROR);
+    EXPECT_NE(message.find("loading the backend failed"), std::string::npos);
+
+    client->close();
     session.join();
 }
 
