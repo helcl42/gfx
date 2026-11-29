@@ -137,13 +137,14 @@ enum class Command : uint16_t {
 enum class MessageKind : uint8_t {
     Reply = 1, // The command's request, GfxResult, then the output when it succeeded; replies may come out of order
     Error = 2, // Command, GfxResult of a command whose reply nobody awaits
+    Log = 3, // GfxLogLevel, then the message the server logged while running the client's commands
 };
 
 // Presents of one swapchain that may be on their way at once; the server keeps a readback for each
 inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
 
 // Raised when the protocol changes in a way the struct fields do not show
-inline constexpr uint32_t PROTOCOL_VERSION = 2;
+inline constexpr uint32_t PROTOCOL_VERSION = 3;
 
 inline constexpr size_t COMMAND_HEADER_SIZE = sizeof(uint32_t) + sizeof(Command) + sizeof(uint32_t);
 inline constexpr size_t MESSAGE_HEADER_SIZE = sizeof(uint32_t) + sizeof(MessageKind);

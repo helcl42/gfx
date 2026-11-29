@@ -21,6 +21,11 @@ public:
 
     // Set the logging callback
     void setCallback(GfxLogCallback callback, void* userData);
+    // While set, this thread's messages go to this callback instead
+    void setThreadCallback(GfxLogCallback callback, void* userData);
+
+    // A message formatted already, such as one another process sent
+    void log(GfxLogLevel level, const char* message);
 
     // Log functions
     template <typename... Args>
@@ -54,13 +59,15 @@ private:
     template <typename... Args>
     void logMessage(GfxLogLevel level, std::format_string<Args...> fmt, Args&&... args)
     {
-        if (!m_callback) {
+        if (!m_callback && !hasThreadCallback()) {
             return;
         }
 
         std::string message = std::format(fmt, std::forward<Args>(args)...);
-        m_callback(level, message.c_str(), m_userData);
+        log(level, message.c_str());
     }
+
+    static bool hasThreadCallback();
 
     GfxLogCallback m_callback;
     void* m_userData;
