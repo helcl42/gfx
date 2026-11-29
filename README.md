@@ -448,8 +448,8 @@ server runs GPU work on it, so serve other networks only where they are trusted.
 from the same gfx: they compare a fingerprint of the wire format when they connect and refuse each other otherwise.
 
 The client validates each call before sending it, so a batched call fails at the call as it would locally; only
-failures on the server itself, such as running out of memory, arrive later, in the log. Native handles and imports are
-not available remotely.
+failures on the server itself, such as running out of memory, arrive later, in the log. What the server logs while
+running a client's calls reaches that client's log callback. Native handles and imports are not available remotely.
 To add a transport, implement `Transport` and `Listener` in
 [transport/](gfx/src/backend/remote/transport) and give them a scheme in `Transport.cpp`; to add a frame encoding, give it a `FrameEncoding`, an encoder and a
 decoder in [codec/](gfx/src/backend/remote/codec), and a line in each of `FrameCodec.cpp`'s factories and names.

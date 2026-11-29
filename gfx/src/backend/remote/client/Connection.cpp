@@ -3,6 +3,7 @@
 #include "common/Logger.h"
 
 #include <cstring>
+#include <string>
 
 namespace gfx::backend::remote::client {
 
@@ -160,6 +161,12 @@ bool Connection::readMessage()
             }
         }
         m_replyArrived.notify_all();
+    } else if (kind == protocol::MessageKind::Log) {
+        protocol::Reader reader(payload.data(), payload.size());
+        const auto level = reader.value<GfxLogLevel>();
+        const size_t length = reader.remaining();
+        const std::string message(reinterpret_cast<const char*>(reader.view(length)), length);
+        common::Logger::instance().log(level, message.c_str());
     } else {
         protocol::Reader reader(payload.data(), payload.size());
         const auto command = reader.value<protocol::Command>();

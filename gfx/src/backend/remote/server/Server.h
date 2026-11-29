@@ -148,12 +148,15 @@ private:
     void sendReply(uint32_t request, GfxResult result, F&& write);
     // Reports a failure of a call that has no reply, or keeps the first one for the client that awaits it
     bool check(GfxResult result);
+    // Sends the client what is logged while its commands run
+    static void forwardLog(GfxLogLevel level, const char* message, void* userData);
 
     std::unique_ptr<transport::Transport> m_transport;
     GfxBackend m_backend;
     ObjectTable m_objects;
     protocol::Arena m_arena;
     protocol::Writer m_output;
+    protocol::Writer m_log;
     std::vector<uint8_t> m_input;
     protocol::Command m_command{};
     // The current command's request until it is answered; 0 when nobody awaits it

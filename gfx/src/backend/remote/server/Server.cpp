@@ -51,6 +51,7 @@ void Server::run()
         m_transport->close();
         return;
     }
+    common::Logger::instance().setThreadCallback(forwardLog, this);
     if (gfxLoadBackend(m_backend) != GFX_RESULT_SUCCESS) {
         logRemote("loading the backend", GFX_RESULT_ERROR_BACKEND_NOT_LOADED);
     }
@@ -87,10 +88,12 @@ void Server::run()
             reply(known && reader.ok() ? m_failure : GFX_RESULT_ERROR_INVALID_ARGUMENT);
         }
         if (!known || !reader.ok()) {
+            common::Logger::instance().setThreadCallback(nullptr, nullptr);
             common::Logger::instance().logError("remote server: malformed command {}", static_cast<int>(m_command));
             break;
         }
     }
+    common::Logger::instance().setThreadCallback(nullptr, nullptr);
     m_transport->close();
     releaseLeftovers();
 }
@@ -119,6 +122,19 @@ bool Server::check(GfxResult result)
     m_output.patch(0, static_cast<uint32_t>(m_output.size() - protocol::MESSAGE_HEADER_SIZE));
     m_transport->send(m_output.data(), m_output.size());
     return false;
+}
+
+void Server::forwardLog(GfxLogLevel level, const char* message, void* userData)
+{
+    auto* server = static_cast<Server*>(userData);
+    protocol::Writer& writer = server->m_log;
+    writer.clear();
+    writer.value(uint32_t{});
+    writer.value(protocol::MessageKind::Log);
+    writer.value(level);
+    writer.bytes(message, std::strlen(message));
+    writer.patch(0, static_cast<uint32_t>(writer.size() - protocol::MESSAGE_HEADER_SIZE));
+    server->m_transport->send(writer.data(), writer.size());
 }
 
 void Server::wait(std::function<GfxResult()> poll, uint64_t timeoutNs)
