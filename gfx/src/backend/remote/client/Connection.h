@@ -30,8 +30,11 @@ struct Traffic {
 class Connection {
 public:
     // serverThread serves the other end in this process and is joined once the stream closes; empty for a remote server
-    Connection(std::unique_ptr<transport::Transport> stream, std::thread serverThread, bool synchronous);
+    Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, std::thread serverThread, bool synchronous);
     ~Connection();
+
+    // The backend the server runs the calls on
+    GfxBackend serverBackend() const;
 
     // Unique across connections, so a server finds no object for a handle of another connection
     static uint64_t newId();
@@ -119,6 +122,7 @@ private:
     static constexpr size_t FLUSH_SIZE = 1 << 20;
 
     std::unique_ptr<transport::Transport> m_transport;
+    const GfxBackend m_serverBackend;
     std::thread m_server;
     const bool m_synchronous;
 

@@ -3,6 +3,7 @@
 #include "backend/remote/client/Calls.h"
 #include "backend/remote/client/Presenter.h"
 #include "backend/remote/codec/FrameCodec.h"
+#include "validator/Validations.h"
 
 #include "common/Logger.h"
 
@@ -66,15 +67,14 @@ namespace {
 // Instance functions
 GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, const GfxSurfaceDescriptor* descriptor, GfxSurface* outSurface) const
 {
+    GfxResult validationResult = gfx::validator::validateInstanceCreateSurface(m_facts, instance, descriptor, outSurface);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Instance>(instance);
-    if (!descriptor) {
-        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    if (!object->surfaceEnabled) {
-        return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
-    }
     if (!object->presenter) {
-        object->presenter = client::Presenter::create(object->debugEnabled);
+        object->presenter = client::Presenter::create(m_facts.isInstanceExtensionEnabled(instance, GFX_INSTANCE_EXTENSION_DEBUG));
         if (!object->presenter) {
             return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
         }
@@ -91,6 +91,11 @@ GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, con
 // Surface functions
 GfxResult PresentationComponent::surfaceDestroy(GfxSurface surface) const
 {
+    GfxResult validationResult = gfx::validator::validateSurfaceDestroy(surface);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Surface>(surface);
     const GfxResult result = gfxSurfaceDestroy(object->local);
     delete object;
@@ -99,18 +104,33 @@ GfxResult PresentationComponent::surfaceDestroy(GfxSurface surface) const
 
 GfxResult PresentationComponent::surfaceGetInfo(GfxSurface surface, GfxAdapter, GfxSurfaceInfo* outInfo) const
 {
+    GfxResult validationResult = gfx::validator::validateSurfaceGetInfo(surface, outInfo);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Surface>(surface);
     return gfxSurfaceGetInfo(object->local, object->presenter.adapter(), outInfo);
 }
 
 GfxResult PresentationComponent::surfaceEnumerateSupportedFormats(GfxSurface surface, GfxAdapter, uint32_t* formatCount, GfxFormat* formats) const
 {
+    GfxResult validationResult = gfx::validator::validateSurfaceEnumerateSupportedFormats(surface, formatCount);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Surface>(surface);
     return gfxSurfaceEnumerateSupportedFormats(object->local, object->presenter.adapter(), formatCount, formats);
 }
 
 GfxResult PresentationComponent::surfaceEnumerateSupportedPresentModes(GfxSurface surface, GfxAdapter, uint32_t* presentModeCount, GfxPresentMode* presentModes) const
 {
+    GfxResult validationResult = gfx::validator::validateSurfaceEnumerateSupportedPresentModes(surface, presentModeCount);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Surface>(surface);
     return gfxSurfaceEnumerateSupportedPresentModes(object->local, object->presenter.adapter(), presentModeCount, presentModes);
 }
@@ -118,13 +138,12 @@ GfxResult PresentationComponent::surfaceEnumerateSupportedPresentModes(GfxSurfac
 // Swapchain functions
 GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const GfxSwapchainDescriptor* descriptor, GfxSwapchain* outSwapchain) const
 {
-    if (!descriptor || !descriptor->surface) {
-        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    GfxResult validationResult = gfx::validator::validateDeviceCreateSwapchain(m_facts, device, descriptor, outSwapchain);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
     }
+
     auto* object = client::toObject<client::Device>(device);
-    if (!object->swapchainEnabled) {
-        return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
-    }
     auto* surface = client::toObject<client::Surface>(descriptor->surface);
     auto swapchain = std::make_unique<client::Swapchain>(object->connection);
     swapchain->display = client::Display::create(surface->presenter, surface->local, *descriptor);
@@ -177,6 +196,11 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
 
 GfxResult PresentationComponent::swapchainDestroy(GfxSwapchain swapchain) const
 {
+    GfxResult validationResult = gfx::validator::validateSwapchainDestroy(swapchain);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Swapchain>(swapchain);
     for (const uint32_t request : object->presents) {
         object->connection.forget(request);
@@ -187,12 +211,22 @@ GfxResult PresentationComponent::swapchainDestroy(GfxSwapchain swapchain) const
 
 GfxResult PresentationComponent::swapchainGetInfo(GfxSwapchain swapchain, GfxSwapchainInfo* outInfo) const
 {
+    GfxResult validationResult = gfx::validator::validateSwapchainGetInfo(swapchain, outInfo);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     *outInfo = client::toObject<client::Swapchain>(swapchain)->info;
     return GFX_RESULT_SUCCESS;
 }
 
 GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchain, uint64_t, GfxSemaphore imageAvailableSemaphore, GfxFence fence, uint32_t* outImageIndex) const
 {
+    GfxResult validationResult = gfx::validator::validateSwapchainAcquireNextImage(swapchain, outImageIndex);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Swapchain>(swapchain);
     const GfxResult result = client::send(protocol::Command::SwapchainAcquireNextImage, swapchain, client::objectId(imageAvailableSemaphore), client::objectId(fence));
     if (result != GFX_RESULT_SUCCESS) {
@@ -205,6 +239,11 @@ GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchai
 
 GfxResult PresentationComponent::swapchainGetTextureView(GfxSwapchain swapchain, uint32_t imageIndex, GfxTextureView* outView) const
 {
+    GfxResult validationResult = gfx::validator::validateSwapchainGetTextureView(swapchain, outView);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Swapchain>(swapchain);
     if (imageIndex >= object->views.size()) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
@@ -215,6 +254,11 @@ GfxResult PresentationComponent::swapchainGetTextureView(GfxSwapchain swapchain,
 
 GfxResult PresentationComponent::swapchainGetCurrentTextureView(GfxSwapchain swapchain, GfxTextureView* outView) const
 {
+    GfxResult validationResult = gfx::validator::validateSwapchainGetCurrentTextureView(swapchain, outView);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return swapchainGetTextureView(swapchain, client::toObject<client::Swapchain>(swapchain)->imageIndex, outView);
 }
 
@@ -222,6 +266,11 @@ GfxResult PresentationComponent::swapchainGetCurrentTextureView(GfxSwapchain swa
 // that has arrived, and waits only when PRESENTS_IN_FLIGHT are on their way. A synchronous connection waits for its own
 GfxResult PresentationComponent::swapchainPresent(GfxSwapchain swapchain, const GfxPresentDescriptor* presentDescriptor) const
 {
+    GfxResult validationResult = gfx::validator::validateSwapchainPresent(swapchain, presentDescriptor);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     auto* object = client::toObject<client::Swapchain>(swapchain);
     const auto start = std::chrono::steady_clock::now();
     uint32_t frames = 0;

@@ -22,10 +22,7 @@ enum class Command : uint16_t {
     InstanceEnumerateAdapters,
 
     AdapterCreateDevice,
-    AdapterGetInfo,
     AdapterGetLimits,
-    AdapterEnumerateQueueFamilies,
-    AdapterEnumerateExtensions,
 
     DeviceDestroy,
     DeviceGetQueue,
@@ -33,7 +30,6 @@ enum class Command : uint16_t {
     DeviceWaitIdle,
     DeviceGetLimits,
     DeviceSupportsShaderFormat,
-    DeviceSupportsFormat,
 
     QueueSubmit,
     QueueWriteBuffer,
@@ -146,8 +142,8 @@ enum class MessageKind : uint8_t {
 // Presents of one swapchain that may be on their way at once; the server keeps a readback for each
 inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
 
-// Raised when the wire format changes in a way the struct sizes do not show
-inline constexpr uint32_t PROTOCOL_VERSION = 1;
+// Raised when the protocol changes in a way the struct fields do not show
+inline constexpr uint32_t PROTOCOL_VERSION = 2;
 
 inline constexpr size_t COMMAND_HEADER_SIZE = sizeof(uint32_t) + sizeof(Command) + sizeof(uint32_t);
 inline constexpr size_t MESSAGE_HEADER_SIZE = sizeof(uint32_t) + sizeof(MessageKind);
@@ -157,6 +153,9 @@ inline constexpr uint32_t NULL_STRING = 0xFFFFFFFFu;
 
 // The layouts gfxDeviceGetAccessFlagsForLayout answers for, UNDEFINED through PRESENT_SRC
 inline constexpr uint32_t TEXTURE_LAYOUT_COUNT = GFX_TEXTURE_LAYOUT_PRESENT_SRC + 1;
+
+// The formats a device reports support for when it is created, UNDEFINED through the last one
+inline constexpr uint32_t FORMAT_COUNT = GFX_FORMAT_ASTC_12X12_UNORM_SRGB + 1;
 
 // Values travel little-endian, the same on every ABI: structs field by field, scalars as WireScalar, pointers not at all
 static_assert(std::endian::native == std::endian::little);

@@ -5,6 +5,7 @@
 #include "Presenter.h"
 #include "backend/remote/codec/FrameCodec.h"
 #include "backend/remote/protocol/Wire.h"
+#include "validator/Facts.h"
 
 #include <gfx/gfx.h>
 
@@ -55,6 +56,7 @@ struct Adapter : Object {
     GfxAdapterInfo info{};
     std::string name;
     std::string driverDescription;
+    std::vector<GfxQueueFamilyProperties> queueFamilies;
     std::vector<std::string> extensions;
     std::vector<const char*> extensionNames;
 };
@@ -67,8 +69,7 @@ struct Instance : Object {
     }
 
     std::unique_ptr<Connection> ownedConnection;
-    bool surfaceEnabled{};
-    bool debugEnabled{};
+    std::vector<std::string> enabledExtensions;
     std::vector<std::unique_ptr<Adapter>> adapters;
     std::unique_ptr<Presenter> presenter;
 };
@@ -76,15 +77,18 @@ struct Instance : Object {
 struct Queue : Object {
     using Object::Object;
 
+    uint64_t deviceId{};
     GfxQueueInfo info{};
 };
 
 struct Device : Object {
     using Object::Object;
 
-    bool swapchainEnabled{};
-    // The server's answers for each layout, taken when the device is created
+    std::vector<std::string> enabledExtensions;
+    // The server's answers, taken when the device is created
     std::array<GfxAccessFlags, protocol::TEXTURE_LAYOUT_COUNT> accessFlags{};
+    std::array<bool, protocol::FORMAT_COUNT> supportedFormats{};
+    uint32_t defaultQueueFamily{};
     std::vector<std::unique_ptr<Queue>> queues;
 };
 
@@ -92,6 +96,7 @@ struct Buffer : Object {
     using Object::Object;
 
     GfxBufferInfo info{};
+    bool mapped{};
     std::vector<uint8_t> mapping;
     uint64_t mappingOffset{};
 };
@@ -100,6 +105,25 @@ struct Texture : Object {
     using Object::Object;
 
     GfxTextureInfo info{};
+};
+
+struct BindGroupLayout : Object {
+    using Object::Object;
+
+    std::vector<gfx::validator::LayoutBinding> bindings;
+};
+
+struct CommandEncoder : Object {
+    using Object::Object;
+
+    bool bundle{};
+    uint32_t queueFamily{};
+};
+
+struct RenderPassEncoder : Object {
+    using Object::Object;
+
+    uint64_t occlusionQuerySetId{};
 };
 
 struct Semaphore : Object {

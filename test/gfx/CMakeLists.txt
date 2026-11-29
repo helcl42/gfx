@@ -58,6 +58,13 @@ gtest_discover_tests(gfx_api_test
     PROPERTIES ENVIRONMENT "VK_LAYER_VALIDATE_SYNC=1"
 )
 
+# The remote cases with every call batched, so an invalid call has to fail on the client. The filter matches the
+# param, Remote or a link to or from it: a test whose own name says Remote also runs on the other backends
+if(BUILD_REMOTE_BACKEND)
+    add_test(NAME gfx_api_test.RemoteBatched COMMAND gfx_api_test "--gtest_filter=*/Remote*:*ToRemote")
+    set_tests_properties(gfx_api_test.RemoteBatched PROPERTIES ENVIRONMENT "VK_LAYER_VALIDATE_SYNC=1;GFX_REMOTE_SYNC=0")
+endif()
+
 # =============================================================================
 # Internal Common Tests - Always built
 # =============================================================================
