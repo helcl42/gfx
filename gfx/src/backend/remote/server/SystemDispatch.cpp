@@ -22,6 +22,37 @@ namespace {
         count = static_cast<uint32_t>(storage.size());
     }
 
+    // Everything the client keeps of an adapter: its info, queue families and extensions
+    void writeAdapter(protocol::Writer& writer, GfxAdapter adapter)
+    {
+        GfxAdapterInfo info{};
+        gfxAdapterGetInfo(adapter, &info);
+        writer.string(info.name);
+        writer.string(info.driverDescription);
+        writer.value(info.vendorID);
+        writer.value(info.deviceID);
+        writer.value(info.adapterType);
+        writer.value(info.backend);
+
+        uint32_t familyCount = 0;
+        gfxAdapterEnumerateQueueFamilies(adapter, &familyCount, nullptr);
+        std::vector<GfxQueueFamilyProperties> families(familyCount);
+        gfxAdapterEnumerateQueueFamilies(adapter, &familyCount, families.data());
+        writer.value(familyCount);
+        for (uint32_t i = 0; i < familyCount; ++i) {
+            writer.value(families[i]);
+        }
+
+        uint32_t extensionCount = 0;
+        gfxAdapterEnumerateExtensions(adapter, &extensionCount, nullptr);
+        std::vector<const char*> extensions(extensionCount);
+        gfxAdapterEnumerateExtensions(adapter, &extensionCount, extensions.data());
+        writer.value(extensionCount);
+        for (uint32_t i = 0; i < extensionCount; ++i) {
+            writer.string(extensions[i]);
+        }
+    }
+
 } // namespace
 
 void Server::createInstance(protocol::Reader& reader)
@@ -68,6 +99,16 @@ void Server::createDevice(protocol::Reader& reader)
         for (uint32_t layout = 0; layout < protocol::TEXTURE_LAYOUT_COUNT; ++layout) {
             writer.value(gfxDeviceGetAccessFlagsForLayout(device, static_cast<GfxTextureLayout>(layout)));
         }
+        for (uint32_t format = 0; format < protocol::FORMAT_COUNT; ++format) {
+            bool supported = false;
+            gfxDeviceSupportsFormat(device, static_cast<GfxFormat>(format), &supported);
+            writer.value(supported);
+        }
+        GfxQueue queue = nullptr;
+        GfxQueueInfo queueInfo{};
+        gfxDeviceGetQueue(device, &queue);
+        gfxQueueGetInfo(queue, &queueInfo);
+        writer.value(queueInfo.queueFamilyIndex);
     });
 }
 
@@ -81,15 +122,22 @@ void Server::enumerateAdapters(protocol::Reader& reader)
 
     uint32_t count = 0;
     GfxResult result = gfxInstanceEnumerateAdapters(instance, &count, nullptr);
+    std::vector<GfxAdapter> adapters;
     if (result == GFX_RESULT_SUCCESS && capacity > 0) {
         count = std::min(count, capacity);
-        std::vector<GfxAdapter> adapters(count);
+        adapters.resize(count);
         result = gfxInstanceEnumerateAdapters(instance, &count, adapters.data());
+        adapters.resize(count);
         for (uint32_t i = 0; i < count; ++i) {
             m_objects.put(ids[i], instanceId, adapters[i]);
         }
     }
-    reply(result, [&](protocol::Writer& writer) { writer.value(count); });
+    reply(result, [&](protocol::Writer& writer) {
+        writer.value(count);
+        for (GfxAdapter adapter : adapters) {
+            writeAdapter(writer, adapter);
+        }
+    });
 }
 
 bool Server::dispatchSystem(protocol::Command command, protocol::Reader& reader)
@@ -115,7 +163,7 @@ bool Server::dispatchSystem(protocol::Command command, protocol::Reader& reader)
         if (result == GFX_RESULT_SUCCESS) {
             m_objects.put(id, instanceId, adapter);
         }
-        reply(result);
+        reply(result, [&](protocol::Writer& writer) { writeAdapter(writer, adapter); });
         return true;
     }
     case protocol::Command::InstanceEnumerateAdapters:
@@ -124,55 +172,10 @@ bool Server::dispatchSystem(protocol::Command command, protocol::Reader& reader)
     case protocol::Command::AdapterCreateDevice:
         createDevice(reader);
         return true;
-    case protocol::Command::AdapterGetInfo: {
-        GfxAdapterInfo info{};
-        const GfxResult result = gfxAdapterGetInfo(object<GfxAdapter>(reader), &info);
-        reply(result, [&](protocol::Writer& writer) {
-            writer.string(info.name);
-            writer.string(info.driverDescription);
-            writer.value(info.vendorID);
-            writer.value(info.deviceID);
-            writer.value(info.adapterType);
-            writer.value(info.backend);
-        });
-        return true;
-    }
     case protocol::Command::AdapterGetLimits: {
         GfxDeviceLimits limits{};
         const GfxResult result = gfxAdapterGetLimits(object<GfxAdapter>(reader), &limits);
         reply(result, [&](protocol::Writer& writer) { writer.value(limits); });
-        return true;
-    }
-    case protocol::Command::AdapterEnumerateQueueFamilies: {
-        const auto adapter = object<GfxAdapter>(reader);
-        uint32_t count = 0;
-        GfxResult result = gfxAdapterEnumerateQueueFamilies(adapter, &count, nullptr);
-        std::vector<GfxQueueFamilyProperties> families(count);
-        if (result == GFX_RESULT_SUCCESS) {
-            result = gfxAdapterEnumerateQueueFamilies(adapter, &count, families.data());
-        }
-        reply(result, [&](protocol::Writer& writer) {
-            writer.value(count);
-            for (uint32_t i = 0; i < count; ++i) {
-                writer.value(families[i]);
-            }
-        });
-        return true;
-    }
-    case protocol::Command::AdapterEnumerateExtensions: {
-        const auto adapter = object<GfxAdapter>(reader);
-        uint32_t count = 0;
-        GfxResult result = gfxAdapterEnumerateExtensions(adapter, &count, nullptr);
-        std::vector<const char*> names(count);
-        if (result == GFX_RESULT_SUCCESS) {
-            result = gfxAdapterEnumerateExtensions(adapter, &count, names.data());
-        }
-        reply(result, [&](protocol::Writer& writer) {
-            writer.value(count);
-            for (uint32_t i = 0; i < count; ++i) {
-                writer.string(names[i]);
-            }
-        });
         return true;
     }
     case protocol::Command::DeviceDestroy:
@@ -214,14 +217,6 @@ bool Server::dispatchSystem(protocol::Command command, protocol::Reader& reader)
         const auto format = reader.value<GfxShaderSourceType>();
         bool supported = false;
         const GfxResult result = gfxDeviceSupportsShaderFormat(device, format, &supported);
-        reply(result, [&](protocol::Writer& writer) { writer.value(supported); });
-        return true;
-    }
-    case protocol::Command::DeviceSupportsFormat: {
-        const auto device = object<GfxDevice>(reader);
-        const auto format = reader.value<GfxFormat>();
-        bool supported = false;
-        const GfxResult result = gfxDeviceSupportsFormat(device, format, &supported);
         reply(result, [&](protocol::Writer& writer) { writer.value(supported); });
         return true;
     }

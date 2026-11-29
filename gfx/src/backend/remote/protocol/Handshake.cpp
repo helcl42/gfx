@@ -106,7 +106,7 @@ uint64_t layoutFingerprint()
     return fingerprint;
 }
 
-Greeting greetServer(transport::Transport& stream)
+Greeting greetServer(transport::Transport& stream, GfxBackend& serverBackend)
 {
     const uint64_t fingerprint = layoutFingerprint();
     uint8_t hello[sizeof(MAGIC) + sizeof(fingerprint)];
@@ -116,10 +116,18 @@ Greeting greetServer(transport::Transport& stream)
     if (!stream.send(hello, sizeof(hello)) || !stream.receive(&accepted, sizeof(accepted))) {
         return Greeting::Lost;
     }
-    return accepted == 1 ? Greeting::Accepted : Greeting::Refused;
+    if (accepted != 1) {
+        return Greeting::Refused;
+    }
+    int32_t backend = 0;
+    if (!stream.receive(&backend, sizeof(backend))) {
+        return Greeting::Lost;
+    }
+    serverBackend = static_cast<GfxBackend>(backend);
+    return Greeting::Accepted;
 }
 
-Greeting greetClient(transport::Transport& stream)
+Greeting greetClient(transport::Transport& stream, GfxBackend backend)
 {
     uint8_t hello[sizeof(MAGIC) + sizeof(uint64_t)];
     if (!stream.receive(hello, sizeof(hello))) {
@@ -132,7 +140,11 @@ Greeting greetClient(transport::Transport& stream)
     if (!stream.send(&accepted, sizeof(accepted))) {
         return Greeting::Lost;
     }
-    return matches ? Greeting::Accepted : Greeting::Refused;
+    if (!matches) {
+        return Greeting::Refused;
+    }
+    const int32_t value = backend;
+    return stream.send(&value, sizeof(value)) ? Greeting::Accepted : Greeting::Lost;
 }
 
 } // namespace gfx::backend::remote::protocol

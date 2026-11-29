@@ -515,6 +515,7 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/codec/Raw.cpp
         gfx/src/backend/remote/component/CommandComponent.cpp
         gfx/src/backend/remote/component/ComputeComponent.cpp
+        gfx/src/backend/remote/component/Facts.cpp
         gfx/src/backend/remote/component/PresentationComponent.cpp
         gfx/src/backend/remote/component/QueryComponent.cpp
         gfx/src/backend/remote/component/RenderComponent.cpp

@@ -11,9 +11,9 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 // The calls the components make of the server
 namespace gfx::backend::remote::client {
@@ -82,9 +82,9 @@ GfxResult query(protocol::Command command, H handle, T* out)
     return object->connection.call(command, [&](protocol::Writer& writer) { writer.value(object->id); }, [&](protocol::Reader& reader) { reader.value(*out); });
 }
 
-inline bool enables(const char* const* extensions, uint32_t count, const char* name)
+inline std::vector<std::string> copyNames(const char* const* names, uint32_t count)
 {
-    return extensions && std::any_of(extensions, extensions + count, [&](const char* extension) { return extension && std::strcmp(extension, name) == 0; });
+    return names ? std::vector<std::string>(names, names + count) : std::vector<std::string>();
 }
 
 inline std::string readString(protocol::Reader& reader)

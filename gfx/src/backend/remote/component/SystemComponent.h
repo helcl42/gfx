@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_REMOTE_COMPONENT_SYSTEM_COMPONENT_H
 #define GFX_BACKEND_REMOTE_COMPONENT_SYSTEM_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::remote::component {
@@ -43,6 +45,9 @@ public:
     GfxResult queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, uint64_t offset, const void* data, uint64_t size) const;
     GfxResult queueWriteTexture(GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize) const;
     GfxResult queueWaitIdle(GfxQueue queue) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::remote::component

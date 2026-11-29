@@ -19,7 +19,8 @@ TEST(RemoteServerTest, AnswersAndEndsTheSessionOnAMalformedCommand)
     std::thread session([transport = std::move(server)]() mutable {
         gfx::backend::remote::server::Server(std::move(transport), GFX_BACKEND_VULKAN).run();
     });
-    ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client), gfx::backend::remote::protocol::Greeting::Accepted);
+    GfxBackend serverBackend{};
+    ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
 
     const uint32_t size = 0;
     const uint16_t command = 0xFFFF;

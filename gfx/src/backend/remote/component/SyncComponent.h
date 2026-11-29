@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_REMOTE_COMPONENT_SYNC_COMPONENT_H
 #define GFX_BACKEND_REMOTE_COMPONENT_SYNC_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::remote::component {
@@ -24,6 +26,9 @@ public:
 
     // Helper functions
     GfxAccessFlags getAccessFlagsForLayout(GfxDevice device, GfxTextureLayout layout) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::remote::component
