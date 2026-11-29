@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_REMOTE_COMPONENT_RENDER_COMPONENT_H
 #define GFX_BACKEND_REMOTE_COMPONENT_RENDER_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::remote::component {
@@ -18,6 +20,9 @@ public:
     // Framebuffer functions
     GfxResult deviceCreateFramebuffer(GfxDevice device, const GfxFramebufferDescriptor* descriptor, GfxFramebuffer* outFramebuffer) const;
     GfxResult framebufferDestroy(GfxFramebuffer framebuffer) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::remote::component

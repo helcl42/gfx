@@ -1,38 +1,69 @@
 #include "SyncComponent.h"
 
 #include "backend/remote/client/Calls.h"
+#include "validator/Validations.h"
 
 namespace gfx::backend::remote::component {
 
 // Fence functions
 GfxResult SyncComponent::deviceCreateFence(GfxDevice device, const GfxFenceDescriptor* descriptor, GfxFence* outFence) const
 {
+    GfxResult validationResult = gfx::validator::validateDeviceCreateFence(device, descriptor, outFence);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::create(protocol::Command::DeviceCreateFence, device, descriptor, outFence);
 }
 
 GfxResult SyncComponent::fenceDestroy(GfxFence fence) const
 {
+    GfxResult validationResult = gfx::validator::validateFenceDestroy(fence);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::destroy(protocol::Command::FenceDestroy, fence);
 }
 
 GfxResult SyncComponent::fenceGetStatus(GfxFence fence, bool* isSignaled) const
 {
+    GfxResult validationResult = gfx::validator::validateFenceGetStatus(fence, isSignaled);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::query(protocol::Command::FenceGetStatus, fence, isSignaled);
 }
 
 GfxResult SyncComponent::fenceWait(GfxFence fence, uint64_t timeoutNs) const
 {
+    GfxResult validationResult = gfx::validator::validateFenceWait(fence);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::call(protocol::Command::FenceWait, fence, timeoutNs);
 }
 
 GfxResult SyncComponent::fenceReset(GfxFence fence) const
 {
+    GfxResult validationResult = gfx::validator::validateFenceReset(fence);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::send(protocol::Command::FenceReset, fence);
 }
 
 // Semaphore functions
 GfxResult SyncComponent::deviceCreateSemaphore(GfxDevice device, const GfxSemaphoreDescriptor* descriptor, GfxSemaphore* outSemaphore) const
 {
+    GfxResult validationResult = gfx::validator::validateDeviceCreateSemaphore(m_facts, device, descriptor, outSemaphore);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     const GfxResult result = client::create<client::Semaphore>(protocol::Command::DeviceCreateSemaphore, device, descriptor, outSemaphore);
     if (result == GFX_RESULT_SUCCESS && descriptor) {
         client::toObject<client::Semaphore>(*outSemaphore)->type = descriptor->type;
@@ -42,27 +73,52 @@ GfxResult SyncComponent::deviceCreateSemaphore(GfxDevice device, const GfxSemaph
 
 GfxResult SyncComponent::semaphoreDestroy(GfxSemaphore semaphore) const
 {
+    GfxResult validationResult = gfx::validator::validateSemaphoreDestroy(semaphore);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::destroy(protocol::Command::SemaphoreDestroy, semaphore);
 }
 
 GfxResult SyncComponent::semaphoreGetType(GfxSemaphore semaphore, GfxSemaphoreType* outType) const
 {
+    GfxResult validationResult = gfx::validator::validateSemaphoreGetType(semaphore, outType);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     *outType = client::toObject<client::Semaphore>(semaphore)->type;
     return GFX_RESULT_SUCCESS;
 }
 
 GfxResult SyncComponent::semaphoreSignal(GfxSemaphore semaphore, uint64_t value) const
 {
+    GfxResult validationResult = gfx::validator::validateSemaphoreSignal(semaphore);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::send(protocol::Command::SemaphoreSignal, semaphore, value);
 }
 
 GfxResult SyncComponent::semaphoreWait(GfxSemaphore semaphore, uint64_t value, uint64_t timeoutNs) const
 {
+    GfxResult validationResult = gfx::validator::validateSemaphoreWait(semaphore);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::call(protocol::Command::SemaphoreWait, semaphore, value, timeoutNs);
 }
 
 GfxResult SyncComponent::semaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue) const
 {
+    GfxResult validationResult = gfx::validator::validateSemaphoreGetValue(semaphore, outValue);
+    if (validationResult != GFX_RESULT_SUCCESS) {
+        return validationResult;
+    }
+
     return client::query(protocol::Command::SemaphoreGetValue, semaphore, outValue);
 }
 

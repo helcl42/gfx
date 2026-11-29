@@ -43,7 +43,7 @@ Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend)
 
 void Server::run()
 {
-    const protocol::Greeting greeting = protocol::greetClient(*m_transport);
+    const protocol::Greeting greeting = protocol::greetClient(*m_transport, m_backend);
     if (greeting != protocol::Greeting::Accepted) {
         if (greeting == protocol::Greeting::Refused) {
             common::Logger::instance().logError("remote server: refused a client of another protocol version or struct layout");

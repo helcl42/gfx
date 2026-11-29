@@ -3,12 +3,14 @@
 
 #include "backend/remote/transport/Transport.h"
 
+#include <gfx/gfx.h>
+
 #include <cstdint>
 
 namespace gfx::backend::remote::protocol {
 
-// Structs cross the wire as raw bytes, so before any command the client shows it was built with the same
-// protocol version and struct layout; a different gfx.h or ABI would otherwise corrupt every call silently
+// Before any command the client shows it was built with the same protocol version and wire layout; a different
+// gfx.h would otherwise corrupt every call silently
 enum class Greeting {
     Accepted,
     Refused,
@@ -17,8 +19,9 @@ enum class Greeting {
 
 uint64_t layoutFingerprint();
 
-Greeting greetServer(transport::Transport& stream);
-Greeting greetClient(transport::Transport& stream);
+// An accepting server tells the client the backend it runs the calls on
+Greeting greetServer(transport::Transport& stream, GfxBackend& serverBackend);
+Greeting greetClient(transport::Transport& stream, GfxBackend backend);
 
 } // namespace gfx::backend::remote::protocol
 
