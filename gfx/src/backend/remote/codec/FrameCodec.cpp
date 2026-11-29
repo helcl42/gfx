@@ -4,6 +4,9 @@
 #ifdef GFX_REMOTE_LZ4
 #include "DeltaLz4.h"
 #endif
+#ifdef GFX_REMOTE_JPEG
+#include "Jpeg.h"
+#endif
 
 #include "util/Utils.h"
 
@@ -22,6 +25,9 @@ namespace {
         { "raw", FrameEncoding::Raw },
 #ifdef GFX_REMOTE_LZ4
         { "delta-lz4", FrameEncoding::DeltaLz4 },
+#endif
+#ifdef GFX_REMOTE_JPEG
+        { "jpeg", FrameEncoding::Jpeg },
 #endif
     };
 
@@ -47,6 +53,10 @@ std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const F
     case FrameEncoding::DeltaLz4:
         return std::make_unique<DeltaLz4Encoder>(layout);
 #endif
+#ifdef GFX_REMOTE_JPEG
+    case FrameEncoding::Jpeg:
+        return isJpegFormat(layout.format) ? std::make_unique<JpegEncoder>(layout) : nullptr;
+#endif
     default:
         return nullptr;
     }
@@ -60,6 +70,10 @@ std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const F
 #ifdef GFX_REMOTE_LZ4
     case FrameEncoding::DeltaLz4:
         return std::make_unique<DeltaLz4Decoder>(layout);
+#endif
+#ifdef GFX_REMOTE_JPEG
+    case FrameEncoding::Jpeg:
+        return isJpegFormat(layout.format) ? std::make_unique<JpegDecoder>(layout) : nullptr;
 #endif
     default:
         return nullptr;

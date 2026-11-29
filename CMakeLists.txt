@@ -36,6 +36,7 @@ endif()
 option(BUILD_REMOTE_BACKEND "Build the remote backend (renders on a server, shows the frames locally)" ${GFX_REMOTE_BACKEND_DEFAULT})
 # Frame encodings that need a library of their own; raw always comes with the remote backend
 option(BUILD_REMOTE_LZ4 "Let the remote backend send frames LZ4-compressed (fetches lz4)" ON)
+option(BUILD_REMOTE_JPEG "Let the remote backend send frames as JPEG (builds libjpeg-turbo)" ON)
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" ON)
 option(ENABLE_ASAN "Enable Address Sanitizer" OFF)
 option(ENABLE_UBSAN "Enable Undefined Behavior Sanitizer" OFF)
@@ -506,6 +507,54 @@ if(BUILD_REMOTE_BACKEND)
             ${GFX_LZ4_INCLUDE_DIR}/lz4.c
         )
     endif()
+    if(BUILD_REMOTE_JPEG)
+        # libjpeg-turbo builds only as a project of its own; its static TurboJPEG library links into gfx, symbols hidden
+        include(ExternalProject)
+        set(GFX_JPEG_DIR ${CMAKE_BINARY_DIR}/libjpeg-turbo)
+        set(GFX_JPEG_ARGS
+            -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+            -DCMAKE_INSTALL_LIBDIR=lib
+            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+            -DCMAKE_C_VISIBILITY_PRESET=hidden
+            -DENABLE_SHARED=OFF
+            -DWITH_TOOLS=OFF
+        )
+        if(MSVC)
+            set(GFX_JPEG_LIBRARY ${GFX_JPEG_DIR}/lib/turbojpeg-static.lib)
+            # Built like gfx, as debug and release builds link different C run-time DLLs
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DWITH_CRT_DLL=ON)
+        else()
+            set(GFX_JPEG_LIBRARY ${GFX_JPEG_DIR}/lib/libturbojpeg.a)
+            # Every frame goes through it, so it stays optimized in debug builds too
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_BUILD_TYPE=Release)
+        endif()
+        # Built for gfx's target, named by a toolchain file (web, Android) or on the command line (iOS)
+        if(CMAKE_TOOLCHAIN_FILE)
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE})
+        elseif(IOS)
+            # libjpeg-turbo needs a processor, which an iOS build names only as its architecture
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_OSX_ARCHITECTURES})
+        endif()
+        foreach(variable ANDROID_ABI ANDROID_PLATFORM CMAKE_OSX_SYSROOT CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET)
+            if(${variable})
+                list(APPEND GFX_JPEG_ARGS -D${variable}=${${variable}})
+            endif()
+        endforeach()
+        if(EMSCRIPTEN)
+            list(APPEND GFX_JPEG_ARGS -DWITH_SIMD=OFF)
+        endif()
+        ExternalProject_Add(libjpeg-turbo
+            GIT_REPOSITORY https://github.com/libjpeg-turbo/libjpeg-turbo.git
+            GIT_TAG 3.2.1
+            GIT_SHALLOW TRUE
+            UPDATE_DISCONNECTED TRUE
+            INSTALL_DIR ${GFX_JPEG_DIR}
+            CMAKE_ARGS ${GFX_JPEG_ARGS}
+            BUILD_BYPRODUCTS ${GFX_JPEG_LIBRARY}
+        )
+        list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/Jpeg.cpp)
+    endif()
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
         gfx/src/backend/remote/client/Connection.cpp
@@ -584,6 +633,12 @@ if(BUILD_REMOTE_BACKEND)
         target_include_directories(gfx PRIVATE ${GFX_LZ4_INCLUDE_DIR})
         # LZ4LIB_VISIBILITY empty, so lz4.h does not force its symbols visible again
         target_compile_definitions(gfx PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
+    endif()
+    if(BUILD_REMOTE_JPEG)
+        add_dependencies(gfx libjpeg-turbo)
+        target_include_directories(gfx PRIVATE ${GFX_JPEG_DIR}/include)
+        target_link_libraries(gfx PRIVATE ${GFX_JPEG_LIBRARY})
+        target_compile_definitions(gfx PRIVATE GFX_REMOTE_JPEG=1)
     endif()
     if(WIN32)
         target_link_libraries(gfx PRIVATE ws2_32)
@@ -930,6 +985,12 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
             if(BUILD_REMOTE_LZ4)
                 target_include_directories(gfx_objects PRIVATE ${GFX_LZ4_INCLUDE_DIR})
                 target_compile_definitions(gfx_objects PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
+            endif()
+            if(BUILD_REMOTE_JPEG)
+                add_dependencies(gfx_objects libjpeg-turbo)
+                target_include_directories(gfx_objects PRIVATE ${GFX_JPEG_DIR}/include)
+                target_link_libraries(gfx_objects PUBLIC ${GFX_JPEG_LIBRARY})
+                target_compile_definitions(gfx_objects PRIVATE GFX_REMOTE_JPEG=1)
             endif()
             if(WIN32)
                 target_link_libraries(gfx_objects PUBLIC ws2_32)

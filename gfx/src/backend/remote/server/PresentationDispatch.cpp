@@ -77,7 +77,7 @@ void Server::createSwapchain(protocol::Reader& reader)
     swapchain.bytesPerRow = codec::frameBytesPerRow(extent.width, format);
     swapchain.encoder = codec::createFrameEncoder(encoding, { extent.width, extent.height, swapchain.bytesPerRow, format });
     if (!swapchain.encoder) {
-        common::Logger::instance().logError("remote server: this build cannot encode frames as encoding {}", static_cast<int>(encoding));
+        common::Logger::instance().logError("remote server: cannot encode the swapchain's frames as encoding {}", static_cast<int>(encoding));
         check(GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
         fail();
         return;

@@ -16,6 +16,7 @@ namespace gfx::backend::remote::codec {
 enum class FrameEncoding : uint8_t {
     Raw = 1,
     DeltaLz4 = 2, // BUILD_REMOTE_LZ4
+    Jpeg = 3, // BUILD_REMOTE_JPEG; frames only, as it loses detail
 };
 
 // What both ends know of a swapchain's frames
@@ -45,11 +46,11 @@ public:
     virtual bool decode(const uint8_t* bytes, size_t size, uint8_t* pixels) = 0;
 };
 
-// Null for an encoding this build lacks
+// Null for an encoding this build lacks or that cannot carry the layout's format
 std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const FrameLayout& layout);
 std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const FrameLayout& layout);
 
-// "raw" or "delta-lz4"; a null or empty name is the default, delta-lz4 where it is built. False for a name this
+// "raw", "delta-lz4" or "jpeg"; a null or empty name is the default, delta-lz4 where it is built. False for a name this
 // build has no encoding for
 bool parseFrameEncoding(const char* name, FrameEncoding& encoding);
 
