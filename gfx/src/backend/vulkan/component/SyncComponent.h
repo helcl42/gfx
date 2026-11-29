@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_VULKAN_SYNC_COMPONENT_H
 #define GFX_BACKEND_VULKAN_SYNC_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::vulkan::component {
@@ -31,6 +33,9 @@ public:
 
     // Synchronization utility - converts texture layout to access flags for barriers
     GfxAccessFlags getAccessFlagsForLayout(GfxTextureLayout layout) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::vulkan::component

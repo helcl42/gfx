@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_VULKAN_COMMAND_COMPONENT_H
 #define GFX_BACKEND_VULKAN_COMMAND_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::vulkan::component {
@@ -58,6 +60,9 @@ public:
     GfxResult computePassEncoderDispatch(GfxComputePassEncoder computePassEncoder, uint32_t workgroupCountX, uint32_t workgroupCountY, uint32_t workgroupCountZ) const;
     GfxResult computePassEncoderDispatchIndirect(GfxComputePassEncoder computePassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const;
     GfxResult computePassEncoderEnd(GfxComputePassEncoder computePassEncoder) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::vulkan::component

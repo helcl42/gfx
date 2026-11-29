@@ -1,10 +1,10 @@
 #include "CommandComponent.h"
 
 #include "common/Logger.h"
+#include "validator/Validations.h"
 
 #include "backend/vulkan/common/Common.h"
 #include "backend/vulkan/converter/Conversions.h"
-#include "backend/vulkan/validator/Validations.h"
 
 #include "backend/vulkan/core/command/CommandEncoder.h"
 #include "backend/vulkan/core/command/ComputePassEncoder.h"
@@ -27,7 +27,7 @@ namespace gfx::backend::vulkan::component {
 // CommandEncoder functions
 GfxResult CommandComponent::deviceCreateCommandEncoder(GfxDevice device, const GfxCommandEncoderDescriptor* descriptor, GfxCommandEncoder* outEncoder) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateCommandEncoder(device, descriptor, outEncoder);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateCommandEncoder(m_facts, device, descriptor, outEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -47,7 +47,7 @@ GfxResult CommandComponent::deviceCreateCommandEncoder(GfxDevice device, const G
 
 GfxResult CommandComponent::deviceCreateRenderBundleCommandEncoder(GfxDevice device, const GfxRenderBundleEncoderDescriptor* descriptor, GfxCommandEncoder* outEncoder) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateRenderBundleCommandEncoder(device, descriptor, outEncoder);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateRenderBundleCommandEncoder(device, descriptor, outEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -65,7 +65,7 @@ GfxResult CommandComponent::deviceCreateRenderBundleCommandEncoder(GfxDevice dev
 
 GfxResult CommandComponent::commandEncoderDestroy(GfxCommandEncoder commandEncoder) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderDestroy(commandEncoder);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderDestroy(commandEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -76,7 +76,7 @@ GfxResult CommandComponent::commandEncoderDestroy(GfxCommandEncoder commandEncod
 
 GfxResult CommandComponent::commandEncoderBeginRenderPass(GfxCommandEncoder commandEncoder, const GfxRenderPassBeginDescriptor* beginDescriptor, GfxRenderPassEncoder* outRenderPass) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderBeginRenderPass(commandEncoder, beginDescriptor, outRenderPass);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderBeginRenderPass(m_facts, commandEncoder, beginDescriptor, outRenderPass);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -99,7 +99,7 @@ GfxResult CommandComponent::commandEncoderBeginRenderPass(GfxCommandEncoder comm
 
 GfxResult CommandComponent::commandEncoderBeginComputePass(GfxCommandEncoder commandEncoder, const GfxComputePassBeginDescriptor* beginDescriptor, GfxComputePassEncoder* outComputePass) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderBeginComputePass(commandEncoder, beginDescriptor, outComputePass);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderBeginComputePass(commandEncoder, beginDescriptor, outComputePass);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -113,7 +113,7 @@ GfxResult CommandComponent::commandEncoderBeginComputePass(GfxCommandEncoder com
 
 GfxResult CommandComponent::commandEncoderCopyBufferToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderCopyBufferToBuffer(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderCopyBufferToBuffer(commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -128,7 +128,7 @@ GfxResult CommandComponent::commandEncoderCopyBufferToBuffer(GfxCommandEncoder c
 
 GfxResult CommandComponent::commandEncoderCopyBufferToTexture(GfxCommandEncoder commandEncoder, const GfxCopyBufferToTextureDescriptor* descriptor) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderCopyBufferToTexture(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderCopyBufferToTexture(m_facts, commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -149,7 +149,7 @@ GfxResult CommandComponent::commandEncoderCopyBufferToTexture(GfxCommandEncoder 
 
 GfxResult CommandComponent::commandEncoderCopyTextureToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyTextureToBufferDescriptor* descriptor) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderCopyTextureToBuffer(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderCopyTextureToBuffer(m_facts, commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -170,7 +170,7 @@ GfxResult CommandComponent::commandEncoderCopyTextureToBuffer(GfxCommandEncoder 
 
 GfxResult CommandComponent::commandEncoderCopyTextureToTexture(GfxCommandEncoder commandEncoder, const GfxCopyTextureToTextureDescriptor* descriptor) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderCopyTextureToTexture(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderCopyTextureToTexture(m_facts, commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -193,7 +193,7 @@ GfxResult CommandComponent::commandEncoderCopyTextureToTexture(GfxCommandEncoder
 
 GfxResult CommandComponent::commandEncoderBlitTextureToTexture(GfxCommandEncoder commandEncoder, const GfxBlitTextureToTextureDescriptor* descriptor) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderBlitTextureToTexture(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderBlitTextureToTexture(m_facts, commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -218,7 +218,7 @@ GfxResult CommandComponent::commandEncoderBlitTextureToTexture(GfxCommandEncoder
 
 GfxResult CommandComponent::commandEncoderPipelineBarrier(GfxCommandEncoder commandEncoder, const GfxPipelineBarrierDescriptor* descriptor) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderPipelineBarrier(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderPipelineBarrier(commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -253,7 +253,7 @@ GfxResult CommandComponent::commandEncoderPipelineBarrier(GfxCommandEncoder comm
 
 GfxResult CommandComponent::commandEncoderGenerateMipmaps(GfxCommandEncoder commandEncoder, GfxTexture texture) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderGenerateMipmaps(commandEncoder, texture);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderGenerateMipmaps(m_facts, commandEncoder, texture);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -267,7 +267,7 @@ GfxResult CommandComponent::commandEncoderGenerateMipmaps(GfxCommandEncoder comm
 GfxResult CommandComponent::commandEncoderGenerateMipmapsRange(GfxCommandEncoder commandEncoder, GfxTexture texture,
     uint32_t baseMipLevel, uint32_t levelCount) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderGenerateMipmapsRange(commandEncoder, texture);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderGenerateMipmapsRange(m_facts, commandEncoder, texture);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -280,7 +280,7 @@ GfxResult CommandComponent::commandEncoderGenerateMipmapsRange(GfxCommandEncoder
 
 GfxResult CommandComponent::commandEncoderWriteTimestamp(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, uint32_t queryIndex) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderWriteTimestamp(commandEncoder, querySet);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderWriteTimestamp(commandEncoder, querySet);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -293,7 +293,7 @@ GfxResult CommandComponent::commandEncoderWriteTimestamp(GfxCommandEncoder comma
 
 GfxResult CommandComponent::commandEncoderResetQuerySet(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, uint32_t firstQuery, uint32_t queryCount) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderResetQuerySet(commandEncoder, querySet);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderResetQuerySet(commandEncoder, querySet);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -306,7 +306,7 @@ GfxResult CommandComponent::commandEncoderResetQuerySet(GfxCommandEncoder comman
 
 GfxResult CommandComponent::commandEncoderResolveQuerySet(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, uint32_t firstQuery, uint32_t queryCount, GfxBuffer destinationBuffer, uint64_t destinationOffset) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderResolveQuerySet(commandEncoder, querySet, destinationBuffer, destinationOffset);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderResolveQuerySet(m_facts, commandEncoder, querySet, destinationBuffer, destinationOffset);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -320,7 +320,7 @@ GfxResult CommandComponent::commandEncoderResolveQuerySet(GfxCommandEncoder comm
 
 GfxResult CommandComponent::commandEncoderEnd(GfxCommandEncoder commandEncoder) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderEnd(commandEncoder);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderEnd(commandEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -332,7 +332,7 @@ GfxResult CommandComponent::commandEncoderEnd(GfxCommandEncoder commandEncoder) 
 
 GfxResult CommandComponent::commandEncoderBegin(GfxCommandEncoder commandEncoder) const
 {
-    GfxResult validationResult = validator::validateCommandEncoderBegin(commandEncoder);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderBegin(commandEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -345,7 +345,7 @@ GfxResult CommandComponent::commandEncoderBegin(GfxCommandEncoder commandEncoder
 // RenderPassEncoder functions
 GfxResult CommandComponent::renderPassEncoderSetPipeline(GfxRenderPassEncoder renderPassEncoder, GfxRenderPipeline pipeline) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetPipeline(renderPassEncoder, pipeline);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetPipeline(renderPassEncoder, pipeline);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -358,7 +358,7 @@ GfxResult CommandComponent::renderPassEncoderSetPipeline(GfxRenderPassEncoder re
 
 GfxResult CommandComponent::renderPassEncoderSetBindGroup(GfxRenderPassEncoder renderPassEncoder, uint32_t index, GfxBindGroup bindGroup, const uint32_t* dynamicOffsets, uint32_t dynamicOffsetCount) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetBindGroup(renderPassEncoder, bindGroup);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetBindGroup(renderPassEncoder, bindGroup);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -371,7 +371,7 @@ GfxResult CommandComponent::renderPassEncoderSetBindGroup(GfxRenderPassEncoder r
 
 GfxResult CommandComponent::renderPassEncoderSetVertexBuffer(GfxRenderPassEncoder renderPassEncoder, uint32_t slot, GfxBuffer buffer, uint64_t offset, uint64_t size) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetVertexBuffer(renderPassEncoder, buffer);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetVertexBuffer(renderPassEncoder, buffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -386,7 +386,7 @@ GfxResult CommandComponent::renderPassEncoderSetVertexBuffer(GfxRenderPassEncode
 
 GfxResult CommandComponent::renderPassEncoderSetIndexBuffer(GfxRenderPassEncoder renderPassEncoder, GfxBuffer buffer, GfxIndexFormat format, uint64_t offset, uint64_t size) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetIndexBuffer(renderPassEncoder, buffer);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetIndexBuffer(renderPassEncoder, buffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -402,7 +402,7 @@ GfxResult CommandComponent::renderPassEncoderSetIndexBuffer(GfxRenderPassEncoder
 
 GfxResult CommandComponent::renderPassEncoderSetViewport(GfxRenderPassEncoder renderPassEncoder, const GfxViewport* viewport) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetViewport(renderPassEncoder, viewport);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetViewport(renderPassEncoder, viewport);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -415,7 +415,7 @@ GfxResult CommandComponent::renderPassEncoderSetViewport(GfxRenderPassEncoder re
 
 GfxResult CommandComponent::renderPassEncoderSetScissorRect(GfxRenderPassEncoder renderPassEncoder, const GfxScissorRect* scissor) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetScissorRect(renderPassEncoder, scissor);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetScissorRect(renderPassEncoder, scissor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -428,7 +428,7 @@ GfxResult CommandComponent::renderPassEncoderSetScissorRect(GfxRenderPassEncoder
 
 GfxResult CommandComponent::renderPassEncoderSetBlendConstant(GfxRenderPassEncoder renderPassEncoder, const GfxColor* color) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetBlendConstant(renderPassEncoder, color);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetBlendConstant(renderPassEncoder, color);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -441,7 +441,7 @@ GfxResult CommandComponent::renderPassEncoderSetBlendConstant(GfxRenderPassEncod
 
 GfxResult CommandComponent::renderPassEncoderSetStencilReference(GfxRenderPassEncoder renderPassEncoder, uint32_t reference) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderSetStencilReference(renderPassEncoder);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderSetStencilReference(renderPassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -453,7 +453,7 @@ GfxResult CommandComponent::renderPassEncoderSetStencilReference(GfxRenderPassEn
 
 GfxResult CommandComponent::renderPassEncoderDraw(GfxRenderPassEncoder renderPassEncoder, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderDraw(renderPassEncoder);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderDraw(renderPassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -465,7 +465,7 @@ GfxResult CommandComponent::renderPassEncoderDraw(GfxRenderPassEncoder renderPas
 
 GfxResult CommandComponent::renderPassEncoderDrawIndexed(GfxRenderPassEncoder renderPassEncoder, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t baseVertex, uint32_t firstInstance) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderDrawIndexed(renderPassEncoder);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderDrawIndexed(renderPassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -477,7 +477,7 @@ GfxResult CommandComponent::renderPassEncoderDrawIndexed(GfxRenderPassEncoder re
 
 GfxResult CommandComponent::renderPassEncoderDrawIndirect(GfxRenderPassEncoder renderPassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderDrawIndirect(renderPassEncoder, indirectBuffer);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderDrawIndirect(renderPassEncoder, indirectBuffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -490,7 +490,7 @@ GfxResult CommandComponent::renderPassEncoderDrawIndirect(GfxRenderPassEncoder r
 
 GfxResult CommandComponent::renderPassEncoderDrawIndexedIndirect(GfxRenderPassEncoder renderPassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderDrawIndexedIndirect(renderPassEncoder, indirectBuffer);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderDrawIndexedIndirect(renderPassEncoder, indirectBuffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -503,7 +503,7 @@ GfxResult CommandComponent::renderPassEncoderDrawIndexedIndirect(GfxRenderPassEn
 
 GfxResult CommandComponent::renderPassEncoderBeginOcclusionQuery(GfxRenderPassEncoder renderPassEncoder, GfxQuerySet querySet, uint32_t queryIndex) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderBeginOcclusionQuery(renderPassEncoder, querySet);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderBeginOcclusionQuery(m_facts, renderPassEncoder, querySet);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -517,7 +517,7 @@ GfxResult CommandComponent::renderPassEncoderBeginOcclusionQuery(GfxRenderPassEn
 
 GfxResult CommandComponent::renderPassEncoderEndOcclusionQuery(GfxRenderPassEncoder renderPassEncoder) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderEndOcclusionQuery(renderPassEncoder);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderEndOcclusionQuery(renderPassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -529,7 +529,7 @@ GfxResult CommandComponent::renderPassEncoderEndOcclusionQuery(GfxRenderPassEnco
 
 GfxResult CommandComponent::renderPassEncoderEnd(GfxRenderPassEncoder renderPassEncoder) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderEnd(renderPassEncoder);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderEnd(renderPassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -541,7 +541,7 @@ GfxResult CommandComponent::renderPassEncoderEnd(GfxRenderPassEncoder renderPass
 
 GfxResult CommandComponent::renderPassEncoderExecuteBundles(GfxRenderPassEncoder renderPassEncoder, const GfxCommandEncoder* bundleEncoders, uint32_t bundleCount) const
 {
-    GfxResult validationResult = validator::validateRenderPassEncoderExecuteBundles(renderPassEncoder, bundleEncoders, bundleCount);
+    GfxResult validationResult = gfx::validator::validateRenderPassEncoderExecuteBundles(renderPassEncoder, bundleEncoders, bundleCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -558,7 +558,7 @@ GfxResult CommandComponent::renderPassEncoderExecuteBundles(GfxRenderPassEncoder
 // ComputePassEncoder functions
 GfxResult CommandComponent::computePassEncoderSetPipeline(GfxComputePassEncoder computePassEncoder, GfxComputePipeline pipeline) const
 {
-    GfxResult validationResult = validator::validateComputePassEncoderSetPipeline(computePassEncoder, pipeline);
+    GfxResult validationResult = gfx::validator::validateComputePassEncoderSetPipeline(computePassEncoder, pipeline);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -571,7 +571,7 @@ GfxResult CommandComponent::computePassEncoderSetPipeline(GfxComputePassEncoder 
 
 GfxResult CommandComponent::computePassEncoderSetBindGroup(GfxComputePassEncoder computePassEncoder, uint32_t index, GfxBindGroup bindGroup, const uint32_t* dynamicOffsets, uint32_t dynamicOffsetCount) const
 {
-    GfxResult validationResult = validator::validateComputePassEncoderSetBindGroup(computePassEncoder, bindGroup);
+    GfxResult validationResult = gfx::validator::validateComputePassEncoderSetBindGroup(computePassEncoder, bindGroup);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -584,7 +584,7 @@ GfxResult CommandComponent::computePassEncoderSetBindGroup(GfxComputePassEncoder
 
 GfxResult CommandComponent::computePassEncoderDispatch(GfxComputePassEncoder computePassEncoder, uint32_t workgroupCountX, uint32_t workgroupCountY, uint32_t workgroupCountZ) const
 {
-    GfxResult validationResult = validator::validateComputePassEncoderDispatch(computePassEncoder);
+    GfxResult validationResult = gfx::validator::validateComputePassEncoderDispatch(computePassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -596,7 +596,7 @@ GfxResult CommandComponent::computePassEncoderDispatch(GfxComputePassEncoder com
 
 GfxResult CommandComponent::computePassEncoderDispatchIndirect(GfxComputePassEncoder computePassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const
 {
-    GfxResult validationResult = validator::validateComputePassEncoderDispatchIndirect(computePassEncoder, indirectBuffer);
+    GfxResult validationResult = gfx::validator::validateComputePassEncoderDispatchIndirect(computePassEncoder, indirectBuffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -609,7 +609,7 @@ GfxResult CommandComponent::computePassEncoderDispatchIndirect(GfxComputePassEnc
 
 GfxResult CommandComponent::computePassEncoderEnd(GfxComputePassEncoder computePassEncoder) const
 {
-    GfxResult validationResult = validator::validateComputePassEncoderEnd(computePassEncoder);
+    GfxResult validationResult = gfx::validator::validateComputePassEncoderEnd(computePassEncoder);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

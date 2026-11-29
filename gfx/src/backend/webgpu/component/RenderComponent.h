@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_WEBGPU_RENDER_COMPONENT_H
 #define GFX_BACKEND_WEBGPU_RENDER_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::webgpu::component {
@@ -18,6 +20,9 @@ public:
     // RenderPipeline functions
     GfxResult deviceCreateRenderPipeline(GfxDevice device, const GfxRenderPipelineDescriptor* descriptor, GfxRenderPipeline* outPipeline) const;
     GfxResult renderPipelineDestroy(GfxRenderPipeline pipeline) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::webgpu::component

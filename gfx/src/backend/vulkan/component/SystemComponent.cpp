@@ -1,10 +1,10 @@
 #include "SystemComponent.h"
 
 #include "common/Logger.h"
+#include "validator/Validations.h"
 
 #include "backend/vulkan/common/Common.h"
 #include "backend/vulkan/converter/Conversions.h"
-#include "backend/vulkan/validator/Validations.h"
 
 #include "backend/vulkan/core/presentation/Surface.h"
 #include "backend/vulkan/core/resource/Texture.h"
@@ -22,7 +22,7 @@ namespace gfx::backend::vulkan::component {
 // Instance functions
 GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descriptor, GfxInstance* outInstance) const
 {
-    GfxResult validationResult = validator::validateCreateInstance(descriptor, outInstance);
+    GfxResult validationResult = gfx::validator::validateCreateInstance(m_facts, descriptor, outInstance);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -40,7 +40,7 @@ GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descripto
 
 GfxResult SystemComponent::instanceDestroy(GfxInstance instance) const
 {
-    GfxResult validationResult = validator::validateInstanceDestroy(instance);
+    GfxResult validationResult = gfx::validator::validateInstanceDestroy(instance);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -51,7 +51,7 @@ GfxResult SystemComponent::instanceDestroy(GfxInstance instance) const
 
 GfxResult SystemComponent::instanceGetNativeHandle(GfxInstance instance, void** outHandle) const
 {
-    GfxResult validationResult = validator::validateInstanceGetNativeHandle(instance, outHandle);
+    GfxResult validationResult = gfx::validator::validateInstanceGetNativeHandle(instance, outHandle);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -63,7 +63,7 @@ GfxResult SystemComponent::instanceGetNativeHandle(GfxInstance instance, void** 
 
 GfxResult SystemComponent::instanceRequestAdapter(GfxInstance instance, const GfxAdapterDescriptor* descriptor, GfxAdapter* outAdapter) const
 {
-    GfxResult validationResult = validator::validateInstanceRequestAdapter(instance, descriptor, outAdapter);
+    GfxResult validationResult = gfx::validator::validateInstanceRequestAdapter(instance, descriptor, outAdapter);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -82,7 +82,7 @@ GfxResult SystemComponent::instanceRequestAdapter(GfxInstance instance, const Gf
 
 GfxResult SystemComponent::instanceEnumerateAdapters(GfxInstance instance, uint32_t* adapterCount, GfxAdapter* adapters) const
 {
-    GfxResult validationResult = validator::validateInstanceEnumerateAdapters(instance, adapterCount);
+    GfxResult validationResult = gfx::validator::validateInstanceEnumerateAdapters(instance, adapterCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -105,7 +105,7 @@ GfxResult SystemComponent::instanceEnumerateAdapters(GfxInstance instance, uint3
 
 GfxResult SystemComponent::enumerateInstanceExtensions(uint32_t* extensionCount, const char** extensionNames) const
 {
-    GfxResult validationResult = validator::validateEnumerateInstanceExtensions(extensionCount);
+    GfxResult validationResult = gfx::validator::validateEnumerateInstanceExtensions(extensionCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -129,7 +129,7 @@ GfxResult SystemComponent::enumerateInstanceExtensions(uint32_t* extensionCount,
 // Adapter functions
 GfxResult SystemComponent::adapterCreateDevice(GfxAdapter adapter, const GfxDeviceDescriptor* descriptor, GfxDevice* outDevice) const
 {
-    GfxResult validationResult = validator::validateAdapterCreateDevice(adapter, descriptor, outDevice);
+    GfxResult validationResult = gfx::validator::validateAdapterCreateDevice(m_facts, adapter, descriptor, outDevice);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -148,7 +148,7 @@ GfxResult SystemComponent::adapterCreateDevice(GfxAdapter adapter, const GfxDevi
 
 GfxResult SystemComponent::adapterGetNativeHandle(GfxAdapter adapter, void** outHandle) const
 {
-    GfxResult validationResult = validator::validateAdapterGetNativeHandle(adapter, outHandle);
+    GfxResult validationResult = gfx::validator::validateAdapterGetNativeHandle(adapter, outHandle);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -160,7 +160,7 @@ GfxResult SystemComponent::adapterGetNativeHandle(GfxAdapter adapter, void** out
 
 GfxResult SystemComponent::adapterGetInfo(GfxAdapter adapter, GfxAdapterInfo* outInfo) const
 {
-    GfxResult validationResult = validator::validateAdapterGetInfo(adapter, outInfo);
+    GfxResult validationResult = gfx::validator::validateAdapterGetInfo(adapter, outInfo);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -172,7 +172,7 @@ GfxResult SystemComponent::adapterGetInfo(GfxAdapter adapter, GfxAdapterInfo* ou
 
 GfxResult SystemComponent::adapterGetLimits(GfxAdapter adapter, GfxDeviceLimits* outLimits) const
 {
-    GfxResult validationResult = validator::validateAdapterGetLimits(adapter, outLimits);
+    GfxResult validationResult = gfx::validator::validateAdapterGetLimits(adapter, outLimits);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -184,7 +184,7 @@ GfxResult SystemComponent::adapterGetLimits(GfxAdapter adapter, GfxDeviceLimits*
 
 GfxResult SystemComponent::adapterEnumerateQueueFamilies(GfxAdapter adapter, uint32_t* queueFamilyCount, GfxQueueFamilyProperties* queueFamilies) const
 {
-    GfxResult validationResult = validator::validateAdapterEnumerateQueueFamilies(adapter, queueFamilyCount);
+    GfxResult validationResult = gfx::validator::validateAdapterEnumerateQueueFamilies(adapter, queueFamilyCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -211,7 +211,7 @@ GfxResult SystemComponent::adapterEnumerateQueueFamilies(GfxAdapter adapter, uin
 
 GfxResult SystemComponent::adapterGetQueueFamilySurfaceSupport(GfxAdapter adapter, uint32_t queueFamilyIndex, GfxSurface surface, bool* outSupported) const
 {
-    GfxResult validationResult = validator::validateAdapterGetQueueFamilySurfaceSupport(adapter, surface, outSupported);
+    GfxResult validationResult = gfx::validator::validateAdapterGetQueueFamilySurfaceSupport(adapter, surface, outSupported);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -225,7 +225,7 @@ GfxResult SystemComponent::adapterGetQueueFamilySurfaceSupport(GfxAdapter adapte
 
 GfxResult SystemComponent::adapterEnumerateExtensions(GfxAdapter adapter, uint32_t* extensionCount, const char** extensionNames) const
 {
-    GfxResult validationResult = validator::validateAdapterEnumerateExtensions(adapter, extensionCount);
+    GfxResult validationResult = gfx::validator::validateAdapterEnumerateExtensions(adapter, extensionCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -251,7 +251,7 @@ GfxResult SystemComponent::adapterEnumerateExtensions(GfxAdapter adapter, uint32
 // Device functions
 GfxResult SystemComponent::deviceDestroy(GfxDevice device) const
 {
-    GfxResult validationResult = validator::validateDeviceDestroy(device);
+    GfxResult validationResult = gfx::validator::validateDeviceDestroy(device);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -262,7 +262,7 @@ GfxResult SystemComponent::deviceDestroy(GfxDevice device) const
 
 GfxResult SystemComponent::deviceGetNativeHandle(GfxDevice device, void** outHandle) const
 {
-    GfxResult validationResult = validator::validateDeviceGetNativeHandle(device, outHandle);
+    GfxResult validationResult = gfx::validator::validateDeviceGetNativeHandle(device, outHandle);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -274,7 +274,7 @@ GfxResult SystemComponent::deviceGetNativeHandle(GfxDevice device, void** outHan
 
 GfxResult SystemComponent::deviceGetQueue(GfxDevice device, GfxQueue* outQueue) const
 {
-    GfxResult validationResult = validator::validateDeviceGetQueue(device, outQueue);
+    GfxResult validationResult = gfx::validator::validateDeviceGetQueue(device, outQueue);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -286,7 +286,7 @@ GfxResult SystemComponent::deviceGetQueue(GfxDevice device, GfxQueue* outQueue) 
 
 GfxResult SystemComponent::deviceGetQueueByIndex(GfxDevice device, uint32_t queueFamilyIndex, uint32_t queueIndex, GfxQueue* outQueue) const
 {
-    GfxResult validationResult = validator::validateDeviceGetQueueByIndex(device, outQueue);
+    GfxResult validationResult = gfx::validator::validateDeviceGetQueueByIndex(device, outQueue);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -304,7 +304,7 @@ GfxResult SystemComponent::deviceGetQueueByIndex(GfxDevice device, uint32_t queu
 
 GfxResult SystemComponent::deviceWaitIdle(GfxDevice device) const
 {
-    GfxResult validationResult = validator::validateDeviceWaitIdle(device);
+    GfxResult validationResult = gfx::validator::validateDeviceWaitIdle(device);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -316,7 +316,7 @@ GfxResult SystemComponent::deviceWaitIdle(GfxDevice device) const
 
 GfxResult SystemComponent::deviceGetLimits(GfxDevice device, GfxDeviceLimits* outLimits) const
 {
-    GfxResult validationResult = validator::validateDeviceGetLimits(device, outLimits);
+    GfxResult validationResult = gfx::validator::validateDeviceGetLimits(device, outLimits);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -328,7 +328,7 @@ GfxResult SystemComponent::deviceGetLimits(GfxDevice device, GfxDeviceLimits* ou
 
 GfxResult SystemComponent::deviceSupportsShaderFormat(GfxDevice device, GfxShaderSourceType format, bool* outSupported) const
 {
-    GfxResult validationResult = validator::validateDeviceSupportsShaderFormat(device, outSupported);
+    GfxResult validationResult = gfx::validator::validateDeviceSupportsShaderFormat(device, outSupported);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -340,18 +340,18 @@ GfxResult SystemComponent::deviceSupportsShaderFormat(GfxDevice device, GfxShade
 
 GfxResult SystemComponent::deviceSupportsFormat(GfxDevice device, GfxFormat format, bool* outSupported) const
 {
-    GfxResult validationResult = validator::validateDeviceSupportsFormat(device, outSupported);
+    GfxResult validationResult = gfx::validator::validateDeviceSupportsFormat(device, outSupported);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
-    *outSupported = validator::validateFormatSupported(device, format) == GFX_RESULT_SUCCESS;
+    *outSupported = m_facts.isFormatSupported(device, format);
     return GFX_RESULT_SUCCESS;
 }
 
 // Queue functions
 GfxResult SystemComponent::queueSubmit(GfxQueue queue, const GfxSubmitDescriptor* submitDescriptor) const
 {
-    GfxResult validationResult = validator::validateQueueSubmit(queue, submitDescriptor);
+    GfxResult validationResult = gfx::validator::validateQueueSubmit(m_facts, queue, submitDescriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -364,7 +364,7 @@ GfxResult SystemComponent::queueSubmit(GfxQueue queue, const GfxSubmitDescriptor
 
 GfxResult SystemComponent::queueGetInfo(GfxQueue queue, GfxQueueInfo* outInfo) const
 {
-    GfxResult validationResult = validator::validateQueueGetInfo(queue, outInfo);
+    GfxResult validationResult = gfx::validator::validateQueueGetInfo(queue, outInfo);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -376,7 +376,7 @@ GfxResult SystemComponent::queueGetInfo(GfxQueue queue, GfxQueueInfo* outInfo) c
 
 GfxResult SystemComponent::queueGetNativeHandle(GfxQueue queue, void** outHandle) const
 {
-    GfxResult validationResult = validator::validateQueueGetNativeHandle(queue, outHandle);
+    GfxResult validationResult = gfx::validator::validateQueueGetNativeHandle(queue, outHandle);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -388,7 +388,7 @@ GfxResult SystemComponent::queueGetNativeHandle(GfxQueue queue, void** outHandle
 
 GfxResult SystemComponent::queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, uint64_t offset, const void* data, uint64_t size) const
 {
-    GfxResult validationResult = validator::validateQueueWriteBuffer(queue, buffer, data);
+    GfxResult validationResult = gfx::validator::validateQueueWriteBuffer(m_facts, queue, buffer, data);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -406,7 +406,7 @@ GfxResult SystemComponent::queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, ui
 
 GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize) const
 {
-    GfxResult validationResult = validator::validateQueueWriteTexture(queue, descriptor, data);
+    GfxResult validationResult = gfx::validator::validateQueueWriteTexture(m_facts, queue, descriptor, data);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -431,7 +431,7 @@ GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextu
 
 GfxResult SystemComponent::queueWaitIdle(GfxQueue queue) const
 {
-    GfxResult validationResult = validator::validateQueueWaitIdle(queue);
+    GfxResult validationResult = gfx::validator::validateQueueWaitIdle(queue);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

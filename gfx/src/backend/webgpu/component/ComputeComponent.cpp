@@ -1,10 +1,10 @@
 #include "ComputeComponent.h"
 
 #include "common/Logger.h"
+#include "validator/Validations.h"
 
 #include "../common/Common.h"
 #include "../converter/Conversions.h"
-#include "../validator/Validations.h"
 
 #include "../core/compute/ComputePipeline.h"
 #include "../core/system/Device.h"
@@ -17,7 +17,7 @@ namespace gfx::backend::webgpu::component {
 // ComputePipeline functions
 GfxResult ComputeComponent::deviceCreateComputePipeline(GfxDevice device, const GfxComputePipelineDescriptor* descriptor, GfxComputePipeline* outPipeline) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateComputePipeline(device, descriptor, outPipeline);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateComputePipeline(device, descriptor, outPipeline);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -36,7 +36,7 @@ GfxResult ComputeComponent::deviceCreateComputePipeline(GfxDevice device, const 
 
 GfxResult ComputeComponent::computePipelineDestroy(GfxComputePipeline computePipeline) const
 {
-    GfxResult validationResult = validator::validateComputePipelineDestroy(computePipeline);
+    GfxResult validationResult = gfx::validator::validateComputePipelineDestroy(computePipeline);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

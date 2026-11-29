@@ -24,10 +24,16 @@ enum class FormatCompressionFamily {
 FormatCompressionFamily getFormatCompressionFamily(GfxFormat format);
 bool isCompressedFormat(GfxFormat format);
 
+bool hasDepth(GfxFormat format);
+bool hasStencil(GfxFormat format);
+
 // WebGPU rule for buffer<->texture copies and texture writes: depth goes through a buffer only for depth16unorm,
 // and out of a depth32float texture; stencil always does
 bool canCopyAspectToBuffer(GfxFormat format, GfxTextureAspect aspect);
 bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect);
+
+// Bytes per texel (per block if compressed) of an aspect in a buffer; 0 if the format lacks it
+uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect);
 
 // Descriptor chain utilities
 bool isPreciseOcclusionQuery(const GfxQuerySetDescriptor* descriptor);

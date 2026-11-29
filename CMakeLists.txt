@@ -357,6 +357,7 @@ set(GFX_C_SOURCES
     gfx/src/common/Logger.cpp
     gfx/src/common/Strings.cpp
     gfx/src/util/Utils.cpp
+    gfx/src/validator/Validations.cpp
 )
 
 if(BUILD_VULKAN_BACKEND)
@@ -371,9 +372,9 @@ if(BUILD_VULKAN_BACKEND)
         gfx/src/backend/vulkan/component/CommandComponent.cpp
         gfx/src/backend/vulkan/component/SyncComponent.cpp
         gfx/src/backend/vulkan/component/QueryComponent.cpp
-        # Converters and validators
+        gfx/src/backend/vulkan/component/Facts.cpp
+        # Converters
         gfx/src/backend/vulkan/converter/Conversions.cpp
-        gfx/src/backend/vulkan/validator/Validations.cpp
         # System
         gfx/src/backend/vulkan/core/system/Instance.cpp
         gfx/src/backend/vulkan/core/system/Adapter.cpp
@@ -417,7 +418,6 @@ if(BUILD_WEBGPU_BACKEND)
     list(APPEND GFX_C_SOURCES 
         gfx/src/backend/webgpu/Backend.cpp
         gfx/src/backend/webgpu/converter/Conversions.cpp
-        gfx/src/backend/webgpu/validator/Validations.cpp
         # Components
         gfx/src/backend/webgpu/component/SystemComponent.cpp
         gfx/src/backend/webgpu/component/PresentationComponent.cpp
@@ -427,6 +427,7 @@ if(BUILD_WEBGPU_BACKEND)
         gfx/src/backend/webgpu/component/CommandComponent.cpp
         gfx/src/backend/webgpu/component/SyncComponent.cpp
         gfx/src/backend/webgpu/component/QueryComponent.cpp
+        gfx/src/backend/webgpu/component/Facts.cpp
         # System
         gfx/src/backend/webgpu/core/system/Instance.cpp
         gfx/src/backend/webgpu/core/system/Adapter.cpp

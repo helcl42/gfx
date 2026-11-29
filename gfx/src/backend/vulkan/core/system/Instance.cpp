@@ -10,6 +10,7 @@
 
 #include <gfx/gfx.h>
 
+#include <cstring>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -19,15 +20,15 @@ namespace gfx::backend::vulkan::core {
 
 namespace {
 
+    constexpr std::pair<const char*, InstanceExtension> KNOWN_EXTENSIONS[] = {
+        { extensions::SURFACE, InstanceExtension::Surface },
+        { extensions::DEBUG, InstanceExtension::Debug },
+    };
+
     uint64_t parseEnabledExtensions(const std::vector<std::string>& enabledExtensions)
     {
-        const std::pair<const char*, InstanceExtension> knownExtensions[] = {
-            { extensions::SURFACE, InstanceExtension::Surface },
-            { extensions::DEBUG, InstanceExtension::Debug },
-        };
-
         uint64_t mask = 0;
-        for (const auto& [name, bit] : knownExtensions) {
+        for (const auto& [name, bit] : KNOWN_EXTENSIONS) {
             if (gfx::common::containsString(enabledExtensions, name)) {
                 mask |= static_cast<uint64_t>(bit);
             }
@@ -271,6 +272,16 @@ VkInstance Instance::handle() const
 bool Instance::isExtensionEnabled(InstanceExtension extension) const
 {
     return hasExtension(m_enabledExtensions, extension);
+}
+
+bool Instance::isExtensionEnabled(const char* name) const
+{
+    for (const auto& [knownName, bit] : KNOWN_EXTENSIONS) {
+        if (std::strcmp(knownName, name) == 0) {
+            return isExtensionEnabled(bit);
+        }
+    }
+    return false;
 }
 
 std::vector<VkPhysicalDevice> Instance::enumeratePhysicalDevices() const

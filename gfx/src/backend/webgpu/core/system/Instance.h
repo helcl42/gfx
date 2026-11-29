@@ -22,6 +22,7 @@ public:
 
     static std::vector<const char*> enumerateSupportedExtensions();
     bool isExtensionEnabled(InstanceExtension extension) const;
+    bool isExtensionEnabled(const char* name) const;
 
     // Adapter management
     Adapter* requestAdapter(const AdapterCreateInfo& createInfo) const;

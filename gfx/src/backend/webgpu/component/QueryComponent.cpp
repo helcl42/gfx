@@ -1,10 +1,10 @@
 #include "QueryComponent.h"
 
 #include "common/Logger.h"
+#include "validator/Validations.h"
 
 #include "../common/Common.h"
 #include "../converter/Conversions.h"
-#include "../validator/Validations.h"
 
 #include "../core/query/QuerySet.h"
 #include "../core/system/Device.h"
@@ -17,7 +17,7 @@ namespace gfx::backend::webgpu::component {
 // QuerySet functions
 GfxResult QueryComponent::deviceCreateQuerySet(GfxDevice device, const GfxQuerySetDescriptor* descriptor, GfxQuerySet* outQuerySet) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateQuerySet(device, descriptor, outQuerySet);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateQuerySet(m_facts, device, descriptor, outQuerySet);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -36,7 +36,7 @@ GfxResult QueryComponent::deviceCreateQuerySet(GfxDevice device, const GfxQueryS
 
 GfxResult QueryComponent::querySetDestroy(GfxQuerySet querySet) const
 {
-    GfxResult validationResult = validator::validateQuerySetDestroy(querySet);
+    GfxResult validationResult = gfx::validator::validateQuerySetDestroy(querySet);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

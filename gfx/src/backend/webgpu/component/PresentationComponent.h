@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_WEBGPU_PRESENTATION_COMPONENT_H
 #define GFX_BACKEND_WEBGPU_PRESENTATION_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::webgpu::component {
@@ -22,6 +24,9 @@ public:
     GfxResult swapchainGetTextureView(GfxSwapchain swapchain, uint32_t imageIndex, GfxTextureView* outView) const;
     GfxResult swapchainGetCurrentTextureView(GfxSwapchain swapchain, GfxTextureView* outView) const;
     GfxResult swapchainPresent(GfxSwapchain swapchain, const GfxPresentDescriptor* presentDescriptor) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::webgpu::component

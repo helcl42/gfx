@@ -1,10 +1,10 @@
 #include "ResourceComponent.h"
 
 #include "common/Logger.h"
+#include "validator/Validations.h"
 
 #include "backend/vulkan/common/Common.h"
 #include "backend/vulkan/converter/Conversions.h"
-#include "backend/vulkan/validator/Validations.h"
 
 #include "backend/vulkan/core/resource/BindGroup.h"
 #include "backend/vulkan/core/resource/BindGroupLayout.h"
@@ -22,7 +22,7 @@ namespace gfx::backend::vulkan::component {
 // Buffer functions
 GfxResult ResourceComponent::deviceCreateBuffer(GfxDevice device, const GfxBufferDescriptor* descriptor, GfxBuffer* outBuffer) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateBuffer(device, descriptor, outBuffer);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateBuffer(device, descriptor, outBuffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -41,7 +41,7 @@ GfxResult ResourceComponent::deviceCreateBuffer(GfxDevice device, const GfxBuffe
 
 GfxResult ResourceComponent::deviceImportBuffer(GfxDevice device, const GfxBufferImportDescriptor* descriptor, GfxBuffer* outBuffer) const
 {
-    GfxResult validationResult = validator::validateDeviceImportBuffer(device, descriptor, outBuffer);
+    GfxResult validationResult = gfx::validator::validateDeviceImportBuffer(device, descriptor, outBuffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -61,7 +61,7 @@ GfxResult ResourceComponent::deviceImportBuffer(GfxDevice device, const GfxBuffe
 
 GfxResult ResourceComponent::bufferDestroy(GfxBuffer buffer) const
 {
-    GfxResult validationResult = validator::validateBufferDestroy(buffer);
+    GfxResult validationResult = gfx::validator::validateBufferDestroy(buffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -72,7 +72,7 @@ GfxResult ResourceComponent::bufferDestroy(GfxBuffer buffer) const
 
 GfxResult ResourceComponent::bufferGetInfo(GfxBuffer buffer, GfxBufferInfo* outInfo) const
 {
-    GfxResult validationResult = validator::validateBufferGetInfo(buffer, outInfo);
+    GfxResult validationResult = gfx::validator::validateBufferGetInfo(buffer, outInfo);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -84,7 +84,7 @@ GfxResult ResourceComponent::bufferGetInfo(GfxBuffer buffer, GfxBufferInfo* outI
 
 GfxResult ResourceComponent::bufferGetNativeHandle(GfxBuffer buffer, void** outHandle) const
 {
-    GfxResult validationResult = validator::validateBufferGetNativeHandle(buffer, outHandle);
+    GfxResult validationResult = gfx::validator::validateBufferGetNativeHandle(buffer, outHandle);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -96,7 +96,7 @@ GfxResult ResourceComponent::bufferGetNativeHandle(GfxBuffer buffer, void** outH
 
 GfxResult ResourceComponent::bufferMap(GfxBuffer buffer, uint64_t offset, uint64_t size, void** outMappedPointer) const
 {
-    GfxResult validationResult = validator::validateBufferMap(buffer, outMappedPointer);
+    GfxResult validationResult = gfx::validator::validateBufferMap(buffer, outMappedPointer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -117,7 +117,7 @@ GfxResult ResourceComponent::bufferMapAsync(GfxBuffer buffer, uint64_t offset, u
 
 GfxResult ResourceComponent::bufferUnmap(GfxBuffer buffer) const
 {
-    GfxResult validationResult = validator::validateBufferUnmap(buffer);
+    GfxResult validationResult = gfx::validator::validateBufferUnmap(buffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -129,7 +129,7 @@ GfxResult ResourceComponent::bufferUnmap(GfxBuffer buffer) const
 
 GfxResult ResourceComponent::bufferFlushMappedRange(GfxBuffer buffer, uint64_t offset, uint64_t size) const
 {
-    GfxResult validationResult = validator::validateBufferFlushMappedRange(buffer);
+    GfxResult validationResult = gfx::validator::validateBufferFlushMappedRange(buffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -141,7 +141,7 @@ GfxResult ResourceComponent::bufferFlushMappedRange(GfxBuffer buffer, uint64_t o
 
 GfxResult ResourceComponent::bufferInvalidateMappedRange(GfxBuffer buffer, uint64_t offset, uint64_t size) const
 {
-    GfxResult validationResult = validator::validateBufferInvalidateMappedRange(buffer);
+    GfxResult validationResult = gfx::validator::validateBufferInvalidateMappedRange(buffer);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -154,7 +154,7 @@ GfxResult ResourceComponent::bufferInvalidateMappedRange(GfxBuffer buffer, uint6
 // Texture functions
 GfxResult ResourceComponent::deviceCreateTexture(GfxDevice device, const GfxTextureDescriptor* descriptor, GfxTexture* outTexture) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateTexture(device, descriptor, outTexture);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateTexture(m_facts, device, descriptor, outTexture);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -173,7 +173,7 @@ GfxResult ResourceComponent::deviceCreateTexture(GfxDevice device, const GfxText
 
 GfxResult ResourceComponent::deviceImportTexture(GfxDevice device, const GfxTextureImportDescriptor* descriptor, GfxTexture* outTexture) const
 {
-    GfxResult validationResult = validator::validateDeviceImportTexture(device, descriptor, outTexture);
+    GfxResult validationResult = gfx::validator::validateDeviceImportTexture(m_facts, device, descriptor, outTexture);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -194,7 +194,7 @@ GfxResult ResourceComponent::deviceImportTexture(GfxDevice device, const GfxText
 
 GfxResult ResourceComponent::textureDestroy(GfxTexture texture) const
 {
-    GfxResult validationResult = validator::validateTextureDestroy(texture);
+    GfxResult validationResult = gfx::validator::validateTextureDestroy(texture);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -205,7 +205,7 @@ GfxResult ResourceComponent::textureDestroy(GfxTexture texture) const
 
 GfxResult ResourceComponent::textureGetInfo(GfxTexture texture, GfxTextureInfo* outInfo) const
 {
-    GfxResult validationResult = validator::validateTextureGetInfo(texture, outInfo);
+    GfxResult validationResult = gfx::validator::validateTextureGetInfo(texture, outInfo);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -217,7 +217,7 @@ GfxResult ResourceComponent::textureGetInfo(GfxTexture texture, GfxTextureInfo* 
 
 GfxResult ResourceComponent::textureGetNativeHandle(GfxTexture texture, void** outHandle) const
 {
-    GfxResult validationResult = validator::validateTextureGetNativeHandle(texture, outHandle);
+    GfxResult validationResult = gfx::validator::validateTextureGetNativeHandle(texture, outHandle);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -229,7 +229,7 @@ GfxResult ResourceComponent::textureGetNativeHandle(GfxTexture texture, void** o
 
 GfxResult ResourceComponent::textureGetLayout(GfxTexture texture, GfxTextureLayout* outLayout) const
 {
-    GfxResult validationResult = validator::validateTextureGetLayout(texture, outLayout);
+    GfxResult validationResult = gfx::validator::validateTextureGetLayout(texture, outLayout);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -241,7 +241,7 @@ GfxResult ResourceComponent::textureGetLayout(GfxTexture texture, GfxTextureLayo
 
 GfxResult ResourceComponent::textureCreateView(GfxTexture texture, const GfxTextureViewDescriptor* descriptor, GfxTextureView* outView) const
 {
-    GfxResult validationResult = validator::validateTextureCreateView(texture, descriptor, outView);
+    GfxResult validationResult = gfx::validator::validateTextureCreateView(m_facts, texture, descriptor, outView);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -261,7 +261,7 @@ GfxResult ResourceComponent::textureCreateView(GfxTexture texture, const GfxText
 // TextureView functions
 GfxResult ResourceComponent::textureViewDestroy(GfxTextureView textureView) const
 {
-    GfxResult validationResult = validator::validateTextureViewDestroy(textureView);
+    GfxResult validationResult = gfx::validator::validateTextureViewDestroy(textureView);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -273,7 +273,7 @@ GfxResult ResourceComponent::textureViewDestroy(GfxTextureView textureView) cons
 // Sampler functions
 GfxResult ResourceComponent::deviceCreateSampler(GfxDevice device, const GfxSamplerDescriptor* descriptor, GfxSampler* outSampler) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateSampler(device, descriptor, outSampler);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateSampler(device, descriptor, outSampler);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -292,7 +292,7 @@ GfxResult ResourceComponent::deviceCreateSampler(GfxDevice device, const GfxSamp
 
 GfxResult ResourceComponent::samplerDestroy(GfxSampler sampler) const
 {
-    GfxResult validationResult = validator::validateSamplerDestroy(sampler);
+    GfxResult validationResult = gfx::validator::validateSamplerDestroy(sampler);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -305,7 +305,7 @@ GfxResult ResourceComponent::samplerDestroy(GfxSampler sampler) const
 // Shader functions
 GfxResult ResourceComponent::deviceCreateShader(GfxDevice device, const GfxShaderDescriptor* descriptor, GfxShader* outShader) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateShader(device, descriptor, outShader);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateShader(device, descriptor, outShader);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -324,7 +324,7 @@ GfxResult ResourceComponent::deviceCreateShader(GfxDevice device, const GfxShade
 
 GfxResult ResourceComponent::shaderDestroy(GfxShader shader) const
 {
-    GfxResult validationResult = validator::validateShaderDestroy(shader);
+    GfxResult validationResult = gfx::validator::validateShaderDestroy(shader);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -336,7 +336,7 @@ GfxResult ResourceComponent::shaderDestroy(GfxShader shader) const
 // BindGroupLayout functions
 GfxResult ResourceComponent::deviceCreateBindGroupLayout(GfxDevice device, const GfxBindGroupLayoutDescriptor* descriptor, GfxBindGroupLayout* outLayout) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateBindGroupLayout(device, descriptor, outLayout);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateBindGroupLayout(device, descriptor, outLayout);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -355,7 +355,7 @@ GfxResult ResourceComponent::deviceCreateBindGroupLayout(GfxDevice device, const
 
 GfxResult ResourceComponent::bindGroupLayoutDestroy(GfxBindGroupLayout bindGroupLayout) const
 {
-    GfxResult validationResult = validator::validateBindGroupLayoutDestroy(bindGroupLayout);
+    GfxResult validationResult = gfx::validator::validateBindGroupLayoutDestroy(bindGroupLayout);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -367,7 +367,7 @@ GfxResult ResourceComponent::bindGroupLayoutDestroy(GfxBindGroupLayout bindGroup
 // BindGroup functions
 GfxResult ResourceComponent::deviceCreateBindGroup(GfxDevice device, const GfxBindGroupDescriptor* descriptor, GfxBindGroup* outBindGroup) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateBindGroup(device, descriptor, outBindGroup);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateBindGroup(m_facts, device, descriptor, outBindGroup);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -386,7 +386,7 @@ GfxResult ResourceComponent::deviceCreateBindGroup(GfxDevice device, const GfxBi
 
 GfxResult ResourceComponent::bindGroupDestroy(GfxBindGroup bindGroup) const
 {
-    GfxResult validationResult = validator::validateBindGroupDestroy(bindGroup);
+    GfxResult validationResult = gfx::validator::validateBindGroupDestroy(bindGroup);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

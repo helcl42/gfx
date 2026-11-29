@@ -1,10 +1,10 @@
 #include "PresentationComponent.h"
 
 #include "common/Logger.h"
+#include "validator/Validations.h"
 
 #include "../common/Common.h"
 #include "../converter/Conversions.h"
-#include "../validator/Validations.h"
 
 #include "../core/presentation/Surface.h"
 #include "../core/presentation/Swapchain.h"
@@ -29,7 +29,7 @@ GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, con
     gfx::common::Logger::instance().logError("Surface creation is not available in headless builds");
     return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
 #else
-    GfxResult validationResult = validator::validateInstanceCreateSurface(instance, descriptor, outSurface);
+    GfxResult validationResult = gfx::validator::validateInstanceCreateSurface(m_facts, instance, descriptor, outSurface);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -57,7 +57,7 @@ GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, con
 
 GfxResult PresentationComponent::surfaceDestroy(GfxSurface surface) const
 {
-    GfxResult validationResult = validator::validateSurfaceDestroy(surface);
+    GfxResult validationResult = gfx::validator::validateSurfaceDestroy(surface);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -68,7 +68,7 @@ GfxResult PresentationComponent::surfaceDestroy(GfxSurface surface) const
 
 GfxResult PresentationComponent::surfaceGetInfo(GfxSurface surface, GfxAdapter adapter, GfxSurfaceInfo* outInfo) const
 {
-    GfxResult validationResult = validator::validateSurfaceGetInfo(surface, outInfo);
+    GfxResult validationResult = gfx::validator::validateSurfaceGetInfo(surface, outInfo);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -83,7 +83,7 @@ GfxResult PresentationComponent::surfaceGetInfo(GfxSurface surface, GfxAdapter a
 
 GfxResult PresentationComponent::surfaceEnumerateSupportedFormats(GfxSurface surface, GfxAdapter adapter, uint32_t* formatCount, GfxFormat* formats) const
 {
-    GfxResult validationResult = validator::validateSurfaceEnumerateSupportedFormats(surface, formatCount);
+    GfxResult validationResult = gfx::validator::validateSurfaceEnumerateSupportedFormats(surface, formatCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -114,7 +114,7 @@ GfxResult PresentationComponent::surfaceEnumerateSupportedFormats(GfxSurface sur
 
 GfxResult PresentationComponent::surfaceEnumerateSupportedPresentModes(GfxSurface surface, GfxAdapter adapter, uint32_t* presentModeCount, GfxPresentMode* presentModes) const
 {
-    GfxResult validationResult = validator::validateSurfaceEnumerateSupportedPresentModes(surface, presentModeCount);
+    GfxResult validationResult = gfx::validator::validateSurfaceEnumerateSupportedPresentModes(surface, presentModeCount);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -146,7 +146,7 @@ GfxResult PresentationComponent::surfaceEnumerateSupportedPresentModes(GfxSurfac
 // Swapchain functions
 GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const GfxSwapchainDescriptor* descriptor, GfxSwapchain* outSwapchain) const
 {
-    GfxResult validationResult = validator::validateDeviceCreateSwapchain(device, descriptor, outSwapchain);
+    GfxResult validationResult = gfx::validator::validateDeviceCreateSwapchain(m_facts, device, descriptor, outSwapchain);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -166,7 +166,7 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
 
 GfxResult PresentationComponent::swapchainDestroy(GfxSwapchain swapchain) const
 {
-    GfxResult validationResult = validator::validateSwapchainDestroy(swapchain);
+    GfxResult validationResult = gfx::validator::validateSwapchainDestroy(swapchain);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -177,7 +177,7 @@ GfxResult PresentationComponent::swapchainDestroy(GfxSwapchain swapchain) const
 
 GfxResult PresentationComponent::swapchainGetInfo(GfxSwapchain swapchain, GfxSwapchainInfo* outInfo) const
 {
-    GfxResult validationResult = validator::validateSwapchainGetInfo(swapchain, outInfo);
+    GfxResult validationResult = gfx::validator::validateSwapchainGetInfo(swapchain, outInfo);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -189,7 +189,7 @@ GfxResult PresentationComponent::swapchainGetInfo(GfxSwapchain swapchain, GfxSwa
 
 GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchain, uint64_t timeoutNs, GfxSemaphore imageAvailableSemaphore, GfxFence fence, uint32_t* outImageIndex) const
 {
-    GfxResult validationResult = validator::validateSwapchainAcquireNextImage(swapchain, outImageIndex);
+    GfxResult validationResult = gfx::validator::validateSwapchainAcquireNextImage(swapchain, outImageIndex);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -238,7 +238,7 @@ GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchai
 
 GfxResult PresentationComponent::swapchainGetTextureView(GfxSwapchain swapchain, uint32_t imageIndex, GfxTextureView* outView) const
 {
-    GfxResult validationResult = validator::validateSwapchainGetTextureView(swapchain, outView);
+    GfxResult validationResult = gfx::validator::validateSwapchainGetTextureView(swapchain, outView);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -252,7 +252,7 @@ GfxResult PresentationComponent::swapchainGetTextureView(GfxSwapchain swapchain,
 
 GfxResult PresentationComponent::swapchainGetCurrentTextureView(GfxSwapchain swapchain, GfxTextureView* outView) const
 {
-    GfxResult validationResult = validator::validateSwapchainGetCurrentTextureView(swapchain, outView);
+    GfxResult validationResult = gfx::validator::validateSwapchainGetCurrentTextureView(swapchain, outView);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -264,7 +264,7 @@ GfxResult PresentationComponent::swapchainGetCurrentTextureView(GfxSwapchain swa
 
 GfxResult PresentationComponent::swapchainPresent(GfxSwapchain swapchain, const GfxPresentDescriptor* presentDescriptor) const
 {
-    GfxResult validationResult = validator::validateSwapchainPresent(swapchain, presentDescriptor);
+    GfxResult validationResult = gfx::validator::validateSwapchainPresent(swapchain, presentDescriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

@@ -167,9 +167,62 @@ bool isCompressedFormat(GfxFormat format)
     return getFormatCompressionFamily(format) != FormatCompressionFamily::None;
 }
 
+bool hasDepth(GfxFormat format)
+{
+    switch (format) {
+    case GFX_FORMAT_DEPTH16_UNORM:
+    case GFX_FORMAT_DEPTH32_FLOAT:
+    case GFX_FORMAT_DEPTH24_PLUS_STENCIL8:
+    case GFX_FORMAT_DEPTH32_FLOAT_STENCIL8:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool hasStencil(GfxFormat format)
+{
+    switch (format) {
+    case GFX_FORMAT_STENCIL8:
+    case GFX_FORMAT_DEPTH24_PLUS_STENCIL8:
+    case GFX_FORMAT_DEPTH32_FLOAT_STENCIL8:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool canCopyAspectToBuffer(GfxFormat format, GfxTextureAspect aspect)
 {
     return aspect == GFX_TEXTURE_ASPECT_STENCIL_ONLY || format != GFX_FORMAT_DEPTH24_PLUS_STENCIL8;
+}
+
+uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect)
+{
+    switch (aspect) {
+    case GFX_TEXTURE_ASPECT_STENCIL_ONLY:
+        switch (format) {
+        case GFX_FORMAT_STENCIL8:
+        case GFX_FORMAT_DEPTH24_PLUS_STENCIL8:
+        case GFX_FORMAT_DEPTH32_FLOAT_STENCIL8:
+            return 1;
+        default:
+            return 0;
+        }
+    case GFX_TEXTURE_ASPECT_DEPTH_ONLY:
+        switch (format) {
+        case GFX_FORMAT_DEPTH16_UNORM:
+            return 2;
+        case GFX_FORMAT_DEPTH32_FLOAT:
+        case GFX_FORMAT_DEPTH24_PLUS_STENCIL8:
+        case GFX_FORMAT_DEPTH32_FLOAT_STENCIL8:
+            return 4;
+        default:
+            return 0;
+        }
+    default:
+        return getFormatBlockSize(format);
+    }
 }
 
 bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect)

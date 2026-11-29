@@ -12,6 +12,7 @@
 
 #include <gfx/gfx.h>
 
+#include <cstring>
 #include <stdexcept>
 
 namespace gfx::backend::vulkan::core {
@@ -22,20 +23,20 @@ namespace {
         return (static_cast<uint64_t>(queueFamilyIndex) << 16) | queueIndex;
     }
 
+    constexpr std::pair<const char*, DeviceExtension> KNOWN_EXTENSIONS[] = {
+        { extensions::SWAPCHAIN, DeviceExtension::Swapchain },
+        { extensions::TIMELINE_SEMAPHORE, DeviceExtension::TimelineSemaphore },
+        { extensions::MULTIVIEW, DeviceExtension::Multiview },
+        { extensions::OCCLUSION_QUERY_PRECISE, DeviceExtension::OcclusionQueryPrecise },
+        { extensions::NON_SOLID_FILL, DeviceExtension::NonSolidFill },
+        { extensions::TIMESTAMP_QUERY, DeviceExtension::TimestampQuery },
+        { extensions::DEPTH_STENCIL_RESOLVE, DeviceExtension::DepthStencilResolve },
+    };
+
     uint64_t parseEnabledExtensions(const std::vector<std::string>& enabledExtensions)
     {
-        const std::pair<const char*, DeviceExtension> knownExtensions[] = {
-            { extensions::SWAPCHAIN, DeviceExtension::Swapchain },
-            { extensions::TIMELINE_SEMAPHORE, DeviceExtension::TimelineSemaphore },
-            { extensions::MULTIVIEW, DeviceExtension::Multiview },
-            { extensions::OCCLUSION_QUERY_PRECISE, DeviceExtension::OcclusionQueryPrecise },
-            { extensions::NON_SOLID_FILL, DeviceExtension::NonSolidFill },
-            { extensions::TIMESTAMP_QUERY, DeviceExtension::TimestampQuery },
-            { extensions::DEPTH_STENCIL_RESOLVE, DeviceExtension::DepthStencilResolve },
-        };
-
         uint64_t mask = 0;
-        for (const auto& [name, bit] : knownExtensions) {
+        for (const auto& [name, bit] : KNOWN_EXTENSIONS) {
             if (gfx::common::containsString(enabledExtensions, name)) {
                 mask |= static_cast<uint64_t>(bit);
             }
@@ -325,6 +326,16 @@ bool Device::supportsShaderFormat(ShaderSourceType format) const
 bool Device::isExtensionEnabled(DeviceExtension extension) const
 {
     return hasExtension(m_enabledExtensions, extension);
+}
+
+bool Device::isExtensionEnabled(const char* name) const
+{
+    for (const auto& [knownName, bit] : KNOWN_EXTENSIONS) {
+        if (std::strcmp(knownName, name) == 0) {
+            return isExtensionEnabled(bit);
+        }
+    }
+    return false;
 }
 
 const VkPhysicalDeviceFeatures& Device::getEnabledFeatures() const

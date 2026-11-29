@@ -1,20 +1,18 @@
-#ifndef GFX_WEBGPU_VALIDATIONS_H
-#define GFX_WEBGPU_VALIDATIONS_H
+#ifndef GFX_VALIDATOR_VALIDATIONS_H
+#define GFX_VALIDATOR_VALIDATIONS_H
 
-#include "gfx/gfx.h"
+#include "Facts.h"
 
-namespace gfx::backend::webgpu::validator {
+#include <gfx/gfx.h>
 
-// ============================================================================
-// Public validation interface (called by Backend)
-// ============================================================================
+namespace gfx::validator {
 
-GfxResult validateCreateInstance(const GfxInstanceDescriptor* descriptor, GfxInstance* outInstance);
+GfxResult validateCreateInstance(const Facts& facts, const GfxInstanceDescriptor* descriptor, GfxInstance* outInstance);
 GfxResult validateInstanceRequestAdapter(GfxInstance instance, const GfxAdapterDescriptor* descriptor, GfxAdapter* outAdapter);
 GfxResult validateInstanceEnumerateAdapters(GfxInstance instance, uint32_t* adapterCount);
 GfxResult validateInstanceGetNativeHandle(GfxInstance instance, void** outHandle);
 GfxResult validateEnumerateInstanceExtensions(uint32_t* extensionCount);
-GfxResult validateAdapterCreateDevice(GfxAdapter adapter, const GfxDeviceDescriptor* descriptor, GfxDevice* outDevice);
+GfxResult validateAdapterCreateDevice(const Facts& facts, GfxAdapter adapter, const GfxDeviceDescriptor* descriptor, GfxDevice* outDevice);
 GfxResult validateAdapterGetNativeHandle(GfxAdapter adapter, void** outHandle);
 GfxResult validateAdapterGetInfo(GfxAdapter adapter, GfxAdapterInfo* outInfo);
 GfxResult validateAdapterGetLimits(GfxAdapter adapter, GfxDeviceLimits* outLimits);
@@ -24,30 +22,27 @@ GfxResult validateAdapterEnumerateExtensions(GfxAdapter adapter, uint32_t* exten
 GfxResult validateDeviceGetNativeHandle(GfxDevice device, void** outHandle);
 GfxResult validateDeviceSupportsShaderFormat(GfxDevice device, bool* outSupported);
 GfxResult validateDeviceSupportsFormat(GfxDevice device, bool* outSupported);
-GfxResult validateFormatSupported(GfxDevice device, GfxFormat format);
 GfxResult validateDeviceGetQueue(GfxDevice device, GfxQueue* outQueue);
 GfxResult validateDeviceGetQueueByIndex(GfxDevice device, GfxQueue* outQueue);
-GfxResult validateInstanceCreateSurface(GfxInstance instance, const GfxSurfaceDescriptor* descriptor, GfxSurface* outSurface);
-GfxResult validateDeviceCreateSwapchain(GfxDevice device, const GfxSwapchainDescriptor* descriptor, GfxSwapchain* outSwapchain);
+GfxResult validateInstanceCreateSurface(const Facts& facts, GfxInstance instance, const GfxSurfaceDescriptor* descriptor, GfxSurface* outSurface);
+GfxResult validateDeviceCreateSwapchain(const Facts& facts, GfxDevice device, const GfxSwapchainDescriptor* descriptor, GfxSwapchain* outSwapchain);
 GfxResult validateDeviceCreateBuffer(GfxDevice device, const GfxBufferDescriptor* descriptor, GfxBuffer* outBuffer);
 GfxResult validateDeviceImportBuffer(GfxDevice device, const GfxBufferImportDescriptor* descriptor, GfxBuffer* outBuffer);
-GfxResult validateDeviceCreateTexture(GfxDevice device, const GfxTextureDescriptor* descriptor, GfxTexture* outTexture);
-GfxResult validateDeviceImportTexture(GfxDevice device, const GfxTextureImportDescriptor* descriptor, GfxTexture* outTexture);
+GfxResult validateDeviceCreateTexture(const Facts& facts, GfxDevice device, const GfxTextureDescriptor* descriptor, GfxTexture* outTexture);
+GfxResult validateDeviceImportTexture(const Facts& facts, GfxDevice device, const GfxTextureImportDescriptor* descriptor, GfxTexture* outTexture);
 GfxResult validateDeviceCreateSampler(GfxDevice device, const GfxSamplerDescriptor* descriptor, GfxSampler* outSampler);
 GfxResult validateDeviceCreateShader(GfxDevice device, const GfxShaderDescriptor* descriptor, GfxShader* outShader);
 GfxResult validateDeviceCreateBindGroupLayout(GfxDevice device, const GfxBindGroupLayoutDescriptor* descriptor, GfxBindGroupLayout* outLayout);
-GfxResult validateDeviceCreateBindGroup(GfxDevice device, const GfxBindGroupDescriptor* descriptor, GfxBindGroup* outBindGroup);
-GfxResult validateDeviceCreateRenderPipeline(GfxDevice device, const GfxRenderPipelineDescriptor* descriptor, GfxRenderPipeline* outPipeline);
+GfxResult validateDeviceCreateBindGroup(const Facts& facts, GfxDevice device, const GfxBindGroupDescriptor* descriptor, GfxBindGroup* outBindGroup);
+GfxResult validateDeviceCreateRenderPipeline(const Facts& facts, GfxDevice device, const GfxRenderPipelineDescriptor* descriptor, GfxRenderPipeline* outPipeline);
 GfxResult validateDeviceCreateComputePipeline(GfxDevice device, const GfxComputePipelineDescriptor* descriptor, GfxComputePipeline* outPipeline);
-GfxResult validateDeviceCreateRenderPass(GfxDevice device, const GfxRenderPassDescriptor* descriptor, GfxRenderPass* outRenderPass);
-GfxResult validateDeviceCreateFramebuffer(GfxDevice device, const GfxFramebufferDescriptor* descriptor, GfxFramebuffer* outFramebuffer);
-GfxResult validateDeviceCreateCommandEncoder(GfxDevice device, const GfxCommandEncoderDescriptor* descriptor, GfxCommandEncoder* outEncoder);
+GfxResult validateDeviceCreateRenderPass(const Facts& facts, GfxDevice device, const GfxRenderPassDescriptor* descriptor, GfxRenderPass* outRenderPass);
+GfxResult validateDeviceCreateFramebuffer(const Facts& facts, GfxDevice device, const GfxFramebufferDescriptor* descriptor, GfxFramebuffer* outFramebuffer);
+GfxResult validateDeviceCreateCommandEncoder(const Facts& facts, GfxDevice device, const GfxCommandEncoderDescriptor* descriptor, GfxCommandEncoder* outEncoder);
 GfxResult validateDeviceCreateRenderBundleCommandEncoder(GfxDevice device, const GfxRenderBundleEncoderDescriptor* descriptor, GfxCommandEncoder* outEncoder);
 GfxResult validateDeviceCreateFence(GfxDevice device, const GfxFenceDescriptor* descriptor, GfxFence* outFence);
-GfxResult validateDeviceCreateSemaphore(GfxDevice device, const GfxSemaphoreDescriptor* descriptor, GfxSemaphore* outSemaphore);
-GfxResult validateDeviceCreateQuerySet(GfxDevice device, const GfxQuerySetDescriptor* descriptor, GfxQuerySet* outQuerySet);
-GfxResult validateRenderPassEncoderBeginOcclusionQuery(GfxRenderPassEncoder renderPassEncoder, GfxQuerySet querySet);
-GfxResult validateRenderPassEncoderEndOcclusionQuery(GfxRenderPassEncoder renderPassEncoder);
+GfxResult validateDeviceCreateSemaphore(const Facts& facts, GfxDevice device, const GfxSemaphoreDescriptor* descriptor, GfxSemaphore* outSemaphore);
+GfxResult validateDeviceCreateQuerySet(const Facts& facts, GfxDevice device, const GfxQuerySetDescriptor* descriptor, GfxQuerySet* outQuerySet);
 GfxResult validateDeviceGetLimits(GfxDevice device, GfxDeviceLimits* outLimits);
 GfxResult validateSurfaceGetInfo(GfxSurface surface, GfxSurfaceInfo* outInfo);
 GfxResult validateSurfaceEnumerateSupportedFormats(GfxSurface surface, uint32_t* formatCount);
@@ -63,25 +58,25 @@ GfxResult validateBufferMap(GfxBuffer buffer, void** outMappedPointer);
 GfxResult validateTextureGetInfo(GfxTexture texture, GfxTextureInfo* outInfo);
 GfxResult validateTextureGetNativeHandle(GfxTexture texture, void** outHandle);
 GfxResult validateTextureGetLayout(GfxTexture texture, GfxTextureLayout* outLayout);
-GfxResult validateTextureCreateView(GfxTexture texture, const GfxTextureViewDescriptor* descriptor, GfxTextureView* outView);
+GfxResult validateTextureCreateView(const Facts& facts, GfxTexture texture, const GfxTextureViewDescriptor* descriptor, GfxTextureView* outView);
 GfxResult validateQueueGetInfo(GfxQueue queue, GfxQueueInfo* outInfo);
 GfxResult validateQueueGetNativeHandle(GfxQueue queue, void** outHandle);
-GfxResult validateQueueSubmit(GfxQueue queue, const GfxSubmitDescriptor* submitInfo);
-GfxResult validateQueueWriteBuffer(GfxQueue queue, GfxBuffer buffer, const void* data);
-GfxResult validateQueueWriteTexture(GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data);
-GfxResult validateCommandEncoderBeginRenderPass(GfxCommandEncoder commandEncoder, const GfxRenderPassBeginDescriptor* beginDescriptor, GfxRenderPassEncoder* outRenderPass);
+GfxResult validateQueueSubmit(const Facts& facts, GfxQueue queue, const GfxSubmitDescriptor* submitDescriptor);
+GfxResult validateQueueWriteBuffer(const Facts& facts, GfxQueue queue, GfxBuffer buffer, const void* data);
+GfxResult validateQueueWriteTexture(const Facts& facts, GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data);
+GfxResult validateCommandEncoderBeginRenderPass(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxRenderPassBeginDescriptor* beginDescriptor, GfxRenderPassEncoder* outRenderPass);
 GfxResult validateCommandEncoderBeginComputePass(GfxCommandEncoder commandEncoder, const GfxComputePassBeginDescriptor* beginDescriptor, GfxComputePassEncoder* outComputePass);
 GfxResult validateCommandEncoderCopyBufferToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor);
-GfxResult validateCommandEncoderCopyBufferToTexture(GfxCommandEncoder commandEncoder, const GfxCopyBufferToTextureDescriptor* descriptor);
-GfxResult validateCommandEncoderCopyTextureToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyTextureToBufferDescriptor* descriptor);
-GfxResult validateCommandEncoderCopyTextureToTexture(GfxCommandEncoder commandEncoder, const GfxCopyTextureToTextureDescriptor* descriptor);
-GfxResult validateCommandEncoderBlitTextureToTexture(GfxCommandEncoder commandEncoder, const GfxBlitTextureToTextureDescriptor* descriptor);
+GfxResult validateCommandEncoderCopyBufferToTexture(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyBufferToTextureDescriptor* descriptor);
+GfxResult validateCommandEncoderCopyTextureToBuffer(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyTextureToBufferDescriptor* descriptor);
+GfxResult validateCommandEncoderCopyTextureToTexture(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyTextureToTextureDescriptor* descriptor);
+GfxResult validateCommandEncoderBlitTextureToTexture(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxBlitTextureToTextureDescriptor* descriptor);
 GfxResult validateCommandEncoderPipelineBarrier(GfxCommandEncoder commandEncoder, const GfxPipelineBarrierDescriptor* descriptor);
-GfxResult validateCommandEncoderGenerateMipmaps(GfxCommandEncoder commandEncoder, GfxTexture texture);
-GfxResult validateCommandEncoderGenerateMipmapsRange(GfxCommandEncoder commandEncoder, GfxTexture texture);
+GfxResult validateCommandEncoderGenerateMipmaps(const Facts& facts, GfxCommandEncoder commandEncoder, GfxTexture texture);
+GfxResult validateCommandEncoderGenerateMipmapsRange(const Facts& facts, GfxCommandEncoder commandEncoder, GfxTexture texture);
 GfxResult validateCommandEncoderWriteTimestamp(GfxCommandEncoder commandEncoder, GfxQuerySet querySet);
 GfxResult validateCommandEncoderResetQuerySet(GfxCommandEncoder commandEncoder, GfxQuerySet querySet);
-GfxResult validateCommandEncoderResolveQuerySet(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, GfxBuffer destinationBuffer, uint64_t destinationOffset);
+GfxResult validateCommandEncoderResolveQuerySet(const Facts& facts, GfxCommandEncoder commandEncoder, GfxQuerySet querySet, GfxBuffer destinationBuffer, uint64_t destinationOffset);
 GfxResult validateRenderPassEncoderSetPipeline(GfxRenderPassEncoder renderPassEncoder, GfxRenderPipeline pipeline);
 GfxResult validateRenderPassEncoderSetBindGroup(GfxRenderPassEncoder renderPassEncoder, GfxBindGroup bindGroup);
 GfxResult validateRenderPassEncoderSetVertexBuffer(GfxRenderPassEncoder renderPassEncoder, GfxBuffer buffer);
@@ -92,6 +87,8 @@ GfxResult validateRenderPassEncoderSetBlendConstant(GfxRenderPassEncoder renderP
 GfxResult validateRenderPassEncoderSetStencilReference(GfxRenderPassEncoder renderPassEncoder);
 GfxResult validateRenderPassEncoderDrawIndirect(GfxRenderPassEncoder renderPassEncoder, GfxBuffer indirectBuffer);
 GfxResult validateRenderPassEncoderDrawIndexedIndirect(GfxRenderPassEncoder renderPassEncoder, GfxBuffer indirectBuffer);
+GfxResult validateRenderPassEncoderBeginOcclusionQuery(const Facts& facts, GfxRenderPassEncoder renderPassEncoder, GfxQuerySet querySet);
+GfxResult validateRenderPassEncoderEndOcclusionQuery(GfxRenderPassEncoder renderPassEncoder);
 GfxResult validateComputePassEncoderSetPipeline(GfxComputePassEncoder computePassEncoder, GfxComputePipeline pipeline);
 GfxResult validateComputePassEncoderSetBindGroup(GfxComputePassEncoder computePassEncoder, GfxBindGroup bindGroup);
 GfxResult validateComputePassEncoderDispatchIndirect(GfxComputePassEncoder computePassEncoder, GfxBuffer indirectBuffer);
@@ -99,7 +96,6 @@ GfxResult validateFenceGetStatus(GfxFence fence, bool* isSignaled);
 GfxResult validateSemaphoreGetType(GfxSemaphore semaphore, GfxSemaphoreType* outType);
 GfxResult validateSemaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue);
 
-// Simple validation functions (destroy, wait, etc.)
 GfxResult validateInstanceDestroy(GfxInstance instance);
 GfxResult validateAdapterDestroy(GfxAdapter adapter);
 GfxResult validateDeviceDestroy(GfxDevice device);
@@ -138,6 +134,6 @@ GfxResult validateSemaphoreDestroy(GfxSemaphore semaphore);
 GfxResult validateSemaphoreSignal(GfxSemaphore semaphore);
 GfxResult validateSemaphoreWait(GfxSemaphore semaphore);
 
-} // namespace gfx::backend::webgpu::validator
+} // namespace gfx::validator
 
-#endif // GFX_WEBGPU_VALIDATIONS_H
+#endif // GFX_VALIDATOR_VALIDATIONS_H

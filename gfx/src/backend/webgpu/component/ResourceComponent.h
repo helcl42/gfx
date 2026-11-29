@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_WEBGPU_RESOURCE_COMPONENT_H
 #define GFX_BACKEND_WEBGPU_RESOURCE_COMPONENT_H
 
+#include "Facts.h"
+
 #include <gfx/gfx.h>
 
 namespace gfx::backend::webgpu::component {
@@ -53,6 +55,9 @@ public:
     // BindGroup functions
     GfxResult deviceCreateBindGroup(GfxDevice device, const GfxBindGroupDescriptor* descriptor, GfxBindGroup* outBindGroup) const;
     GfxResult bindGroupDestroy(GfxBindGroup bindGroup) const;
+
+private:
+    Facts m_facts;
 };
 
 } // namespace gfx::backend::webgpu::component

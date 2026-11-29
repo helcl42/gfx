@@ -9,21 +9,22 @@
 #include "common/Strings.h"
 
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 #include <utility>
 
 namespace gfx::backend::webgpu::core {
 
 namespace {
+    constexpr std::pair<const char*, InstanceExtension> KNOWN_EXTENSIONS[] = {
+        { extensions::SURFACE, InstanceExtension::Surface },
+        { extensions::XR_COMPATIBLE, InstanceExtension::XrCompatible },
+    };
+
     uint64_t parseEnabledExtensions(const std::vector<std::string>& enabledExtensions)
     {
-        const std::pair<const char*, InstanceExtension> knownExtensions[] = {
-            { extensions::SURFACE, InstanceExtension::Surface },
-            { extensions::XR_COMPATIBLE, InstanceExtension::XrCompatible },
-        };
-
         uint64_t mask = 0;
-        for (const auto& [name, bit] : knownExtensions) {
+        for (const auto& [name, bit] : KNOWN_EXTENSIONS) {
             if (gfx::common::containsString(enabledExtensions, name)) {
                 mask |= static_cast<uint64_t>(bit);
             }
@@ -157,6 +158,16 @@ WGPUInstance Instance::handle() const
 bool Instance::isExtensionEnabled(InstanceExtension extension) const
 {
     return hasExtension(m_enabledExtensions, extension);
+}
+
+bool Instance::isExtensionEnabled(const char* name) const
+{
+    for (const auto& [knownName, bit] : KNOWN_EXTENSIONS) {
+        if (std::strcmp(knownName, name) == 0) {
+            return isExtensionEnabled(bit);
+        }
+    }
+    return false;
 }
 
 std::vector<const char*> Instance::enumerateSupportedExtensions()

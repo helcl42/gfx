@@ -29,6 +29,7 @@ public:
 
     bool supportsShaderFormat(ShaderSourceType format) const;
     bool isExtensionEnabled(DeviceExtension extension) const;
+    bool isExtensionEnabled(const char* name) const;
 
     Blit* getBlit();
 
