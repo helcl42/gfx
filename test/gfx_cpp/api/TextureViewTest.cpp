@@ -181,7 +181,7 @@ TEST_P(GfxCppTextureViewTest, CreateViewCube)
 
 TEST_P(GfxCppTextureViewTest, CreateView1DArray)
 {
-    if (GetParam() == gfx::Backend::WebGPU) {
+    if (runningBackend(*adapter) == gfx::Backend::WebGPU) {
         GTEST_SKIP() << "WebGPU has no 1D array textures";
     }
 
@@ -212,7 +212,7 @@ TEST_P(GfxCppTextureViewTest, CreateView1DArray)
 // WebGPU has neither 1D array textures nor 1D array views
 TEST_P(GfxCppTextureViewTest, OneDimensionalArraysAreUnsupportedOnWebGPU)
 {
-    if (GetParam() != gfx::Backend::WebGPU) {
+    if (runningBackend(*adapter) != gfx::Backend::WebGPU) {
         GTEST_SKIP() << "Vulkan supports 1D arrays";
     }
 

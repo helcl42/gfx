@@ -29,7 +29,7 @@ protected:
             device = adapter->createDevice(deviceDesc);
         } catch (const std::exception& e) {
             GTEST_SKIP() << "Failed to set up GFX device for backend "
-                         << (backend == gfx::Backend::Vulkan ? "Vulkan" : "WebGPU")
+                         << backendName(backend)
                          << ": " << e.what();
         }
     }
