@@ -15,7 +15,7 @@ GfxResult CommandComponent::deviceCreateCommandEncoder(GfxDevice device, const G
 
     const GfxResult result = client::create<client::CommandEncoder>(protocol::Command::DeviceCreateCommandEncoder, device, descriptor, outEncoder);
     if (result == GFX_RESULT_SUCCESS) {
-        client::toObject<client::CommandEncoder>(*outEncoder)->queueFamily = descriptor->queue ? m_facts.queueFamily(descriptor->queue) : client::toObject<client::Device>(device)->defaultQueueFamily;
+        client::toObject<client::CommandEncoder>(*outEncoder)->queueFamily = descriptor->queue ? client::toObject<client::Queue>(descriptor->queue)->info.queueFamilyIndex : client::toObject<client::Device>(device)->defaultQueueFamily;
     }
     return result;
 }

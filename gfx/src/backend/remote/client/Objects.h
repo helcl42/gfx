@@ -9,6 +9,7 @@
 
 #include <gfx/gfx.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -72,6 +73,11 @@ struct Instance : Object {
     std::vector<std::string> enabledExtensions;
     std::vector<std::unique_ptr<Adapter>> adapters;
     std::unique_ptr<Presenter> presenter;
+
+    bool isExtensionEnabled(const char* name) const
+    {
+        return std::find(enabledExtensions.begin(), enabledExtensions.end(), name) != enabledExtensions.end();
+    }
 };
 
 struct Queue : Object {
@@ -90,6 +96,11 @@ struct Device : Object {
     std::array<bool, protocol::FORMAT_COUNT> supportedFormats{};
     uint32_t defaultQueueFamily{};
     std::vector<std::unique_ptr<Queue>> queues;
+
+    bool isExtensionEnabled(const char* name) const
+    {
+        return std::find(enabledExtensions.begin(), enabledExtensions.end(), name) != enabledExtensions.end();
+    }
 };
 
 struct Buffer : Object {
