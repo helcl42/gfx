@@ -94,7 +94,7 @@ protected:
         gfxUnloadBackend(GFX_BACKEND_REMOTE);
     }
 
-    GfxResult connect(const char* address, const char* token, GfxFrameEncoding frameEncoding = GFX_FRAME_ENCODING_DEFAULT)
+    GfxResult connect(const char* address, const char* token, GfxImageEncoding frameEncoding = GFX_IMAGE_ENCODING_DEFAULT)
     {
         const GfxRemoteInstanceDescriptor remote = {
             .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
@@ -151,7 +151,7 @@ TEST_F(RemoteInstanceTest, RejectsInvalidSettings)
 {
     const std::string longToken(GFX_REMOTE_MAX_TOKEN_SIZE + 1, 't');
     EXPECT_EQ(connect("127.0.0.1:47389", longToken.c_str()), GFX_RESULT_ERROR_INVALID_ARGUMENT);
-    EXPECT_EQ(connect("127.0.0.1:47389", nullptr, static_cast<GfxFrameEncoding>(99)), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(connect("127.0.0.1:47389", nullptr, static_cast<GfxImageEncoding>(99)), GFX_RESULT_ERROR_INVALID_ARGUMENT);
 }
 
 TEST(RemoteServiceTest, AServerNeedsAnAddressAShortTokenAndARealBackend)

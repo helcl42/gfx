@@ -69,55 +69,39 @@ std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const F
 bool toFrameEncoding(const char* name, FrameEncoding& encoding)
 {
     if (!name || !*name) {
-        return toFrameEncoding(GFX_FRAME_ENCODING_DEFAULT, encoding);
+        return toFrameEncoding(GFX_IMAGE_ENCODING_DEFAULT, encoding);
     }
     if (std::strcmp(name, "raw") == 0) {
-        return toFrameEncoding(GFX_FRAME_ENCODING_RAW, encoding);
+        return toFrameEncoding(GFX_IMAGE_ENCODING_RAW, encoding);
     }
     if (std::strcmp(name, "delta-lz4") == 0) {
-        return toFrameEncoding(GFX_FRAME_ENCODING_DELTA_LZ4, encoding);
+        return toFrameEncoding(GFX_IMAGE_ENCODING_DELTA_LZ4, encoding);
     }
     if (std::strcmp(name, "jpeg") == 0) {
-        return toFrameEncoding(GFX_FRAME_ENCODING_JPEG, encoding);
+        return toFrameEncoding(GFX_IMAGE_ENCODING_JPEG, encoding);
     }
     return false;
 }
 
-bool toFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encoding)
+bool toFrameEncoding(GfxImageEncoding imageEncoding, FrameEncoding& encoding)
 {
-    switch (frameEncoding) {
-    case GFX_FRAME_ENCODING_DEFAULT:
+    switch (imageEncoding) {
+    case GFX_IMAGE_ENCODING_DEFAULT:
         encoding = DEFAULT_ENCODING;
         return true;
-    case GFX_FRAME_ENCODING_RAW:
+    case GFX_IMAGE_ENCODING_RAW:
         encoding = FrameEncoding::Raw;
         return true;
 #ifdef GFX_REMOTE_LZ4
-    case GFX_FRAME_ENCODING_DELTA_LZ4:
+    case GFX_IMAGE_ENCODING_DELTA_LZ4:
         encoding = FrameEncoding::DeltaLz4;
         return true;
 #endif
 #ifdef GFX_REMOTE_JPEG
-    case GFX_FRAME_ENCODING_JPEG:
+    case GFX_IMAGE_ENCODING_JPEG:
         encoding = FrameEncoding::Jpeg;
         return true;
 #endif
-    default:
-        return false;
-    }
-}
-
-bool toFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding)
-{
-    switch (linkEncoding) {
-    case GFX_LINK_ENCODING_DEFAULT:
-        return toFrameEncoding(GFX_FRAME_ENCODING_DEFAULT, encoding);
-    case GFX_LINK_ENCODING_RAW:
-        return toFrameEncoding(GFX_FRAME_ENCODING_RAW, encoding);
-    case GFX_LINK_ENCODING_DELTA_LZ4:
-        return toFrameEncoding(GFX_FRAME_ENCODING_DELTA_LZ4, encoding);
-    case GFX_LINK_ENCODING_JPEG:
-        return toFrameEncoding(GFX_FRAME_ENCODING_JPEG, encoding);
     default:
         return false;
     }

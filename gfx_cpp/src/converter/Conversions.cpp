@@ -91,7 +91,7 @@ static void fillRemoteInstance(const RemoteInstanceDescriptor& src, GfxRemoteIns
     out.pNext = nullptr;
     out.address = src.address.empty() ? nullptr : src.address.c_str();
     out.token = src.token.empty() ? nullptr : src.token.c_str();
-    out.frameEncoding = static_cast<GfxFrameEncoding>(src.frameEncoding);
+    out.frameEncoding = static_cast<GfxImageEncoding>(src.frameEncoding);
 }
 
 // Build the C pNext chain for instance creation, handling NativeExtensionsDescriptor,
@@ -698,7 +698,7 @@ namespace {
         output.sourceQueue = queueHandle(input.sourceQueue);
         output.destinationDevice = deviceHandle(input.destinationDevice);
         output.destinationQueue = queueHandle(input.destinationQueue);
-        output.encoding = static_cast<GfxLinkEncoding>(input.encoding);
+        output.encoding = static_cast<decltype(output.encoding)>(input.encoding);
         output.transfersInFlight = input.transfersInFlight;
     }
 

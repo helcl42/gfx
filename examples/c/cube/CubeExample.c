@@ -129,7 +129,7 @@ typedef struct {
     bool prerecord; // Prerecord draw commands into render bundles
     const char* remoteAddress; // The remote backend's server; NULL serves in this process
     const char* remoteToken; // The remote server's token; NULL for a server without one
-    GfxFrameEncoding frameEncoding; // How the remote backend's frames travel
+    GfxImageEncoding frameEncoding; // How the remote backend's frames travel
 } Settings;
 
 // Per-frame-in-flight resources
@@ -345,16 +345,16 @@ static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
     }
 }
 
-static bool parseFrameEncoding(const char* encodingStr, GfxFrameEncoding* outEncoding)
+static bool parseFrameEncoding(const char* encodingStr, GfxImageEncoding* outEncoding)
 {
     if (strcmp(encodingStr, "raw") == 0) {
-        *outEncoding = GFX_FRAME_ENCODING_RAW;
+        *outEncoding = GFX_IMAGE_ENCODING_RAW;
         return true;
     } else if (strcmp(encodingStr, "delta-lz4") == 0) {
-        *outEncoding = GFX_FRAME_ENCODING_DELTA_LZ4;
+        *outEncoding = GFX_IMAGE_ENCODING_DELTA_LZ4;
         return true;
     } else if (strcmp(encodingStr, "jpeg") == 0) {
-        *outEncoding = GFX_FRAME_ENCODING_JPEG;
+        *outEncoding = GFX_IMAGE_ENCODING_JPEG;
         return true;
     } else {
         LOG_ERROR("Unknown frame encoding: %s", encodingStr);
@@ -3012,7 +3012,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
     settings->prerecord = false;
     settings->remoteAddress = NULL;
     settings->remoteToken = NULL;
-    settings->frameEncoding = GFX_FRAME_ENCODING_DEFAULT;
+    settings->frameEncoding = GFX_IMAGE_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {

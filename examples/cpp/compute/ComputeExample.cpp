@@ -122,7 +122,7 @@ struct Settings {
     bool vsync;
     std::string remoteAddress; // The remote backend's server; empty serves in this process
     std::string remoteToken; // The remote server's token; empty for a server without one
-    gfx::FrameEncoding frameEncoding = gfx::FrameEncoding::Default; // How the remote backend's frames travel
+    gfx::ImageEncoding frameEncoding = gfx::ImageEncoding::Default; // How the remote backend's frames travel
 };
 
 // Per-frame resources
@@ -369,16 +369,16 @@ static bool parseBackend(const char* backendStr, gfx::Backend& outBackend)
     }
 }
 
-static bool parseFrameEncoding(const char* encodingStr, gfx::FrameEncoding& outEncoding)
+static bool parseFrameEncoding(const char* encodingStr, gfx::ImageEncoding& outEncoding)
 {
     if (std::strcmp(encodingStr, "raw") == 0) {
-        outEncoding = gfx::FrameEncoding::Raw;
+        outEncoding = gfx::ImageEncoding::Raw;
         return true;
     } else if (std::strcmp(encodingStr, "delta-lz4") == 0) {
-        outEncoding = gfx::FrameEncoding::DeltaLz4;
+        outEncoding = gfx::ImageEncoding::DeltaLz4;
         return true;
     } else if (std::strcmp(encodingStr, "jpeg") == 0) {
-        outEncoding = gfx::FrameEncoding::Jpeg;
+        outEncoding = gfx::ImageEncoding::Jpeg;
         return true;
     } else {
         LOG_ERROR("Unknown frame encoding: %s", encodingStr);

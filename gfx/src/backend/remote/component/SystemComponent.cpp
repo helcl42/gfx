@@ -63,8 +63,8 @@ namespace {
             }
             return GFX_RESULT_SUCCESS;
         }
-        const GfxFrameEncoding frameEncoding = remote ? remote->frameEncoding : GFX_FRAME_ENCODING_DEFAULT;
-        if (frameEncoding < GFX_FRAME_ENCODING_DEFAULT || frameEncoding > GFX_FRAME_ENCODING_JPEG) {
+        const GfxImageEncoding frameEncoding = remote ? remote->frameEncoding : GFX_IMAGE_ENCODING_DEFAULT;
+        if (frameEncoding < GFX_IMAGE_ENCODING_DEFAULT || frameEncoding > GFX_IMAGE_ENCODING_JPEG) {
             common::Logger::instance().logError("remote: there is no frame encoding {}", static_cast<int>(frameEncoding));
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
