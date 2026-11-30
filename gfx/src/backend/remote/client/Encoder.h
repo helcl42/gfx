@@ -51,7 +51,6 @@ public:
         if (!present(items)) {
             return;
         }
-        m_writer.value(count);
         for (uint32_t i = 0; i < count; ++i) {
             m_writer.value(items[i]);
         }
@@ -72,7 +71,6 @@ public:
         if (!present(items)) {
             return;
         }
-        m_writer.value(count);
         for (uint32_t i = 0; i < count; ++i) {
             m_writer.value(objectId(items[i]));
         }
@@ -83,7 +81,6 @@ public:
         if (!present(items)) {
             return;
         }
-        m_writer.value(count);
         for (uint32_t i = 0; i < count; ++i) {
             m_writer.string(items[i]);
         }
@@ -95,7 +92,6 @@ public:
         if (!present(items)) {
             return;
         }
-        m_writer.value(count);
         for (uint32_t i = 0; i < count; ++i) {
             T copy = items[i];
             each(copy);
