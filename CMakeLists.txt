@@ -497,9 +497,10 @@ if(BUILD_REMOTE_BACKEND)
         # lz4 keeps its CMake build in build/cmake, so this only downloads it; lz4.c compiles into gfx
         FetchContent_MakeAvailable(lz4)
         set(GFX_LZ4_INCLUDE_DIR ${lz4_SOURCE_DIR}/lib)
-        # Every frame goes through it, so it stays optimized in debug builds too, and its symbols stay inside gfx,
-        # away from an app's own LZ4 (a Windows DLL exports only what it marks, so there is nothing to hide there)
+        # Every frame goes through the delta and LZ4, so both stay optimized in debug builds. LZ4's symbols stay hidden
+        # from an app's own LZ4; a Windows DLL exports only what it marks
         if(NOT MSVC)
+            set_source_files_properties(gfx/src/backend/remote/codec/DeltaLz4.cpp PROPERTIES COMPILE_OPTIONS "-O2")
             set_source_files_properties(${GFX_LZ4_INCLUDE_DIR}/lz4.c PROPERTIES COMPILE_OPTIONS "-O2;-fvisibility=hidden")
         endif()
         list(APPEND GFX_C_SOURCES
