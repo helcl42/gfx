@@ -167,23 +167,8 @@ void Server::destroy(uint64_t id)
 template <typename F>
 void Server::reply(GfxResult result, F&& write)
 {
-    sendReply(m_request, result, std::forward<F>(write));
+    m_connection.sendReply(m_request, result, std::forward<F>(write));
     m_request = 0;
-}
-
-template <typename F>
-void Server::sendReply(uint32_t request, GfxResult result, F&& write)
-{
-    m_output.clear();
-    m_output.value(uint32_t{});
-    m_output.value(protocol::MessageKind::Reply);
-    m_output.value(request);
-    m_output.value(result);
-    if (result == GFX_RESULT_SUCCESS) {
-        write(m_output);
-    }
-    m_output.patch(0, static_cast<uint32_t>(m_output.size() - protocol::MESSAGE_HEADER_SIZE));
-    m_transport->send(m_output.data(), m_output.size());
 }
 
 } // namespace gfx::backend::remote::server

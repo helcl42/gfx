@@ -1,6 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_SERVER_SERVER_H
 #define GFX_BACKEND_REMOTE_SERVER_SERVER_H
 
+#include "Connection.h"
 #include "ObjectTable.h"
 #include "backend/remote/codec/FrameCodec.h"
 #include "backend/remote/protocol/Signatures.h"
@@ -150,23 +151,17 @@ private:
     void reply(GfxResult result);
     template <typename F>
     void reply(GfxResult result, F&& write);
-    template <typename F>
-    void sendReply(uint32_t request, GfxResult result, F&& write);
-    // Replies to request with the bytes encoded, which stay readable until it returns: an encoding may send them as they are
-    void sendEncoded(uint32_t request, GfxResult result, codec::FrameEncoder& encoder, const uint8_t* bytes);
     // Reports a failure of a call that has no reply, or keeps the first one for the client that awaits it
     bool check(GfxResult result);
     // Sends the client what is logged while its commands run
     static void forwardLog(GfxLogLevel level, const char* message, void* userData);
 
     std::unique_ptr<transport::Transport> m_transport;
+    Connection m_connection;
     GfxBackend m_backend;
     std::string m_token;
     ObjectTable m_objects;
     protocol::Arena m_arena;
-    protocol::Writer m_output;
-    protocol::Writer m_log;
-    std::vector<uint8_t> m_input;
     protocol::Command m_command{};
     // The current command's request until it is answered; 0 when nobody awaits it
     uint32_t m_request{};

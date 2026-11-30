@@ -10,7 +10,6 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
-#include <cstring>
 #include <functional>
 #include <span>
 #include <string>
@@ -39,6 +38,7 @@ namespace {
 
 Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend, std::string token)
     : m_transport(std::move(stream))
+    , m_connection(*m_transport)
     , m_backend(backend)
     , m_token(std::move(token))
 {
@@ -69,26 +69,18 @@ void Server::run()
             if (std::chrono::steady_clock::now() - m_polled >= POLL_INTERVAL) {
                 pollPending();
             }
-            if (pending() && !m_transport->readable(POLL_INTERVAL)) {
+            if (pending() && !m_connection.readable(POLL_INTERVAL)) {
                 continue;
             }
         }
 
-        uint8_t header[protocol::COMMAND_HEADER_SIZE];
-        if (!m_transport->receive(header, sizeof(header))) {
+        std::span<const uint8_t> arguments;
+        if (!m_connection.receive(m_command, m_request, arguments)) {
             break;
         }
-        uint32_t size = 0;
-        std::memcpy(&size, header, sizeof(size));
-        std::memcpy(&m_command, header + sizeof(size), sizeof(m_command));
-        std::memcpy(&m_request, header + sizeof(size) + sizeof(m_command), sizeof(m_request));
         m_failure = GFX_RESULT_SUCCESS;
-        m_input.resize(size);
-        if (size > 0 && !m_transport->receive(m_input.data(), size)) {
-            break;
-        }
 
-        protocol::Reader reader(m_input.data(), size);
+        protocol::Reader reader(arguments.data(), arguments.size());
         const bool known = dispatch(m_command, reader);
         m_arena.clear();
         if (m_request != 0) {
@@ -110,16 +102,6 @@ void Server::reply(GfxResult result)
     reply(result, [](protocol::Writer&) {});
 }
 
-void Server::sendEncoded(uint32_t request, GfxResult result, codec::FrameEncoder& encoder, const uint8_t* bytes)
-{
-    std::span<const uint8_t> encoded;
-    if (result == GFX_RESULT_SUCCESS) {
-        encoded = encoder.encode(bytes);
-        result = encoded.empty() ? GFX_RESULT_ERROR_UNKNOWN : GFX_RESULT_SUCCESS;
-    }
-    sendReply(request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
-}
-
 bool Server::check(GfxResult result)
 {
     if (result >= 0) {
@@ -131,27 +113,13 @@ bool Server::check(GfxResult result)
         }
         return false;
     }
-    m_output.clear();
-    m_output.value(uint32_t{});
-    m_output.value(protocol::MessageKind::Error);
-    m_output.value(m_command);
-    m_output.value(result);
-    m_output.patch(0, static_cast<uint32_t>(m_output.size() - protocol::MESSAGE_HEADER_SIZE));
-    m_transport->send(m_output.data(), m_output.size());
+    m_connection.sendError(m_command, result);
     return false;
 }
 
 void Server::forwardLog(GfxLogLevel level, const char* message, void* userData)
 {
-    auto* server = static_cast<Server*>(userData);
-    protocol::Writer& writer = server->m_log;
-    writer.clear();
-    writer.value(uint32_t{});
-    writer.value(protocol::MessageKind::Log);
-    writer.value(level);
-    writer.bytes(message, std::strlen(message));
-    writer.patch(0, static_cast<uint32_t>(writer.size() - protocol::MESSAGE_HEADER_SIZE));
-    server->m_transport->send(writer.data(), writer.size());
+    static_cast<Server*>(userData)->m_connection.sendLog(level, message);
 }
 
 void Server::wait(std::function<GfxResult()> poll, uint64_t timeoutNs)
@@ -180,7 +148,7 @@ void Server::pollPending()
             ++it;
             continue;
         }
-        sendReply(it->request, result, [](protocol::Writer&) {});
+        m_connection.sendReply(it->request, result, [](protocol::Writer&) {});
         it = m_waits.erase(it);
     }
     for (auto& [id, swapchain] : m_swapchains) {
