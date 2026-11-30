@@ -80,7 +80,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount();
+        checkCount(count);
         T* storage = m_arena.make<T>(count);
         for (uint32_t i = 0; i < count; ++i) {
             m_reader.value(storage[i]);
@@ -95,11 +95,7 @@ public:
             items = nullptr;
             return;
         }
-        if (count > m_reader.remaining()) {
-            m_reader.fail();
-            items = nullptr;
-            return;
-        }
+        checkCount(count);
         T* storage = m_arena.make<T>(count);
         for (uint32_t i = 0; i < count; ++i) {
             m_reader.value(storage[i]);
@@ -113,7 +109,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount();
+        checkCount(count);
         H* storage = m_arena.make<H>(count);
         for (uint32_t i = 0; i < count; ++i) {
             handle(storage[i]);
@@ -126,7 +122,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount();
+        checkCount(count);
         const char** storage = m_arena.make<const char*>(count);
         for (uint32_t i = 0; i < count; ++i) {
             string(storage[i]);
@@ -140,7 +136,7 @@ public:
         if (!present(items)) {
             return;
         }
-        count = readCount();
+        checkCount(count);
         T* storage = m_arena.make<T>(count);
         for (uint32_t i = 0; i < count; ++i) {
             each(storage[i]);
@@ -201,14 +197,12 @@ private:
     }
 
     // Each element takes at least a byte
-    uint32_t readCount()
+    void checkCount(uint32_t& count)
     {
-        const auto count = m_reader.value<uint32_t>();
         if (count > m_reader.remaining()) {
             m_reader.fail();
-            return 0;
+            count = 0;
         }
-        return count;
     }
 
     protocol::Reader& m_reader;

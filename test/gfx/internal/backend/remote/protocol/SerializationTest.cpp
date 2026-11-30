@@ -97,6 +97,19 @@ TEST_F(RemoteSerializationTest, ANullArrayKeepsItsCount)
     EXPECT_EQ(decoded.commandEncoderCount, 2u);
 }
 
+TEST_F(RemoteSerializationTest, ACountBeyondTheMessageFailsTheReader)
+{
+    writer.value(true);
+    gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
+    gfx::backend::remote::server::Decoder decoder(reader, arena, objects);
+    const uint32_t* items = nullptr;
+    uint32_t count = 1000;
+    decoder.values(items, count);
+    EXPECT_FALSE(reader.ok());
+    EXPECT_EQ(items, nullptr);
+    EXPECT_EQ(count, 0u);
+}
+
 TEST_F(RemoteSerializationTest, KnownExtensionsArriveAndOthersAreDropped)
 {
     GfxBufferDescriptor unknown{};
