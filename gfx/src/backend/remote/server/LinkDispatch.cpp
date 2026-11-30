@@ -44,7 +44,7 @@ void Server::releaseLink(uint64_t id)
         return;
     }
     for (const PendingRead& read : it->second.reads) {
-        sendReply(read.request, GFX_RESULT_ERROR_NOT_FOUND, [](protocol::Writer&) {});
+        m_connection.sendReply(read.request, GFX_RESULT_ERROR_NOT_FOUND, [](protocol::Writer&) {});
     }
     m_links.erase(it);
 }
@@ -98,7 +98,7 @@ void Server::finishRead(LinkSide& link, GfxResult result)
     if (result == GFX_RESULT_SUCCESS) {
         result = link.source->map(read.readback, bytes);
     }
-    sendEncoded(read.request, result, *link.encoder, bytes);
+    m_connection.sendEncoded(read.request, result, *link.encoder, bytes);
     link.source->release(read.readback);
 }
 

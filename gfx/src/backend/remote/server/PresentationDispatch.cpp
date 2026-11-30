@@ -100,7 +100,7 @@ void Server::releaseSwapchain(uint64_t id)
     Swapchain& swapchain = it->second;
     gfxQueueWaitIdle(swapchain.queue);
     for (const PendingPresent& present : swapchain.presents) {
-        sendReply(present.request, GFX_RESULT_ERROR_OUT_OF_DATE, [](protocol::Writer&) {});
+        m_connection.sendReply(present.request, GFX_RESULT_ERROR_OUT_OF_DATE, [](protocol::Writer&) {});
     }
     for (const GfxTextureView view : swapchain.views) {
         gfxTextureViewDestroy(view);
@@ -218,7 +218,7 @@ void Server::finishPresent(Swapchain& swapchain, GfxResult result)
     if (result == GFX_RESULT_SUCCESS) {
         result = gfxBufferMap(readback.buffer, 0, swapchain.layout.size, &pixels);
     }
-    sendEncoded(present.request, result, *swapchain.encoder, static_cast<const uint8_t*>(pixels));
+    m_connection.sendEncoded(present.request, result, *swapchain.encoder, static_cast<const uint8_t*>(pixels));
     if (pixels) {
         gfxBufferUnmap(readback.buffer);
     }
