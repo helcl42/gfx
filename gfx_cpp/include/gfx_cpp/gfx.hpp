@@ -551,19 +551,19 @@ enum class OcclusionQueryMode : int32_t {
     Precise = 1
 };
 
-enum class LinkEncoding : int32_t {
-    Default = 0,
-    Raw = 1,
-    DeltaLz4 = 2, // Lossless, compresses the change since the previous transfer
-    Jpeg = 3 // Lossy, each transfer on its own, far smaller for a rendered image; one 8-bit RGBA or BGRA texture region only
-};
-
-// Mirrors GfxFrameEncoding
-enum class FrameEncoding : int32_t {
+// Mirrors GfxBufferEncoding
+enum class BufferEncoding : int32_t {
     Default = 0, // DeltaLz4 where it is built, Raw otherwise
     Raw = 1, // Uncompressed
-    DeltaLz4 = 2, // Lossless, compresses the change since the previous frame
-    Jpeg = 3 // Lossy, per frame, far smaller once the picture moves; 8-bit RGBA and BGRA only
+    DeltaLz4 = 2 // Lossless, compresses the change since the previous transfer
+};
+
+// Mirrors GfxImageEncoding
+enum class ImageEncoding : int32_t {
+    Default = 0, // DeltaLz4 where it is built, Raw otherwise
+    Raw = 1, // Uncompressed
+    DeltaLz4 = 2, // Lossless, compresses the change since the previous image
+    Jpeg = 3 // Lossy, each image on its own, far smaller once the picture moves; 8-bit RGBA and BGRA only
 };
 
 // Extension name constants (matching C API)
@@ -1032,7 +1032,7 @@ struct NativeLayersDescriptor : public ChainedStruct {
 struct RemoteInstanceDescriptor : public ChainedStruct {
     std::string address;
     std::string token;
-    FrameEncoding frameEncoding = FrameEncoding::Default;
+    ImageEncoding frameEncoding = ImageEncoding::Default;
 };
 
 // An empty token takes any client. Mirrors GfxRemoteServerDescriptor.
@@ -1703,7 +1703,7 @@ struct BufferToBufferLinkDescriptor {
     std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
-    LinkEncoding encoding = LinkEncoding::Default;
+    BufferEncoding encoding = BufferEncoding::Default;
     uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
 };
 
@@ -1715,7 +1715,7 @@ struct BufferToTextureLinkDescriptor {
     std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
-    LinkEncoding encoding = LinkEncoding::Default;
+    ImageEncoding encoding = ImageEncoding::Default;
     uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
 };
 
@@ -1727,7 +1727,7 @@ struct TextureToBufferLinkDescriptor {
     std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
-    LinkEncoding encoding = LinkEncoding::Default;
+    ImageEncoding encoding = ImageEncoding::Default;
     uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
 };
 
@@ -1739,7 +1739,7 @@ struct TextureToTextureLinkDescriptor {
     std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
-    LinkEncoding encoding = LinkEncoding::Default;
+    ImageEncoding encoding = ImageEncoding::Default;
     uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
 };
 

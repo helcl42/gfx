@@ -380,7 +380,7 @@ TEST_P(GfxDeviceLinkTest, EveryEncodingCarriesEachTransfer)
     GfxBuffer sourceBuffer = createBuffer(source, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST));
     GfxBuffer destinationBuffer = createBuffer(destination, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST));
     GfxFence fence = createFence(destination);
-    for (const GfxLinkEncoding encoding : { GFX_LINK_ENCODING_DEFAULT, GFX_LINK_ENCODING_RAW, GFX_LINK_ENCODING_DELTA_LZ4 }) {
+    for (const GfxBufferEncoding encoding : { GFX_BUFFER_ENCODING_DEFAULT, GFX_BUFFER_ENCODING_RAW, GFX_BUFFER_ENCODING_DELTA_LZ4 }) {
         GfxBufferToBufferLinkDescriptor linkDesc = {};
         linkDesc.sType = GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR;
         linkDesc.copy = { sourceBuffer, 0, destinationBuffer, 0, kSize };
@@ -445,7 +445,7 @@ TEST_P(GfxDeviceLinkTest, JpegCarriesAnImageClose)
     linkDesc.sourceQueue = source.queue;
     linkDesc.destinationDevice = destination.device;
     linkDesc.destinationQueue = destination.queue;
-    linkDesc.encoding = GFX_LINK_ENCODING_JPEG;
+    linkDesc.encoding = GFX_IMAGE_ENCODING_JPEG;
     GfxDeviceLink link = nullptr;
     const GfxResult created = gfxCreateTextureToTextureLink(&linkDesc, &link);
     if (created == GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED) {
@@ -474,28 +474,31 @@ TEST_P(GfxDeviceLinkTest, JpegCarriesAnImageClose)
     gfxTextureDestroy(sourceTexture);
 }
 
-// Remote <-> local links encode, and JPEG takes only an image
-TEST_P(GfxDeviceLinkTest, JpegRefusesBytesThatHoldNoImage)
+TEST_P(GfxDeviceLinkTest, JpegRefusesAFormatItCannotCarry)
 {
     const auto [sourceBackend, destinationBackend] = GetParam();
     if ((sourceBackend == GFX_BACKEND_REMOTE) == (destinationBackend == GFX_BACKEND_REMOTE)) {
         GTEST_SKIP() << "Only remote <-> local links encode";
     }
-    constexpr uint64_t kSize = 256;
-    GfxBuffer sourceBuffer = createBuffer(source, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST));
-    GfxBuffer destinationBuffer = createBuffer(destination, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST));
-    GfxBufferToBufferLinkDescriptor linkDesc = {};
-    linkDesc.sType = GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR;
-    linkDesc.copy = { sourceBuffer, 0, destinationBuffer, 0, kSize };
+    GfxTexture sourceTexture = createTexture(source, GFX_FORMAT_R16G16B16A16_FLOAT, 4, 1, 1);
+    GfxTexture destinationTexture = createTexture(destination, GFX_FORMAT_R16G16B16A16_FLOAT, 4, 1, 1);
+    GfxTextureToTextureLinkDescriptor linkDesc = {};
+    linkDesc.sType = GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR;
+    linkDesc.copy.source = sourceTexture;
+    linkDesc.copy.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    linkDesc.copy.destination = destinationTexture;
+    linkDesc.copy.destinationFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    linkDesc.copy.extent = { 4, 4, 1 };
+    linkDesc.copy.mipLevelCount = 1;
     linkDesc.sourceDevice = source.device;
     linkDesc.sourceQueue = source.queue;
     linkDesc.destinationDevice = destination.device;
     linkDesc.destinationQueue = destination.queue;
-    linkDesc.encoding = GFX_LINK_ENCODING_JPEG;
+    linkDesc.encoding = GFX_IMAGE_ENCODING_JPEG;
     GfxDeviceLink link = nullptr;
-    EXPECT_EQ(gfxCreateBufferToBufferLink(&linkDesc, &link), GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
-    gfxBufferDestroy(destinationBuffer);
-    gfxBufferDestroy(sourceBuffer);
+    EXPECT_EQ(gfxCreateTextureToTextureLink(&linkDesc, &link), GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
+    gfxTextureDestroy(destinationTexture);
+    gfxTextureDestroy(sourceTexture);
 }
 
 // Waits on source semaphores, signals destination ones
@@ -620,7 +623,7 @@ TEST_P(GfxDeviceLinkTest, RejectsInvalidLinks)
     expectInvalid([](auto& desc) { desc.sourceQueue = nullptr; });
     expectInvalid([](auto& desc) { desc.destinationDevice = nullptr; });
     expectInvalid([](auto& desc) { desc.destinationQueue = nullptr; });
-    expectInvalid([](auto& desc) { desc.encoding = static_cast<GfxLinkEncoding>(99); });
+    expectInvalid([](auto& desc) { desc.encoding = static_cast<GfxBufferEncoding>(99); });
     expectInvalid([](auto& desc) { desc.copy.size = 6; }); // Not whole 4-byte words
 
     GfxTextureToTextureLinkDescriptor textureLink = {};

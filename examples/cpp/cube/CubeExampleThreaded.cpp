@@ -194,7 +194,7 @@ struct Settings {
     bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG)
     const char* remoteAddress; // The remote backend's server; nullptr serves in this process
     const char* remoteToken; // The remote server's token; nullptr for a server without one
-    GfxFrameEncoding frameEncoding; // How the remote backend's frames travel
+    GfxImageEncoding frameEncoding; // How the remote backend's frames travel
 };
 
 // Per-frame resources for threaded rendering
@@ -2295,16 +2295,16 @@ static bool parseBackend(const char* backendStr, GfxBackend& outBackend)
     }
 }
 
-static bool parseFrameEncoding(const char* encodingStr, GfxFrameEncoding& outEncoding)
+static bool parseFrameEncoding(const char* encodingStr, GfxImageEncoding& outEncoding)
 {
     if (std::strcmp(encodingStr, "raw") == 0) {
-        outEncoding = GFX_FRAME_ENCODING_RAW;
+        outEncoding = GFX_IMAGE_ENCODING_RAW;
         return true;
     } else if (std::strcmp(encodingStr, "delta-lz4") == 0) {
-        outEncoding = GFX_FRAME_ENCODING_DELTA_LZ4;
+        outEncoding = GFX_IMAGE_ENCODING_DELTA_LZ4;
         return true;
     } else if (std::strcmp(encodingStr, "jpeg") == 0) {
-        outEncoding = GFX_FRAME_ENCODING_JPEG;
+        outEncoding = GFX_IMAGE_ENCODING_JPEG;
         return true;
     } else {
         LOG_ERROR("Error: Unknown frame encoding: %s", encodingStr);
@@ -2388,7 +2388,7 @@ bool parseArguments(int argc, char** argv, Settings& settings)
     settings.validation = true;
     settings.remoteAddress = nullptr;
     settings.remoteToken = nullptr;
-    settings.frameEncoding = GFX_FRAME_ENCODING_DEFAULT;
+    settings.frameEncoding = GFX_IMAGE_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {

@@ -431,7 +431,7 @@ GfxRemoteInstanceDescriptor remote = {
     .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
     .address = "gpu-host:7380",
     .token = "secret",
-    .frameEncoding = GFX_FRAME_ENCODING_JPEG,
+    .frameEncoding = GFX_IMAGE_ENCODING_JPEG,
 };
 GfxInstanceDescriptor descriptor = {
     .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,

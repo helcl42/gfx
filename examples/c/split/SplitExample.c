@@ -77,7 +77,7 @@ typedef struct {
     GfxBackend backend; // The local backend, which composes and presents
     const char* remoteAddress; // The remote GPU's server; NULL serves in this process
     const char* remoteToken; // The remote server's token; NULL for a server without one
-    GfxLinkEncoding encoding; // How the image travels
+    GfxImageEncoding encoding; // How the image travels
     bool vsync;
 } Settings;
 
@@ -1403,16 +1403,16 @@ static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
     }
 }
 
-static bool parseEncoding(const char* encodingStr, GfxLinkEncoding* outEncoding)
+static bool parseEncoding(const char* encodingStr, GfxImageEncoding* outEncoding)
 {
     if (strcmp(encodingStr, "raw") == 0) {
-        *outEncoding = GFX_LINK_ENCODING_RAW;
+        *outEncoding = GFX_IMAGE_ENCODING_RAW;
         return true;
     } else if (strcmp(encodingStr, "delta-lz4") == 0) {
-        *outEncoding = GFX_LINK_ENCODING_DELTA_LZ4;
+        *outEncoding = GFX_IMAGE_ENCODING_DELTA_LZ4;
         return true;
     } else if (strcmp(encodingStr, "jpeg") == 0) {
-        *outEncoding = GFX_LINK_ENCODING_JPEG;
+        *outEncoding = GFX_IMAGE_ENCODING_JPEG;
         return true;
     } else {
         LOG_ERROR("Unknown encoding: %s", encodingStr);
@@ -1440,7 +1440,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
     settings->backend = GFX_BACKEND_VULKAN;
     settings->remoteAddress = NULL;
     settings->remoteToken = NULL;
-    settings->encoding = GFX_LINK_ENCODING_DEFAULT;
+    settings->encoding = GFX_IMAGE_ENCODING_DEFAULT;
     settings->vsync = true;
 
     for (int i = 1; i < argc; ++i) {

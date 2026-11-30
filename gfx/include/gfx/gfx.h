@@ -1911,18 +1911,25 @@ typedef struct {
 // A device link repeats one copy between two devices, which may use different backends:
 // - Each transfer copies the source's current contents; one destination per link
 // - Remote <-> local links travel encoded as encoding says; other links go through host memory as raw bytes
-// - JPEG takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture; a remote <-> local link of
-//   anything else fails with GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED
+// - GFX_IMAGE_ENCODING_JPEG takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture; a remote <->
+//   local link of anything else fails with GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED
 // - Texture-to-texture: one single-sampled format that buffer copies carry both ways (of depth and stencil,
 //   DEPTH16_UNORM and STENCIL8)
 // - Buffer ranges are whole multiples of 4 bytes
 typedef enum {
-    GFX_LINK_ENCODING_DEFAULT = 0,
-    GFX_LINK_ENCODING_RAW = 1,
-    GFX_LINK_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous transfer
-    GFX_LINK_ENCODING_JPEG = 3, // Lossy, each transfer on its own, far smaller for a rendered image
-    GFX_LINK_ENCODING_MAX_ENUM = 0x7FFFFFFF
-} GfxLinkEncoding;
+    GFX_BUFFER_ENCODING_DEFAULT = 0, // DELTA_LZ4 where it is built, RAW otherwise
+    GFX_BUFFER_ENCODING_RAW = 1, // Uncompressed
+    GFX_BUFFER_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous transfer
+    GFX_BUFFER_ENCODING_MAX_ENUM = 0x7FFFFFFF
+} GfxBufferEncoding;
+
+typedef enum {
+    GFX_IMAGE_ENCODING_DEFAULT = 0, // DELTA_LZ4 where it is built, RAW otherwise
+    GFX_IMAGE_ENCODING_RAW = 1, // Uncompressed
+    GFX_IMAGE_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous image
+    GFX_IMAGE_ENCODING_JPEG = 3, // Lossy, each image on its own, far smaller once the picture moves; 8-bit RGBA and BGRA only
+    GFX_IMAGE_ENCODING_MAX_ENUM = 0x7FFFFFFF
+} GfxImageEncoding;
 
 typedef struct {
     GfxStructureType sType;
@@ -1933,7 +1940,7 @@ typedef struct {
     GfxQueue sourceQueue; // A queue of sourceDevice
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
-    GfxLinkEncoding encoding;
+    GfxBufferEncoding encoding;
     uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
 } GfxBufferToBufferLinkDescriptor;
 
@@ -1946,7 +1953,7 @@ typedef struct {
     GfxQueue sourceQueue; // A queue of sourceDevice
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
-    GfxLinkEncoding encoding;
+    GfxImageEncoding encoding;
     uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
 } GfxBufferToTextureLinkDescriptor;
 
@@ -1959,7 +1966,7 @@ typedef struct {
     GfxQueue sourceQueue; // A queue of sourceDevice
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
-    GfxLinkEncoding encoding;
+    GfxImageEncoding encoding;
     uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
 } GfxTextureToBufferLinkDescriptor;
 
@@ -1972,7 +1979,7 @@ typedef struct {
     GfxQueue sourceQueue; // A queue of sourceDevice
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
-    GfxLinkEncoding encoding;
+    GfxImageEncoding encoding;
     uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
 } GfxTextureToTextureLinkDescriptor;
 
@@ -2001,15 +2008,6 @@ typedef struct {
 // Remote Rendering
 // ============================================================================
 
-// How a remote swapchain's frames travel from the server
-typedef enum {
-    GFX_FRAME_ENCODING_DEFAULT = 0, // DELTA_LZ4 where it is built, RAW otherwise
-    GFX_FRAME_ENCODING_RAW = 1, // Uncompressed
-    GFX_FRAME_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous frame
-    GFX_FRAME_ENCODING_JPEG = 3, // Lossy, per frame, far smaller once the picture moves; 8-bit RGBA and BGRA only
-    GFX_FRAME_ENCODING_MAX_ENUM = 0x7FFFFFFF
-} GfxFrameEncoding;
-
 // Where a GFX_BACKEND_REMOTE instance renders; chain to GfxInstanceDescriptor.pNext. Without an address the server
 // runs in this process, which a browser cannot do. GFX_REMOTE, GFX_REMOTE_TOKEN and GFX_REMOTE_ENCODING override the
 // fields. gfxCreateInstance fails with GFX_RESULT_ERROR_NOT_FOUND when no server answers within five seconds,
@@ -2020,7 +2018,7 @@ typedef struct {
     const void* pNext;
     const char* address; // "host:port", "tcp://host:port" or "ws://host:port"
     const char* token; // The server's token; NULL or empty for a server without one
-    GfxFrameEncoding frameEncoding;
+    GfxImageEncoding frameEncoding; // How the swapchains' frames travel from the server
 } GfxRemoteInstanceDescriptor;
 
 typedef struct {
