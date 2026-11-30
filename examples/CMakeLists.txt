@@ -441,4 +441,20 @@ else()
                 ${CMAKE_CURRENT_SOURCE_DIR}/cpp/compute/shaders/postprocess.frag.wgsl
         )
     endif()  # BUILD_CPP_WRAPPER
+
+    # C Split Example: draws on a remote GPU, composes on the local one
+    if(BUILD_REMOTE_BACKEND)
+        add_executable(split_example_c ${CMAKE_CURRENT_SOURCE_DIR}/c/split/SplitExample.c)
+        target_link_libraries(split_example_c gfx glfw)
+        if(ENABLE_ASAN AND NOT MSVC)
+            target_link_options(split_example_c PRIVATE -fsanitize=address)
+        endif()
+        add_example_assets(split_example_c
+            SHADERS
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders/cube.vert.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders/cube.frag.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/split/shaders/composite.vert.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/split/shaders/composite.frag.wgsl
+        )
+    endif()
 endif()  # BUILD_FOR_WEB
