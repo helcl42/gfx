@@ -1911,6 +1911,8 @@ typedef struct {
 // A device link repeats one copy between two devices, which may use different backends:
 // - Each transfer copies the source's current contents; one destination per link
 // - Remote <-> local links travel encoded as encoding says; other links go through host memory as raw bytes
+// - JPEG takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture; a remote <-> local link of
+//   anything else fails with GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED
 // - Texture-to-texture: one single-sampled format that buffer copies carry both ways (of depth and stencil,
 //   DEPTH16_UNORM and STENCIL8)
 // - Buffer ranges are whole multiples of 4 bytes
@@ -1918,6 +1920,7 @@ typedef enum {
     GFX_LINK_ENCODING_DEFAULT = 0,
     GFX_LINK_ENCODING_RAW = 1,
     GFX_LINK_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous transfer
+    GFX_LINK_ENCODING_JPEG = 3, // Lossy, each transfer on its own, far smaller for a rendered image
     GFX_LINK_ENCODING_MAX_ENUM = 0x7FFFFFFF
 } GfxLinkEncoding;
 

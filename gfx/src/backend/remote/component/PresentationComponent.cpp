@@ -150,7 +150,7 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
         common::Logger::instance().logError("remote: the frame encoding cannot carry the swapchain's format");
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
-    swapchain->frame.resize(layout.size());
+    swapchain->frame.resize(layout.size);
     swapchain->frameBytesPerRow = layout.bytesPerRow;
 
     const uint32_t imageCount = swapchain->display->info().imageCount;

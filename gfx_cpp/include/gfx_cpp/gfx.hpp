@@ -554,7 +554,8 @@ enum class OcclusionQueryMode : int32_t {
 enum class LinkEncoding : int32_t {
     Default = 0,
     Raw = 1,
-    DeltaLz4 = 2 // Lossless, compresses the change since the previous transfer
+    DeltaLz4 = 2, // Lossless, compresses the change since the previous transfer
+    Jpeg = 3 // Lossy, each transfer on its own, far smaller for a rendered image; one 8-bit RGBA or BGRA texture region only
 };
 
 // Mirrors GfxFrameEncoding

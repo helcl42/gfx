@@ -27,12 +27,7 @@ namespace {
 FrameLayout swapchainLayout(GfxExtent2D extent, GfxFormat format)
 {
     const auto bytesPerRow = static_cast<uint32_t>(util::alignUp(uint64_t{ extent.width } * gfxGetFormatBytesPerPixel(format), 256));
-    return { extent.width, extent.height, bytesPerRow, format };
-}
-
-FrameLayout linkLayout(uint32_t size)
-{
-    return { size, 1, size, GFX_FORMAT_UNDEFINED };
+    return { bytesPerRow * extent.height, extent.width, extent.height, bytesPerRow, format };
 }
 
 std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const FrameLayout& layout)
@@ -46,7 +41,7 @@ std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const F
 #endif
 #ifdef GFX_REMOTE_JPEG
     case FrameEncoding::Jpeg:
-        return isJpegFormat(layout.format) ? std::make_unique<JpegEncoder>(layout) : nullptr;
+        return isJpegImage(layout) ? std::make_unique<JpegEncoder>(layout) : nullptr;
 #endif
     default:
         return nullptr;
@@ -64,7 +59,7 @@ std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const F
 #endif
 #ifdef GFX_REMOTE_JPEG
     case FrameEncoding::Jpeg:
-        return isJpegFormat(layout.format) ? std::make_unique<JpegDecoder>(layout) : nullptr;
+        return isJpegImage(layout) ? std::make_unique<JpegDecoder>(layout) : nullptr;
 #endif
     default:
         return nullptr;
@@ -121,6 +116,8 @@ bool toFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding)
         return toFrameEncoding(GFX_FRAME_ENCODING_RAW, encoding);
     case GFX_LINK_ENCODING_DELTA_LZ4:
         return toFrameEncoding(GFX_FRAME_ENCODING_DELTA_LZ4, encoding);
+    case GFX_LINK_ENCODING_JPEG:
+        return toFrameEncoding(GFX_FRAME_ENCODING_JPEG, encoding);
     default:
         return false;
     }

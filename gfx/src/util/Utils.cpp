@@ -236,8 +236,6 @@ uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D,
     uint32_t blockHeight = 1;
     getFormatBlockDimensions(format, &blockWidth, &blockHeight);
     const uint32_t texelSize = getCopyTexelSize(format, aspect);
-    // Smallest valid pitch: a multiple of 256 and of the texel size
-    const uint64_t rowAlignment = std::lcm(256u, std::max(texelSize, 1u));
 
     uint64_t levelOffset = 0;
     uint64_t size = 0;
@@ -246,12 +244,24 @@ uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D,
         const uint64_t rows = (halve(extent.height) + blockHeight - 1) / blockHeight;
         const uint64_t images = is3D ? halve(extent.depth) : extent.depth;
         const uint64_t packedBytesPerRow = (halve(extent.width) + blockWidth - 1) / blockWidth * texelSize;
-        const uint64_t rowPitch = bytesPerRow != 0 ? bytesPerRow : alignUp(packedBytesPerRow, rowAlignment);
+        const uint64_t rowPitch = getCopyRowPitch(format, aspect, static_cast<uint32_t>(halve(extent.width)), bytesPerRow);
         const uint64_t imageRows = rowsPerImage != 0 ? rowsPerImage : rows;
         size = levelOffset + rowPitch * imageRows * (images - 1) + rowPitch * (rows - 1) + packedBytesPerRow;
         levelOffset += rowPitch * imageRows * images;
     }
     return size;
+}
+
+uint64_t getCopyRowPitch(GfxFormat format, GfxTextureAspect aspect, uint32_t width, uint32_t bytesPerRow)
+{
+    if (bytesPerRow != 0) {
+        return bytesPerRow;
+    }
+    uint32_t blockWidth = 1;
+    uint32_t blockHeight = 1;
+    getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+    const uint32_t texelSize = getCopyTexelSize(format, aspect);
+    return alignUp((uint64_t{ width } + blockWidth - 1) / blockWidth * texelSize, std::lcm(256u, std::max(texelSize, 1u)));
 }
 
 bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect)

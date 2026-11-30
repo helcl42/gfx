@@ -131,7 +131,7 @@ private:
     void waitFence(GfxFence fence, uint64_t timeoutNs);
     void waitSemaphore(GfxSemaphore semaphore, uint64_t value, uint64_t timeoutNs);
 
-    void createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, uint64_t size, uint32_t count, gfx::link::Step step);
+    void createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, codec::FrameLayout layout, uint32_t count, gfx::link::Step step);
     void destroyLink(uint64_t id);
     void releaseLink(uint64_t id);
     void download(uint64_t id, gfx::link::Semaphores waits);

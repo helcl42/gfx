@@ -1411,9 +1411,12 @@ static bool parseEncoding(const char* encodingStr, GfxLinkEncoding* outEncoding)
     } else if (strcmp(encodingStr, "delta-lz4") == 0) {
         *outEncoding = GFX_LINK_ENCODING_DELTA_LZ4;
         return true;
+    } else if (strcmp(encodingStr, "jpeg") == 0) {
+        *outEncoding = GFX_LINK_ENCODING_JPEG;
+        return true;
     } else {
         LOG_ERROR("Unknown encoding: %s", encodingStr);
-        LOG_ERROR("Valid values: raw, delta-lz4");
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
         return false;
     }
 }
@@ -1427,7 +1430,7 @@ static void printHelp(const char* programName)
     LOG_INFO("  --remote <address>          The remote GPU's server: host:port, tcp://host:port or ws://host:port;");
     LOG_INFO("                              without it, a server in this process");
     LOG_INFO("  --token <token>             The remote server's token");
-    LOG_INFO("  --encoding [raw|delta-lz4]  How the image travels");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the image travels");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }
