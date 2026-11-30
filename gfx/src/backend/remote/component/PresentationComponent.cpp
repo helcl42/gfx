@@ -74,7 +74,7 @@ GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, con
 
     auto* object = client::toObject<client::Instance>(instance);
     if (!object->presenter) {
-        object->presenter = client::Presenter::create(m_facts.isInstanceExtensionEnabled(instance, GFX_INSTANCE_EXTENSION_DEBUG));
+        object->presenter = client::Presenter::create(object->isExtensionEnabled(GFX_INSTANCE_EXTENSION_DEBUG));
         if (!object->presenter) {
             return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
         }
