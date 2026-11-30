@@ -43,7 +43,8 @@ GfxResult SyncComponent::fenceWait(GfxFence fence, uint64_t timeoutNs) const
         return validationResult;
     }
 
-    return client::call<protocol::Command::FenceWait>(fence, timeoutNs);
+    auto* object = client::toObject(fence);
+    return client::call<protocol::Command::FenceWait>(object->connection, object->id, timeoutNs);
 }
 
 GfxResult SyncComponent::fenceReset(GfxFence fence) const
@@ -109,7 +110,8 @@ GfxResult SyncComponent::semaphoreWait(GfxSemaphore semaphore, uint64_t value, u
         return validationResult;
     }
 
-    return client::call<protocol::Command::SemaphoreWait>(semaphore, value, timeoutNs);
+    auto* object = client::toObject(semaphore);
+    return client::call<protocol::Command::SemaphoreWait>(object->connection, object->id, value, timeoutNs);
 }
 
 GfxResult SyncComponent::semaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue) const
