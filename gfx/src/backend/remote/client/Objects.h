@@ -157,7 +157,6 @@ struct PresentStatistics {
     uint32_t presents{};
     uint32_t frames{};
     uint64_t frameBytes{};
-    uint64_t encodedBytes{};
     std::chrono::steady_clock::duration blocked{};
 };
 

@@ -55,11 +55,10 @@ private:
     // Stands in for a window: the client draws into these textures and receives each presented one
     struct Swapchain {
         GfxQueue queue;
-        GfxExtent2D extent;
+        codec::FrameLayout layout;
         std::vector<GfxTexture> textures;
         std::vector<GfxTextureView> views;
         std::vector<uint64_t> viewIds;
-        uint32_t bytesPerRow;
         std::array<Readback, protocol::PRESENTS_IN_FLIGHT> readbacks;
         uint32_t nextReadback;
         // Oldest first: frames go out in the order they were presented
@@ -153,6 +152,8 @@ private:
     void reply(GfxResult result, F&& write);
     template <typename F>
     void sendReply(uint32_t request, GfxResult result, F&& write);
+    // Replies to request with the bytes encoded, which stay readable until it returns: an encoding may send them as they are
+    void sendEncoded(uint32_t request, GfxResult result, codec::FrameEncoder& encoder, const uint8_t* bytes);
     // Reports a failure of a call that has no reply, or keeps the first one for the client that awaits it
     bool check(GfxResult result);
     // Sends the client what is logged while its commands run

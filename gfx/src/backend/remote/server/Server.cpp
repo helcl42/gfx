@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstring>
 #include <functional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -107,6 +108,16 @@ void Server::run()
 void Server::reply(GfxResult result)
 {
     reply(result, [](protocol::Writer&) {});
+}
+
+void Server::sendEncoded(uint32_t request, GfxResult result, codec::FrameEncoder& encoder, const uint8_t* bytes)
+{
+    std::span<const uint8_t> encoded;
+    if (result == GFX_RESULT_SUCCESS) {
+        encoded = encoder.encode(bytes);
+        result = encoded.empty() ? GFX_RESULT_ERROR_UNKNOWN : GFX_RESULT_SUCCESS;
+    }
+    sendReply(request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
 }
 
 bool Server::check(GfxResult result)

@@ -16,21 +16,6 @@ namespace gfx::backend::remote::codec {
 
 namespace {
 
-    struct NamedEncoding {
-        const char* name;
-        FrameEncoding encoding;
-    };
-
-    constexpr NamedEncoding ENCODINGS[] = {
-        { "raw", FrameEncoding::Raw },
-#ifdef GFX_REMOTE_LZ4
-        { "delta-lz4", FrameEncoding::DeltaLz4 },
-#endif
-#ifdef GFX_REMOTE_JPEG
-        { "jpeg", FrameEncoding::Jpeg },
-#endif
-    };
-
 #ifdef GFX_REMOTE_LZ4
     constexpr FrameEncoding DEFAULT_ENCODING = FrameEncoding::DeltaLz4;
 #else
@@ -39,9 +24,15 @@ namespace {
 
 } // namespace
 
-uint32_t frameBytesPerRow(uint32_t width, GfxFormat format)
+FrameLayout swapchainLayout(GfxExtent2D extent, GfxFormat format)
 {
-    return static_cast<uint32_t>(util::alignUp(uint64_t{ width } * gfxGetFormatBytesPerPixel(format), 256));
+    const auto bytesPerRow = static_cast<uint32_t>(util::alignUp(uint64_t{ extent.width } * gfxGetFormatBytesPerPixel(format), 256));
+    return { extent.width, extent.height, bytesPerRow, format };
+}
+
+FrameLayout linkLayout(uint32_t size)
+{
+    return { size, 1, size, GFX_FORMAT_UNDEFINED };
 }
 
 std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const FrameLayout& layout)
@@ -80,26 +71,24 @@ std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const F
     }
 }
 
-bool linkFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding)
+bool toFrameEncoding(const char* name, FrameEncoding& encoding)
 {
-    switch (linkEncoding) {
-    case GFX_LINK_ENCODING_DEFAULT:
-        encoding = DEFAULT_ENCODING;
-        return true;
-    case GFX_LINK_ENCODING_RAW:
-        encoding = FrameEncoding::Raw;
-        return true;
-#ifdef GFX_REMOTE_LZ4
-    case GFX_LINK_ENCODING_DELTA_LZ4:
-        encoding = FrameEncoding::DeltaLz4;
-        return true;
-#endif
-    default:
-        return false;
+    if (!name || !*name) {
+        return toFrameEncoding(GFX_FRAME_ENCODING_DEFAULT, encoding);
     }
+    if (std::strcmp(name, "raw") == 0) {
+        return toFrameEncoding(GFX_FRAME_ENCODING_RAW, encoding);
+    }
+    if (std::strcmp(name, "delta-lz4") == 0) {
+        return toFrameEncoding(GFX_FRAME_ENCODING_DELTA_LZ4, encoding);
+    }
+    if (std::strcmp(name, "jpeg") == 0) {
+        return toFrameEncoding(GFX_FRAME_ENCODING_JPEG, encoding);
+    }
+    return false;
 }
 
-bool swapchainFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encoding)
+bool toFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encoding)
 {
     switch (frameEncoding) {
     case GFX_FRAME_ENCODING_DEFAULT:
@@ -123,19 +112,18 @@ bool swapchainFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encod
     }
 }
 
-bool parseFrameEncoding(const char* name, FrameEncoding& encoding)
+bool toFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding)
 {
-    if (!name || !*name) {
-        encoding = DEFAULT_ENCODING;
-        return true;
+    switch (linkEncoding) {
+    case GFX_LINK_ENCODING_DEFAULT:
+        return toFrameEncoding(GFX_FRAME_ENCODING_DEFAULT, encoding);
+    case GFX_LINK_ENCODING_RAW:
+        return toFrameEncoding(GFX_FRAME_ENCODING_RAW, encoding);
+    case GFX_LINK_ENCODING_DELTA_LZ4:
+        return toFrameEncoding(GFX_FRAME_ENCODING_DELTA_LZ4, encoding);
+    default:
+        return false;
     }
-    for (const NamedEncoding& named : ENCODINGS) {
-        if (std::strcmp(named.name, name) == 0) {
-            encoding = named.encoding;
-            return true;
-        }
-    }
-    return false;
 }
 
 } // namespace gfx::backend::remote::codec

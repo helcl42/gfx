@@ -99,6 +99,9 @@ public:
         return reader.ok() ? result : GFX_RESULT_ERROR_DEVICE_LOST;
     }
 
+    // Awaits the reply to request and decodes its bytes
+    GfxResult receiveEncoded(uint32_t request, codec::FrameDecoder& decoder, uint8_t* bytes);
+
     // Whether collect would return without waiting
     bool arrived(uint32_t request);
     // Drops a request whose reply nobody will collect

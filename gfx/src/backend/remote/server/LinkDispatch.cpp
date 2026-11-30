@@ -4,7 +4,6 @@
 
 #include <cstdint>
 #include <limits>
-#include <span>
 
 namespace gfx::backend::remote::server {
 
@@ -19,7 +18,7 @@ void Server::createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue 
     LinkSide& link = m_links[id];
     m_objects.put(id, deviceId, &link, [this, id] { releaseLink(id); });
     const gfx::link::Side side{ device, queue };
-    const codec::FrameLayout layout{ static_cast<uint32_t>(size), 1, static_cast<uint32_t>(size), GFX_FORMAT_UNDEFINED };
+    const codec::FrameLayout layout = codec::linkLayout(static_cast<uint32_t>(size));
     GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     if (download) {
         link.encoder = codec::createFrameEncoder(encoding, layout);
@@ -101,12 +100,7 @@ void Server::finishRead(LinkSide& link, GfxResult result)
     if (result == GFX_RESULT_SUCCESS) {
         result = link.source->map(read.readback, bytes);
     }
-    // Before release: an encoding may return the mapped bytes
-    std::span<const uint8_t> encoded;
-    if (result == GFX_RESULT_SUCCESS) {
-        encoded = link.encoder->encode(bytes);
-    }
-    sendReply(read.request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
+    sendEncoded(read.request, result, *link.encoder, bytes);
     link.source->release(read.readback);
 }
 
