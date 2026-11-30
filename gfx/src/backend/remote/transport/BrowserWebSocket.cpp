@@ -30,10 +30,10 @@ namespace {
             emscripten_websocket_delete(m_socket);
         }
 
-        // Yields until the socket opens or fails
+        // Yields until the socket opens or fails, or the deadline passes
         bool open() override
         {
-            while (!m_open && !m_closed) {
+            while (!m_open && !m_closed && std::chrono::steady_clock::now() < m_deadline) {
                 emscripten_sleep(1);
             }
             return m_open && !m_closed;
@@ -46,7 +46,7 @@ namespace {
 
         bool receive(void* data, size_t size) override
         {
-            while (m_bytes.size() < size && !m_closed) {
+            while (m_bytes.size() < size && !m_closed && std::chrono::steady_clock::now() < m_deadline) {
                 emscripten_sleep(1);
             }
             if (m_bytes.size() < size) {
@@ -72,6 +72,11 @@ namespace {
                 emscripten_websocket_close(m_socket, 1000, "");
                 m_closed = true;
             }
+        }
+
+        void setDeadline(Deadline deadline) override
+        {
+            m_deadline = deadline;
         }
 
     private:
@@ -104,13 +109,14 @@ namespace {
 
         EMSCRIPTEN_WEBSOCKET_T m_socket;
         std::deque<uint8_t> m_bytes;
+        Deadline m_deadline = NO_DEADLINE;
         bool m_open{};
         bool m_closed{};
     };
 
 } // namespace
 
-std::unique_ptr<Transport> connectWebSocket(const std::string& url)
+std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline deadline)
 {
     EmscriptenWebSocketCreateAttributes attributes;
     emscripten_websocket_init_create_attributes(&attributes);
@@ -121,6 +127,7 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url)
         return nullptr;
     }
     auto transport = std::make_unique<BrowserWebSocket>(socket);
+    transport->setDeadline(deadline);
     if (!transport->open()) {
         common::Logger::instance().logError("remote: cannot connect to {}", url);
         return nullptr;

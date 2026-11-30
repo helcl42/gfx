@@ -191,14 +191,31 @@ namespace {
             return !m_payload.empty() || m_stream->readable(timeout);
         }
 
+        // Skips the close frame while a send is under way, as one stuck on a peer that stopped reading holds the lock
+        // for minutes; closing the stream ends it
         void close() override
         {
-            sendFrame(Close, nullptr, 0);
+            if (std::unique_lock lock(m_sendMutex, std::try_to_lock); lock) {
+                writeFrame(Close, nullptr, 0);
+            }
             m_stream->close();
         }
 
+        void setDeadline(Deadline deadline) override
+        {
+            m_stream->setDeadline(deadline);
+        }
+
     private:
+        // Pongs come from the receiving thread, so sends take turns
         bool sendFrame(Opcode opcode, const uint8_t* data, size_t size)
+        {
+            std::scoped_lock lock(m_sendMutex);
+            return writeFrame(opcode, data, size);
+        }
+
+        // With m_sendMutex held, which guards m_random too
+        bool writeFrame(Opcode opcode, const uint8_t* data, size_t size)
         {
             std::vector<uint8_t> frame;
             frame.reserve(size + 14);
@@ -230,8 +247,6 @@ namespace {
                     frame[start + i] ^= key[i % 4];
                 }
             }
-            // Pongs come from the receiving thread
-            std::scoped_lock lock(m_sendMutex);
             return m_stream->send(frame.data(), frame.size());
         }
 
@@ -317,7 +332,7 @@ std::string webSocketAccept(const std::string& key)
     return base64(digest.data(), digest.size());
 }
 
-std::unique_ptr<Transport> connectWebSocket(const std::string& url)
+std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline deadline)
 {
     const Address address = parseAddress(url);
     if (address.scheme != "ws") {
@@ -328,7 +343,7 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url)
     const size_t slash = location.find('/');
     const std::string hostPort = location.substr(0, slash);
     const std::string path = slash == std::string::npos ? "/" : location.substr(slash);
-    auto stream = connectTcp(hostPort);
+    auto stream = connectTcp(hostPort, deadline);
     if (!stream) {
         return nullptr;
     }

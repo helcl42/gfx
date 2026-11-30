@@ -2009,7 +2009,7 @@ typedef enum {
 
 // Where a GFX_BACKEND_REMOTE instance renders; chain to GfxInstanceDescriptor.pNext. Without an address the server
 // runs in this process, which a browser cannot do. GFX_REMOTE, GFX_REMOTE_TOKEN and GFX_REMOTE_ENCODING override the
-// fields. gfxCreateInstance fails with GFX_RESULT_ERROR_NOT_FOUND when no server answers,
+// fields. gfxCreateInstance fails with GFX_RESULT_ERROR_NOT_FOUND when no server answers within five seconds,
 // GFX_RESULT_ERROR_ACCESS_DENIED when it refuses the token and GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED when it was
 // built from another gfx. Calls fail with GFX_RESULT_ERROR_DEVICE_LOST once the connection ends.
 typedef struct {

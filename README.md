@@ -472,8 +472,14 @@ way. A server with a token refuses clients without it, but the token travels une
 network you trust away from the GPU, and nothing more, so serve other networks only through a TLS proxy. Client and
 server must be built from the same gfx: they compare a fingerprint of the wire format when they connect and refuse
 each other otherwise. `gfxCreateInstance` tells the failures apart: `GFX_RESULT_ERROR_NOT_FOUND` when no server
-answers, `GFX_RESULT_ERROR_ACCESS_DENIED` when it refuses the token, and `GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED`
-when it was built from another gfx.
+answers within five seconds, `GFX_RESULT_ERROR_ACCESS_DENIED` when it refuses the token, and
+`GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED` when it was built from another gfx; a server likewise drops a client that
+has not greeted it by then.
+
+Both ends probe a silent connection. When the server's machine or network vanishes, a native client's calls fail
+with `GFX_RESULT_ERROR_DEVICE_LOST` within about ten seconds. A server drops a vanished client as quickly when nothing
+was in flight to it, and otherwise once the system stops retransmitting, about fifteen minutes on Linux, so that a
+client paused in a debugger keeps its session.
 
 The client validates each call before sending it, so a batched call fails at the call as it would locally; only
 failures on the server itself, such as running out of memory, arrive later, in the log. What the server logs while

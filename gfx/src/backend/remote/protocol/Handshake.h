@@ -5,10 +5,14 @@
 
 #include <gfx/gfx.h>
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 
 namespace gfx::backend::remote::protocol {
+
+// The longest either end waits for the other to connect and greet it
+inline constexpr std::chrono::seconds HANDSHAKE_TIMEOUT{ 5 };
 
 // Before any command the client proves the same protocol version and wire layout, which a different gfx.h would
 // silently corrupt, and the server's token

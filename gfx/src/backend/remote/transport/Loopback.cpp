@@ -99,6 +99,11 @@ namespace {
             m_outgoing->close();
         }
 
+        // Both ends live in this process, so neither falls silent
+        void setDeadline(Deadline) override
+        {
+        }
+
     private:
         std::shared_ptr<Pipe> m_incoming;
         std::shared_ptr<Pipe> m_outgoing;

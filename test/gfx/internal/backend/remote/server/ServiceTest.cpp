@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -54,6 +55,18 @@ TEST(RemoteServiceTest, ASilentClientHoldsUpNoOne)
     EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
     service.reset();
     readToTheEnd(*silent);
+}
+
+TEST(RemoteServiceTest, DropsAClientThatNeverGreets)
+{
+    const auto service = gfx::backend::remote::server::Service::start(GFX_BACKEND_MAX_ENUM, "127.0.0.1:47395", {});
+    ASSERT_NE(service, nullptr);
+    const auto start = std::chrono::steady_clock::now();
+    // Its own deadline ends the wait should the server keep it
+    const auto silent = gfx::backend::remote::transport::openTransport("127.0.0.1:47395", start + 2 * gfx::backend::remote::protocol::HANDSHAKE_TIMEOUT);
+    ASSERT_NE(silent, nullptr);
+    readToTheEnd(*silent);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, gfx::backend::remote::protocol::HANDSHAKE_TIMEOUT + std::chrono::seconds(2));
 }
 
 // Instances that a GfxRemoteInstanceDescriptor points at a server
@@ -114,6 +127,14 @@ TEST_F(RemoteInstanceTest, ConnectsOnlyWithTheServersToken)
 TEST_F(RemoteInstanceTest, NoServerAtTheAddressIsNotFound)
 {
     EXPECT_EQ(connect("127.0.0.1:47389", nullptr), GFX_RESULT_ERROR_NOT_FOUND);
+}
+
+// Its connections wait in the backlog, never answered
+TEST_F(RemoteInstanceTest, ASilentServerIsNotFound)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47390");
+    ASSERT_NE(listener, nullptr);
+    EXPECT_EQ(connect("127.0.0.1:47390", nullptr), GFX_RESULT_ERROR_NOT_FOUND);
 }
 
 // Both fail before connecting, so no server is needed
