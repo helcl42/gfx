@@ -518,6 +518,11 @@ gfxDeviceLinkTransfer(link, &transfer);
 - Texture-to-texture links need one format that buffer copies carry both ways (of depth and stencil,
   `DEPTH16_UNORM` and `STENCIL8`). Buffer ranges are multiples of 4 bytes.
 
+[examples/c/split](examples/c/split/SplitExample.c) does this every frame: the remote GPU draws the cube, a link brings
+the image over, and the local GPU adds a vignette and presents the image just rendered. Run it against a
+`gfx_remote_server` with `./split_example_c --remote gpu-host:7380 --token secret`; without `--remote` the server runs
+in its own process.
+
 ## Error Handling
 
 ### C API - Explicit Error Codes
