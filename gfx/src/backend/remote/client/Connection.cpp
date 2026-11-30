@@ -2,6 +2,7 @@
 
 #include "common/Logger.h"
 
+#include <cstddef>
 #include <cstring>
 #include <string>
 
@@ -45,6 +46,16 @@ uint64_t Connection::newId()
 {
     static std::atomic<uint64_t> next{ 1 };
     return next.fetch_add(1, std::memory_order_relaxed);
+}
+
+GfxResult Connection::receiveEncoded(uint32_t request, codec::FrameDecoder& decoder, uint8_t* bytes)
+{
+    return collect(request, [&](protocol::Reader& reader) {
+        const size_t size = reader.remaining();
+        if (!decoder.decode(reader.view(size), size, bytes)) {
+            reader.fail();
+        }
+    });
 }
 
 bool Connection::arrived(uint32_t request)

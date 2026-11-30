@@ -5,7 +5,7 @@
 namespace gfx::backend::remote::codec {
 
 RawEncoder::RawEncoder(const FrameLayout& layout)
-    : m_size(size_t{ layout.bytesPerRow } * layout.height)
+    : m_size(layout.size())
 {
 }
 
@@ -15,7 +15,7 @@ std::span<const uint8_t> RawEncoder::encode(const uint8_t* pixels)
 }
 
 RawDecoder::RawDecoder(const FrameLayout& layout)
-    : m_size(size_t{ layout.bytesPerRow } * layout.height)
+    : m_size(layout.size())
 {
 }
 

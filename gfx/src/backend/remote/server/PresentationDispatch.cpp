@@ -6,7 +6,6 @@
 
 #include "common/Logger.h"
 
-#include <span>
 #include <vector>
 
 namespace gfx::backend::remote::server {
@@ -19,7 +18,7 @@ void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent,
     }
     const auto device = m_objects.get<GfxDevice>(deviceId);
     Swapchain& swapchain = m_swapchains[id];
-    swapchain.extent = extent;
+    swapchain.layout = codec::swapchainLayout(extent, format);
     m_objects.put(id, deviceId, &swapchain, [this, id] { releaseSwapchain(id); });
     const auto fail = [&] {
         m_objects.erase(id);
@@ -64,8 +63,7 @@ void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent,
         m_objects.put(viewIds.items[i], id, view);
     }
 
-    swapchain.bytesPerRow = codec::frameBytesPerRow(extent.width, format);
-    swapchain.encoder = codec::createFrameEncoder(encoding, { extent.width, extent.height, swapchain.bytesPerRow, format });
+    swapchain.encoder = codec::createFrameEncoder(encoding, swapchain.layout);
     if (!swapchain.encoder) {
         common::Logger::instance().logError("remote server: cannot encode the swapchain's frames as encoding {}", static_cast<int>(encoding));
         check(GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
@@ -75,7 +73,7 @@ void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent,
     GfxBufferDescriptor bufferDescriptor{};
     bufferDescriptor.sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR;
     bufferDescriptor.label = "remote swapchain readback";
-    bufferDescriptor.size = uint64_t{ swapchain.bytesPerRow } * extent.height;
+    bufferDescriptor.size = swapchain.layout.size();
     bufferDescriptor.usage = GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST;
     bufferDescriptor.memoryProperties = GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT | GFX_MEMORY_PROPERTY_HOST_CACHED;
     GfxCommandEncoderDescriptor encoderDescriptor{};
@@ -162,8 +160,8 @@ void Server::present(uint64_t id, uint32_t imageIndex, protocol::List<GfxSemapho
     copy.mipLevelCount = 1;
     copy.aspect = GFX_TEXTURE_ASPECT_ALL;
     copy.destination = readback.buffer;
-    copy.bytesPerRow = swapchain.bytesPerRow;
-    copy.extent = { swapchain.extent.width, swapchain.extent.height, 1 };
+    copy.bytesPerRow = swapchain.layout.bytesPerRow;
+    copy.extent = { swapchain.layout.width, swapchain.layout.height, 1 };
     copy.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     GfxBufferBarrier toHost{};
     toHost.buffer = readback.buffer;
@@ -216,17 +214,11 @@ void Server::finishPresent(Swapchain& swapchain, GfxResult result)
     swapchain.presents.pop_front();
     const Readback& readback = swapchain.readbacks[present.readback];
     gfxFenceReset(readback.fence);
-    const uint64_t size = uint64_t{ swapchain.bytesPerRow } * swapchain.extent.height;
     void* pixels = nullptr;
     if (result == GFX_RESULT_SUCCESS) {
-        result = gfxBufferMap(readback.buffer, 0, size, &pixels);
+        result = gfxBufferMap(readback.buffer, 0, swapchain.layout.size(), &pixels);
     }
-    // Sent before unmapping, so an encoding that keeps the pixels as they are copies nothing
-    std::span<const uint8_t> encoded;
-    if (result == GFX_RESULT_SUCCESS) {
-        encoded = swapchain.encoder->encode(static_cast<const uint8_t*>(pixels));
-    }
-    sendReply(present.request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
+    sendEncoded(present.request, result, *swapchain.encoder, static_cast<const uint8_t*>(pixels));
     if (pixels) {
         gfxBufferUnmap(readback.buffer);
     }

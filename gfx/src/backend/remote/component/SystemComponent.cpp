@@ -57,7 +57,7 @@ namespace {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
         if (const char* name = std::getenv("GFX_REMOTE_ENCODING")) {
-            if (!codec::parseFrameEncoding(name, settings.frameEncoding)) {
+            if (!codec::toFrameEncoding(name, settings.frameEncoding)) {
                 common::Logger::instance().logError("remote: this build has no frame encoding called {}", name);
                 return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
             }
@@ -68,7 +68,7 @@ namespace {
             common::Logger::instance().logError("remote: there is no frame encoding {}", static_cast<int>(frameEncoding));
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        if (!codec::swapchainFrameEncoding(frameEncoding, settings.frameEncoding)) {
+        if (!codec::toFrameEncoding(frameEncoding, settings.frameEncoding)) {
             common::Logger::instance().logError("remote: this build lacks frame encoding {}", static_cast<int>(frameEncoding));
             return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
         }
