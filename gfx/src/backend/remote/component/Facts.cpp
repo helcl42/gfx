@@ -2,19 +2,7 @@
 
 #include "backend/remote/client/Objects.h"
 
-#include <algorithm>
-#include <string>
-
 namespace gfx::backend::remote::component {
-
-namespace {
-
-    bool contains(const std::vector<std::string>& names, const char* name)
-    {
-        return std::find(names.begin(), names.end(), name) != names.end();
-    }
-
-} // namespace
 
 std::vector<const char*> Facts::supportedInstanceExtensions() const
 {
@@ -23,7 +11,7 @@ std::vector<const char*> Facts::supportedInstanceExtensions() const
 
 bool Facts::isInstanceExtensionEnabled(GfxInstance instance, const char* extension) const
 {
-    return contains(client::toObject<client::Instance>(instance)->enabledExtensions, extension);
+    return client::toObject<client::Instance>(instance)->isExtensionEnabled(extension);
 }
 
 std::vector<const char*> Facts::supportedDeviceExtensions(GfxAdapter adapter) const
@@ -48,7 +36,7 @@ GfxBackend Facts::runningBackend(GfxTexture texture) const
 
 bool Facts::isDeviceExtensionEnabled(GfxDevice device, const char* extension) const
 {
-    return contains(client::toObject<client::Device>(device)->enabledExtensions, extension);
+    return client::toObject<client::Device>(device)->isExtensionEnabled(extension);
 }
 
 bool Facts::isFormatSupported(GfxDevice device, GfxFormat format) const
