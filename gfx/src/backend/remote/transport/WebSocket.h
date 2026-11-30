@@ -9,7 +9,7 @@
 namespace gfx::backend::remote::transport {
 
 // ws://host:port[/path]; wss:// only in a browser, where waits yield through Asyncify
-std::unique_ptr<Transport> connectWebSocket(const std::string& url);
+std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline deadline);
 // location is "host:port"; not in a browser
 std::unique_ptr<Listener> listenWebSocket(const std::string& location);
 

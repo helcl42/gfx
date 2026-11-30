@@ -18,15 +18,15 @@ Address parseAddress(const std::string& address)
     return { address.substr(0, separator), address.substr(separator + 3) };
 }
 
-std::unique_ptr<Transport> openTransport(const std::string& address)
+std::unique_ptr<Transport> openTransport(const std::string& address, Deadline deadline)
 {
     const Address parsed = parseAddress(address);
     if (parsed.scheme == "ws" || parsed.scheme == "wss") {
-        return connectWebSocket(address);
+        return connectWebSocket(address, deadline);
     }
 #ifndef GFX_HAS_EMSCRIPTEN
     if (parsed.scheme == "tcp") {
-        return connectTcp(parsed.location);
+        return connectTcp(parsed.location, deadline);
     }
 #endif
     common::Logger::instance().logError("remote: no transport for {}", address);

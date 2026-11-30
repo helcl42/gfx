@@ -43,6 +43,7 @@ Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend,
 
 void Server::run()
 {
+    m_transport->setDeadline(std::chrono::steady_clock::now() + protocol::HANDSHAKE_TIMEOUT);
     const protocol::Greeting greeting = m_transport->open() ? protocol::greetClient(*m_transport, m_token, m_backend) : protocol::Greeting::Lost;
     if (greeting != protocol::Greeting::Accepted) {
         if (greeting == protocol::Greeting::Refused) {
@@ -53,6 +54,7 @@ void Server::run()
         m_transport->close();
         return;
     }
+    m_transport->setDeadline(transport::NO_DEADLINE);
     common::Logger::instance().setThreadCallback(forwardLog, this);
     if (gfxLoadBackend(m_backend) != GFX_RESULT_SUCCESS) {
         logRemote("loading the backend", GFX_RESULT_ERROR_BACKEND_NOT_LOADED);

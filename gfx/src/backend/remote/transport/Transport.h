@@ -8,6 +8,9 @@
 
 namespace gfx::backend::remote::transport {
 
+using Deadline = std::chrono::steady_clock::time_point;
+inline constexpr Deadline NO_DEADLINE = Deadline::max();
+
 // A reliable, ordered byte stream between the client and the server
 class Transport {
 public:
@@ -20,6 +23,8 @@ public:
     virtual bool readable(std::chrono::milliseconds timeout) = 0;
     // Ends the stream for both ends; a receive blocked on another thread returns false
     virtual void close() = 0;
+    // Until cleared with NO_DEADLINE, an open or receive still waiting at the deadline returns false
+    virtual void setDeadline(Deadline deadline) = 0;
     // Finishes connecting, on the thread that uses the stream, before anything else; false when that fails
     virtual bool open()
     {
@@ -45,8 +50,9 @@ struct Address {
 
 Address parseAddress(const std::string& address);
 
-// Each transport adds its scheme to both: tcp://host:port, ws://host:port. Null when the address cannot be reached or served
-std::unique_ptr<Transport> openTransport(const std::string& address);
+// Each transport adds its scheme to both: tcp://host:port, ws://host:port. Null when the address cannot be reached or served.
+// openTransport gives up at the deadline, which the stream keeps until cleared
+std::unique_ptr<Transport> openTransport(const std::string& address, Deadline deadline = NO_DEADLINE);
 std::unique_ptr<Listener> openListener(const std::string& address);
 
 } // namespace gfx::backend::remote::transport
