@@ -16,6 +16,7 @@ namespace {
         case GFX_LINK_ENCODING_DEFAULT:
         case GFX_LINK_ENCODING_RAW:
         case GFX_LINK_ENCODING_DELTA_LZ4:
+        case GFX_LINK_ENCODING_JPEG:
             break;
         default:
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;

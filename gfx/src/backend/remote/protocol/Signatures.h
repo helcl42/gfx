@@ -354,7 +354,7 @@ struct Signature<Command::QuerySetDestroy> : Destroys<GfxQuerySet> {};
 
 // Whether it downloads, the server's queue, the encoding, the size, the transfers in flight and the server's step
 template <>
-struct Signature<Command::DeviceCreateLink> : Carries<uint64_t, uint64_t, bool, GfxQueue, codec::FrameEncoding, uint64_t, uint32_t, gfx::link::Step> {};
+struct Signature<Command::DeviceCreateLink> : Carries<uint64_t, uint64_t, bool, GfxQueue, codec::FrameEncoding, codec::FrameLayout, uint32_t, gfx::link::Step> {};
 template <>
 struct Signature<Command::DeviceLinkDestroy> : Carries<uint64_t> {};
 // The semaphores the read waits for; the reply carries the encoded bytes

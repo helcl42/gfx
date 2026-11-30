@@ -7,7 +7,7 @@
 namespace gfx::backend::remote::codec {
 
 DeltaLz4Encoder::DeltaLz4Encoder(const FrameLayout& layout)
-    : m_previous(layout.size())
+    : m_previous(layout.size)
     , m_delta(m_previous.size())
     , m_packed(static_cast<size_t>(LZ4_compressBound(static_cast<int>(m_delta.size()))))
 {
@@ -24,7 +24,7 @@ std::span<const uint8_t> DeltaLz4Encoder::encode(const uint8_t* pixels)
 }
 
 DeltaLz4Decoder::DeltaLz4Decoder(const FrameLayout& layout)
-    : m_delta(layout.size())
+    : m_delta(layout.size)
 {
 }
 

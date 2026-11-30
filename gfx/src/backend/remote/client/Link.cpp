@@ -23,7 +23,8 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
     const auto size = static_cast<uint32_t>(info.plan.size);
-    const codec::FrameLayout layout = codec::linkLayout(size);
+    const gfx::link::Image& image = info.plan.image;
+    const codec::FrameLayout layout{ size, image.width, image.height, image.bytesPerRow, image.format };
 
     auto* device = toObject<Device>(remote.device);
     std::unique_ptr<Link> link(new Link(device->connection));
@@ -46,7 +47,7 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
     }
 
     // The server's step; the server fills in its staging buffer
-    result = send<protocol::Command::DeviceCreateLink>(link->m_connection, device->id, link->m_id, download, remote.queue, encoding, info.plan.size, info.transfersInFlight,
+    result = send<protocol::Command::DeviceCreateLink>(link->m_connection, device->id, link->m_id, download, remote.queue, encoding, layout, info.transfersInFlight,
         download ? info.plan.read : info.plan.write);
     if (result != GFX_RESULT_SUCCESS) {
         return result;

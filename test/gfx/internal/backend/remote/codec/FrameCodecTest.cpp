@@ -21,12 +21,12 @@ protected:
         if (!encoder || !decoder) {
             GTEST_SKIP() << "This build lacks the encoding";
         }
-        shown.resize(layout.size());
+        shown.resize(layout.size);
     }
 
     std::vector<uint8_t> frame(uint8_t seed) const
     {
-        std::vector<uint8_t> pixels(layout.size());
+        std::vector<uint8_t> pixels(layout.size);
         for (size_t i = 0; i < pixels.size(); ++i) {
             pixels[i] = static_cast<uint8_t>(i * seed + seed);
         }
@@ -63,12 +63,12 @@ INSTANTIATE_TEST_SUITE_P(Encodings, RemoteFrameCodecTest,
 
 TEST(RemoteDeltaLz4Test, AnUnchangedFrameCostsAlmostNothing)
 {
-    const gfx::backend::remote::codec::FrameLayout layout{ 64, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM };
+    const gfx::backend::remote::codec::FrameLayout layout = gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM);
     const auto encoder = gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::DeltaLz4, layout);
     if (!encoder) {
         GTEST_SKIP() << "Built without BUILD_REMOTE_LZ4";
     }
-    std::vector<uint8_t> pixels(layout.size());
+    std::vector<uint8_t> pixels(layout.size);
     for (size_t i = 0; i < pixels.size(); ++i) {
         pixels[i] = static_cast<uint8_t>(i * 5);
     }
@@ -79,7 +79,7 @@ TEST(RemoteDeltaLz4Test, AnUnchangedFrameCostsAlmostNothing)
 // A smooth picture, as rendered frames mostly are; alpha zero, to show it decodes opaque
 std::vector<uint8_t> gradient(const gfx::backend::remote::codec::FrameLayout& layout)
 {
-    std::vector<uint8_t> pixels(layout.size());
+    std::vector<uint8_t> pixels(layout.size);
     for (uint32_t y = 0; y < layout.height; ++y) {
         for (uint32_t x = 0; x < layout.width; ++x) {
             uint8_t* pixel = &pixels[size_t{ y } * layout.bytesPerRow + size_t{ x } * 4];
@@ -123,28 +123,61 @@ TEST(RemoteJpegTest, AFrameArrivesCloseAndOpaque)
     }
 }
 
-TEST(RemoteJpegTest, OnlyEightBitColorFramesAreCarried)
+TEST(RemoteJpegTest, OnlyEightBitColorImagesAreCarried)
 {
-    const gfx::backend::remote::codec::FrameLayout layout{ 64, 32, 512, GFX_FORMAT_R16G16B16A16_FLOAT };
+    const gfx::backend::remote::codec::FrameLayout layout = gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R16G16B16A16_FLOAT);
     EXPECT_EQ(gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout), nullptr);
     EXPECT_EQ(gfx::backend::remote::codec::createFrameDecoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout), nullptr);
+    const gfx::backend::remote::codec::FrameLayout noImage{ 4096, 0, 0, 0, GFX_FORMAT_UNDEFINED };
+    EXPECT_EQ(gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, noImage), nullptr);
+    EXPECT_NE(gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Raw, noImage), nullptr);
 }
 
 TEST(RemoteJpegTest, BytesThatDoNotDecodeAreRefused)
 {
-    const gfx::backend::remote::codec::FrameLayout small{ 32, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM };
-    const gfx::backend::remote::codec::FrameLayout large{ 64, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM };
+    const gfx::backend::remote::codec::FrameLayout small = gfx::backend::remote::codec::swapchainLayout({ 32, 32 }, GFX_FORMAT_R8G8B8A8_UNORM);
+    const gfx::backend::remote::codec::FrameLayout large = gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM);
     const auto encoder = gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, small);
     const auto decoder = gfx::backend::remote::codec::createFrameDecoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, large);
     if (!encoder || !decoder) {
         GTEST_SKIP() << "Built without BUILD_REMOTE_JPEG";
     }
-    std::vector<uint8_t> shown(large.size());
+    std::vector<uint8_t> shown(large.size);
     const std::vector<uint8_t> pixels = gradient(small);
     const auto encoded = encoder->encode(pixels.data());
     EXPECT_FALSE(decoder->decode(encoded.data(), encoded.size(), shown.data()));
     const uint8_t garbage[] = { 0xFF, 0xD8, 0x13, 0x37 };
     EXPECT_FALSE(decoder->decode(garbage, sizeof(garbage), shown.data()));
+}
+
+// As a link stages it: every row padded for the copy but the last
+TEST(RemoteJpegTest, AnImageWithAnUnpaddedLastRowArrives)
+{
+    const gfx::backend::remote::codec::FrameLayout layout{ 512 * 31 + 400, 100, 32, 512, GFX_FORMAT_R8G8B8A8_UNORM };
+    const auto encoder = gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout);
+    const auto decoder = gfx::backend::remote::codec::createFrameDecoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout);
+    if (!encoder || !decoder) {
+        GTEST_SKIP() << "Built without BUILD_REMOTE_JPEG";
+    }
+    const std::vector<uint8_t> pixels = gradient(layout);
+    const auto encoded = encoder->encode(pixels.data());
+    std::vector<uint8_t> shown(layout.size);
+    ASSERT_TRUE(decoder->decode(encoded.data(), encoded.size(), shown.data()));
+    for (size_t channel = 1; channel <= 3; ++channel) {
+        EXPECT_LE(std::abs(shown[shown.size() - 1 - channel] - pixels[pixels.size() - 1 - channel]), 8) << "channel " << channel;
+    }
+    EXPECT_EQ(shown.back(), 255);
+}
+
+TEST(RemoteJpegTest, RowsBeyondTheBytesAreRefused)
+{
+    gfx::backend::remote::codec::FrameLayout layout{ 512 * 31 + 400, 100, 32, 512, GFX_FORMAT_R8G8B8A8_UNORM };
+    if (!gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout)) {
+        GTEST_SKIP() << "Built without BUILD_REMOTE_JPEG";
+    }
+    --layout.size;
+    EXPECT_EQ(gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout), nullptr);
+    EXPECT_EQ(gfx::backend::remote::codec::createFrameDecoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, layout), nullptr);
 }
 
 TEST(RemoteFrameEncodingTest, NamesPickAnEncoding)
@@ -153,13 +186,13 @@ TEST(RemoteFrameEncodingTest, NamesPickAnEncoding)
     EXPECT_TRUE(gfx::backend::remote::codec::toFrameEncoding("raw", encoding));
     EXPECT_EQ(encoding, gfx::backend::remote::codec::FrameEncoding::Raw);
     EXPECT_TRUE(gfx::backend::remote::codec::toFrameEncoding(nullptr, encoding));
-    EXPECT_NE(gfx::backend::remote::codec::createFrameEncoder(encoding, { 64, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM }), nullptr);
+    EXPECT_NE(gfx::backend::remote::codec::createFrameEncoder(encoding, gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM)), nullptr);
     EXPECT_FALSE(gfx::backend::remote::codec::toFrameEncoding("h264", encoding));
 }
 
 TEST(RemoteFrameEncodingTest, JpegIsNamedJpeg)
 {
-    if (!gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, { 64, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM })) {
+    if (!gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::Jpeg, gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM))) {
         GTEST_SKIP() << "Built without BUILD_REMOTE_JPEG";
     }
     gfx::backend::remote::codec::FrameEncoding encoding{};
@@ -179,7 +212,7 @@ TEST(RemoteFrameEncodingTest, FrameEncodingsPickAnEncoding)
     EXPECT_EQ(encoding, gfx::backend::remote::codec::FrameEncoding::Raw);
     for (const auto [frameEncoding, expected] : { std::pair{ GFX_FRAME_ENCODING_DELTA_LZ4, gfx::backend::remote::codec::FrameEncoding::DeltaLz4 },
              std::pair{ GFX_FRAME_ENCODING_JPEG, gfx::backend::remote::codec::FrameEncoding::Jpeg } }) {
-        const bool built = gfx::backend::remote::codec::createFrameEncoder(expected, { 64, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM }) != nullptr;
+        const bool built = gfx::backend::remote::codec::createFrameEncoder(expected, gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM)) != nullptr;
         EXPECT_EQ(gfx::backend::remote::codec::toFrameEncoding(frameEncoding, encoding), built);
         if (built) {
             EXPECT_EQ(encoding, expected);
@@ -188,8 +221,7 @@ TEST(RemoteFrameEncodingTest, FrameEncodingsPickAnEncoding)
     EXPECT_FALSE(gfx::backend::remote::codec::toFrameEncoding(GFX_FRAME_ENCODING_MAX_ENUM, encoding));
 }
 
-// The default too; never JPEG, as it loses detail
-TEST(RemoteFrameEncodingTest, LinkEncodingsPickALosslessEncoding)
+TEST(RemoteFrameEncodingTest, LinkEncodingsPickAnEncoding)
 {
     gfx::backend::remote::codec::FrameEncoding encoding{};
     gfx::backend::remote::codec::FrameEncoding fallback{};
@@ -198,9 +230,15 @@ TEST(RemoteFrameEncodingTest, LinkEncodingsPickALosslessEncoding)
     EXPECT_EQ(encoding, fallback);
     EXPECT_TRUE(gfx::backend::remote::codec::toFrameEncoding(GFX_LINK_ENCODING_RAW, encoding));
     EXPECT_EQ(encoding, gfx::backend::remote::codec::FrameEncoding::Raw);
-    const bool lz4 = gfx::backend::remote::codec::createFrameEncoder(gfx::backend::remote::codec::FrameEncoding::DeltaLz4, gfx::backend::remote::codec::linkLayout(256)) != nullptr;
-    EXPECT_EQ(gfx::backend::remote::codec::toFrameEncoding(GFX_LINK_ENCODING_DELTA_LZ4, encoding), lz4);
-    EXPECT_FALSE(gfx::backend::remote::codec::toFrameEncoding(static_cast<GfxLinkEncoding>(GFX_FRAME_ENCODING_JPEG), encoding));
+    for (const auto [linkEncoding, expected] : { std::pair{ GFX_LINK_ENCODING_DELTA_LZ4, gfx::backend::remote::codec::FrameEncoding::DeltaLz4 },
+             std::pair{ GFX_LINK_ENCODING_JPEG, gfx::backend::remote::codec::FrameEncoding::Jpeg } }) {
+        const bool built = gfx::backend::remote::codec::createFrameEncoder(expected, gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM)) != nullptr;
+        EXPECT_EQ(gfx::backend::remote::codec::toFrameEncoding(linkEncoding, encoding), built);
+        if (built) {
+            EXPECT_EQ(encoding, expected);
+        }
+    }
+    EXPECT_FALSE(gfx::backend::remote::codec::toFrameEncoding(GFX_LINK_ENCODING_MAX_ENUM, encoding));
 }
 
 TEST(RemoteFrameEncodingTest, SwapchainRowsArePaddedForTheCopy)
@@ -208,14 +246,7 @@ TEST(RemoteFrameEncodingTest, SwapchainRowsArePaddedForTheCopy)
     EXPECT_EQ(gfx::backend::remote::codec::swapchainLayout({ 64, 32 }, GFX_FORMAT_R8G8B8A8_UNORM).bytesPerRow, 256u);
     const gfx::backend::remote::codec::FrameLayout layout = gfx::backend::remote::codec::swapchainLayout({ 100, 32 }, GFX_FORMAT_R8G8B8A8_UNORM);
     EXPECT_EQ(layout.bytesPerRow, 512u);
-    EXPECT_EQ(layout.size(), 512u * 32);
-}
-
-TEST(RemoteFrameEncodingTest, ALinksBytesAreOneRow)
-{
-    const gfx::backend::remote::codec::FrameLayout layout = gfx::backend::remote::codec::linkLayout(1000);
-    EXPECT_EQ(layout.height, 1u);
-    EXPECT_EQ(layout.size(), 1000u);
+    EXPECT_EQ(layout.size, 512u * 32);
 }
 
 } // namespace

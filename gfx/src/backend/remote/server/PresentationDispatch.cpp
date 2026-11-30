@@ -73,7 +73,7 @@ void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent,
     GfxBufferDescriptor bufferDescriptor{};
     bufferDescriptor.sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR;
     bufferDescriptor.label = "remote swapchain readback";
-    bufferDescriptor.size = swapchain.layout.size();
+    bufferDescriptor.size = swapchain.layout.size;
     bufferDescriptor.usage = GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST;
     bufferDescriptor.memoryProperties = GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT | GFX_MEMORY_PROPERTY_HOST_CACHED;
     GfxCommandEncoderDescriptor encoderDescriptor{};
@@ -216,7 +216,7 @@ void Server::finishPresent(Swapchain& swapchain, GfxResult result)
     gfxFenceReset(readback.fence);
     void* pixels = nullptr;
     if (result == GFX_RESULT_SUCCESS) {
-        result = gfxBufferMap(readback.buffer, 0, swapchain.layout.size(), &pixels);
+        result = gfxBufferMap(readback.buffer, 0, swapchain.layout.size, &pixels);
     }
     sendEncoded(present.request, result, *swapchain.encoder, static_cast<const uint8_t*>(pixels));
     if (pixels) {
