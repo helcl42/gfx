@@ -15,7 +15,7 @@ GfxResult ResourceComponent::deviceCreateBuffer(GfxDevice device, const GfxBuffe
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::Buffer>(protocol::Command::DeviceCreateBuffer, device, descriptor, outBuffer);
+    const GfxResult result = client::create<protocol::Command::DeviceCreateBuffer, client::Buffer>(device, descriptor, outBuffer);
     if (result == GFX_RESULT_SUCCESS) {
         client::toObject<client::Buffer>(*outBuffer)->info = { descriptor->size, descriptor->usage, descriptor->memoryProperties };
     }
@@ -39,7 +39,7 @@ GfxResult ResourceComponent::bufferDestroy(GfxBuffer buffer) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::BufferDestroy, buffer);
+    return client::destroy<protocol::Command::BufferDestroy>(buffer);
 }
 
 GfxResult ResourceComponent::bufferGetInfo(GfxBuffer buffer, GfxBufferInfo* outInfo) const
@@ -76,17 +76,9 @@ GfxResult ResourceComponent::bufferMap(GfxBuffer buffer, uint64_t offset, uint64
     }
     // The client's copy starts as the buffer's contents, so writing part of it keeps the rest
     const uint64_t length = size == GFX_WHOLE_SIZE ? object->info.size - offset : size;
-    const GfxResult result = object->connection.call(
-        protocol::Command::BufferMap,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(offset);
-            writer.value(length);
-        },
-        [&](protocol::Reader& reader) {
-            object->mapping.resize(length);
-            reader.bytes(object->mapping.data(), length);
-        });
+    object->mapping.resize(length);
+    protocol::MappedRange contents{ object->mapping.data(), length };
+    const GfxResult result = client::call<protocol::Command::BufferMap>(object->connection, object->id, offset, length, &contents);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -112,11 +104,7 @@ GfxResult ResourceComponent::bufferUnmap(GfxBuffer buffer) const
     // A read mapping goes back empty, as on WebGPU its writes do not reach the buffer
     const bool readOnly = (object->info.usage & GFX_BUFFER_USAGE_MAP_READ) && !(object->info.usage & GFX_BUFFER_USAGE_MAP_WRITE);
     const uint64_t size = readOnly ? 0 : object->mapping.size();
-    const GfxResult result = object->connection.post(protocol::Command::BufferUnmap, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(size);
-        writer.bytes(object->mapping.data(), size);
-    });
+    const GfxResult result = client::send<protocol::Command::BufferUnmap>(object->connection, object->id, protocol::Bytes{ object->mapping.data(), size });
     object->mapped = false;
     object->mapping.clear();
     return result;
@@ -135,12 +123,7 @@ GfxResult ResourceComponent::bufferFlushMappedRange(GfxBuffer buffer, uint64_t o
     if (offset < object->mappingOffset || offset > end || length > end - offset) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return object->connection.post(protocol::Command::BufferFlushMappedRange, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(offset);
-        writer.value(length);
-        writer.bytes(object->mapping.data() + (offset - object->mappingOffset), length);
-    });
+    return client::send<protocol::Command::BufferFlushMappedRange>(object->connection, object->id, offset, protocol::Bytes{ object->mapping.data() + (offset - object->mappingOffset), length });
 }
 
 GfxResult ResourceComponent::bufferInvalidateMappedRange(GfxBuffer buffer, uint64_t offset, uint64_t size) const
@@ -156,14 +139,8 @@ GfxResult ResourceComponent::bufferInvalidateMappedRange(GfxBuffer buffer, uint6
     if (offset < object->mappingOffset || offset > end || length > end - offset) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return object->connection.call(
-        protocol::Command::BufferInvalidateMappedRange,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(offset);
-            writer.value(length);
-        },
-        [&](protocol::Reader& reader) { reader.bytes(object->mapping.data() + (offset - object->mappingOffset), length); });
+    protocol::MappedRange contents{ object->mapping.data() + (offset - object->mappingOffset), length };
+    return client::call<protocol::Command::BufferInvalidateMappedRange>(object->connection, object->id, offset, length, &contents);
 }
 
 // Texture functions
@@ -174,7 +151,7 @@ GfxResult ResourceComponent::deviceCreateTexture(GfxDevice device, const GfxText
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::Texture>(protocol::Command::DeviceCreateTexture, device, descriptor, outTexture);
+    const GfxResult result = client::create<protocol::Command::DeviceCreateTexture, client::Texture>(device, descriptor, outTexture);
     if (result == GFX_RESULT_SUCCESS) {
         client::toObject<client::Texture>(*outTexture)->info = {
             .type = descriptor->type,
@@ -206,7 +183,7 @@ GfxResult ResourceComponent::textureDestroy(GfxTexture texture) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::TextureDestroy, texture);
+    return client::destroy<protocol::Command::TextureDestroy>(texture);
 }
 
 GfxResult ResourceComponent::textureGetInfo(GfxTexture texture, GfxTextureInfo* outInfo) const
@@ -237,7 +214,7 @@ GfxResult ResourceComponent::textureGetLayout(GfxTexture texture, GfxTextureLayo
         return validationResult;
     }
 
-    return client::query(protocol::Command::TextureGetLayout, texture, outLayout);
+    return client::call<protocol::Command::TextureGetLayout>(texture, outLayout);
 }
 
 GfxResult ResourceComponent::textureCreateView(GfxTexture texture, const GfxTextureViewDescriptor* descriptor, GfxTextureView* outView) const
@@ -247,7 +224,7 @@ GfxResult ResourceComponent::textureCreateView(GfxTexture texture, const GfxText
         return validationResult;
     }
 
-    return client::create(protocol::Command::TextureCreateView, texture, descriptor, outView);
+    return client::create<protocol::Command::TextureCreateView>(texture, descriptor, outView);
 }
 
 // TextureView functions
@@ -258,7 +235,7 @@ GfxResult ResourceComponent::textureViewDestroy(GfxTextureView textureView) cons
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::TextureViewDestroy, textureView);
+    return client::destroy<protocol::Command::TextureViewDestroy>(textureView);
 }
 
 // Sampler functions
@@ -269,7 +246,7 @@ GfxResult ResourceComponent::deviceCreateSampler(GfxDevice device, const GfxSamp
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateSampler, device, descriptor, outSampler);
+    return client::create<protocol::Command::DeviceCreateSampler>(device, descriptor, outSampler);
 }
 
 GfxResult ResourceComponent::samplerDestroy(GfxSampler sampler) const
@@ -279,7 +256,7 @@ GfxResult ResourceComponent::samplerDestroy(GfxSampler sampler) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::SamplerDestroy, sampler);
+    return client::destroy<protocol::Command::SamplerDestroy>(sampler);
 }
 
 // Shader functions
@@ -290,7 +267,7 @@ GfxResult ResourceComponent::deviceCreateShader(GfxDevice device, const GfxShade
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateShader, device, descriptor, outShader);
+    return client::create<protocol::Command::DeviceCreateShader>(device, descriptor, outShader);
 }
 
 GfxResult ResourceComponent::shaderDestroy(GfxShader shader) const
@@ -300,7 +277,7 @@ GfxResult ResourceComponent::shaderDestroy(GfxShader shader) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::ShaderDestroy, shader);
+    return client::destroy<protocol::Command::ShaderDestroy>(shader);
 }
 
 // BindGroupLayout functions
@@ -311,7 +288,7 @@ GfxResult ResourceComponent::deviceCreateBindGroupLayout(GfxDevice device, const
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::BindGroupLayout>(protocol::Command::DeviceCreateBindGroupLayout, device, descriptor, outLayout);
+    const GfxResult result = client::create<protocol::Command::DeviceCreateBindGroupLayout, client::BindGroupLayout>(device, descriptor, outLayout);
     if (result == GFX_RESULT_SUCCESS) {
         auto* layout = client::toObject<client::BindGroupLayout>(*outLayout);
         for (uint32_t i = 0; i < descriptor->entryCount; ++i) {
@@ -328,7 +305,7 @@ GfxResult ResourceComponent::bindGroupLayoutDestroy(GfxBindGroupLayout bindGroup
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::BindGroupLayoutDestroy, bindGroupLayout);
+    return client::destroy<protocol::Command::BindGroupLayoutDestroy>(bindGroupLayout);
 }
 
 // BindGroup functions
@@ -339,7 +316,7 @@ GfxResult ResourceComponent::deviceCreateBindGroup(GfxDevice device, const GfxBi
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateBindGroup, device, descriptor, outBindGroup);
+    return client::create<protocol::Command::DeviceCreateBindGroup>(device, descriptor, outBindGroup);
 }
 
 GfxResult ResourceComponent::bindGroupDestroy(GfxBindGroup bindGroup) const
@@ -349,7 +326,7 @@ GfxResult ResourceComponent::bindGroupDestroy(GfxBindGroup bindGroup) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::BindGroupDestroy, bindGroup);
+    return client::destroy<protocol::Command::BindGroupDestroy>(bindGroup);
 }
 
 } // namespace gfx::backend::remote::component

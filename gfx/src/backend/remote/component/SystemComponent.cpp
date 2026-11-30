@@ -140,32 +140,23 @@ namespace {
 #endif
     }
 
-    // What the server sends with each adapter it creates
-    void readAdapter(protocol::Reader& reader, client::Adapter& adapter)
+    // Points the adapter's info and extension names into its description
+    void describe(client::Adapter& adapter)
     {
-        adapter.name = client::readString(reader);
-        adapter.driverDescription = client::readString(reader);
-        reader.value(adapter.info.vendorID);
-        reader.value(adapter.info.deviceID);
-        reader.value(adapter.info.adapterType);
-        reader.value(adapter.info.backend);
-        adapter.info.name = adapter.name.c_str();
-        adapter.info.driverDescription = adapter.driverDescription.c_str();
-
-        adapter.queueFamilies.resize(std::min<size_t>(reader.value<uint32_t>(), reader.remaining()));
-        for (GfxQueueFamilyProperties& family : adapter.queueFamilies) {
-            reader.value(family);
-        }
-
-        const auto extensionCount = reader.value<uint32_t>();
-        for (uint32_t i = 0; i < extensionCount && reader.ok(); ++i) {
-            adapter.extensions.push_back(client::readString(reader));
-        }
+        protocol::AdapterDescription& description = adapter.description;
+        adapter.info = {
+            .name = description.name.c_str(),
+            .driverDescription = description.driverDescription.c_str(),
+            .vendorID = description.vendorID,
+            .deviceID = description.deviceID,
+            .adapterType = description.adapterType,
+            .backend = description.backend,
+        };
         // Every adapter presents here, in the local window
-        if (std::find(adapter.extensions.begin(), adapter.extensions.end(), GFX_DEVICE_EXTENSION_SWAPCHAIN) == adapter.extensions.end()) {
-            adapter.extensions.push_back(GFX_DEVICE_EXTENSION_SWAPCHAIN);
+        if (std::find(description.extensions.begin(), description.extensions.end(), GFX_DEVICE_EXTENSION_SWAPCHAIN) == description.extensions.end()) {
+            description.extensions.push_back(GFX_DEVICE_EXTENSION_SWAPCHAIN);
         }
-        for (const std::string& extension : adapter.extensions) {
+        for (const std::string& extension : description.extensions) {
             adapter.extensionNames.push_back(extension.c_str());
         }
     }
@@ -202,10 +193,7 @@ GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descripto
         return connected;
     }
     auto instance = std::make_unique<client::Instance>(std::move(connection));
-    const GfxResult result = instance->connection.call(protocol::Command::CreateInstance, [&](protocol::Writer& writer) {
-        writer.value(instance->id);
-        client::encode(writer, descriptor);
-    });
+    const GfxResult result = client::call<protocol::Command::CreateInstance>(instance->connection, instance->id, descriptor);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -223,7 +211,7 @@ GfxResult SystemComponent::instanceDestroy(GfxInstance instance) const
     }
 
     auto* object = client::toObject<client::Instance>(instance);
-    const GfxResult result = client::call(protocol::Command::InstanceDestroy, instance);
+    const GfxResult result = client::call<protocol::Command::InstanceDestroy>(object->connection, object->id);
     delete object;
     return result;
 }
@@ -247,17 +235,11 @@ GfxResult SystemComponent::instanceRequestAdapter(GfxInstance instance, const Gf
 
     auto* object = client::toObject<client::Instance>(instance);
     auto adapter = std::make_unique<client::Adapter>(object->connection);
-    const GfxResult result = object->connection.call(
-        protocol::Command::InstanceRequestAdapter,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(adapter->id);
-            client::encode(writer, descriptor);
-        },
-        [&](protocol::Reader& reader) { readAdapter(reader, *adapter); });
+    const GfxResult result = client::call<protocol::Command::InstanceRequestAdapter>(object->connection, object->id, adapter->id, descriptor, &adapter->description);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
+    describe(*adapter);
     *outAdapter = client::toHandle<GfxAdapter>(adapter.get());
     object->adapters.push_back(std::move(adapter));
     return GFX_RESULT_SUCCESS;
@@ -272,30 +254,25 @@ GfxResult SystemComponent::instanceEnumerateAdapters(GfxInstance instance, uint3
 
     auto* object = client::toObject<client::Instance>(instance);
     std::vector<std::unique_ptr<client::Adapter>> created;
+    std::vector<uint64_t> ids;
     for (uint32_t i = 0; adapters && i < *adapterCount; ++i) {
         created.push_back(std::make_unique<client::Adapter>(object->connection));
+        ids.push_back(created.back()->id);
     }
     uint32_t count = 0;
-    const GfxResult result = object->connection.call(
-        protocol::Command::InstanceEnumerateAdapters,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(static_cast<uint32_t>(created.size()));
-            for (const auto& adapter : created) {
-                writer.value(adapter->id);
-            }
-        },
-        [&](protocol::Reader& reader) {
-            reader.value(count);
-            for (uint32_t i = 0; i < count && i < created.size(); ++i) {
-                readAdapter(reader, *created[i]);
-            }
-        });
+    std::vector<protocol::AdapterDescription> descriptions;
+    const GfxResult result = client::call<protocol::Command::InstanceEnumerateAdapters>(object->connection, object->id, protocol::List<uint64_t>{ ids.data(), static_cast<uint32_t>(ids.size()) }, &count, &descriptions);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    *adapterCount = count;
-    for (uint32_t i = 0; adapters && i < count; ++i) {
+    if (!adapters) {
+        *adapterCount = count;
+        return GFX_RESULT_SUCCESS;
+    }
+    *adapterCount = static_cast<uint32_t>(std::min(descriptions.size(), created.size()));
+    for (uint32_t i = 0; i < *adapterCount; ++i) {
+        created[i]->description = std::move(descriptions[i]);
+        describe(*created[i]);
         adapters[i] = client::toHandle<GfxAdapter>(created[i].get());
         object->adapters.push_back(std::move(created[i]));
     }
@@ -312,18 +289,7 @@ GfxResult SystemComponent::adapterCreateDevice(GfxAdapter adapter, const GfxDevi
 
     auto* object = client::toObject<client::Adapter>(adapter);
     auto device = std::make_unique<client::Device>(object->connection);
-    const GfxResult result = object->connection.call(
-        protocol::Command::AdapterCreateDevice,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(device->id);
-            client::encode(writer, descriptor);
-        },
-        [&](protocol::Reader& reader) {
-            reader.value(device->accessFlags);
-            reader.value(device->supportedFormats);
-            reader.value(device->defaultQueueFamily);
-        });
+    const GfxResult result = client::call<protocol::Command::AdapterCreateDevice>(object->connection, object->id, device->id, descriptor, &device->traits);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -360,7 +326,7 @@ GfxResult SystemComponent::adapterGetLimits(GfxAdapter adapter, GfxDeviceLimits*
         return validationResult;
     }
 
-    return client::query(protocol::Command::AdapterGetLimits, adapter, outLimits);
+    return client::call<protocol::Command::AdapterGetLimits>(adapter, outLimits);
 }
 
 GfxResult SystemComponent::adapterEnumerateQueueFamilies(GfxAdapter adapter, uint32_t* queueFamilyCount, GfxQueueFamilyProperties* queueFamilies) const
@@ -370,7 +336,7 @@ GfxResult SystemComponent::adapterEnumerateQueueFamilies(GfxAdapter adapter, uin
         return validationResult;
     }
 
-    const auto& families = client::toObject<client::Adapter>(adapter)->queueFamilies;
+    const auto& families = client::toObject<client::Adapter>(adapter)->description.queueFamilies;
     return client::enumerate(families.data(), families.size(), queueFamilyCount, queueFamilies);
 }
 
@@ -405,7 +371,7 @@ GfxResult SystemComponent::deviceDestroy(GfxDevice device) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::DeviceDestroy, device);
+    return client::destroy<protocol::Command::DeviceDestroy>(device);
 }
 
 GfxResult SystemComponent::deviceGetNativeHandle(GfxDevice device, void** outHandle) const
@@ -432,13 +398,7 @@ GfxResult SystemComponent::deviceGetQueue(GfxDevice device, GfxQueue* outQueue) 
     }
     auto queue = std::make_unique<client::Queue>(object->connection);
     queue->deviceId = object->id;
-    const GfxResult result = object->connection.call(
-        protocol::Command::DeviceGetQueue,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(queue->id);
-        },
-        [&](protocol::Reader& reader) { reader.value(queue->info); });
+    const GfxResult result = client::call<protocol::Command::DeviceGetQueue>(object->connection, object->id, queue->id, &queue->info);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -457,15 +417,7 @@ GfxResult SystemComponent::deviceGetQueueByIndex(GfxDevice device, uint32_t queu
     auto* object = client::toObject<client::Device>(device);
     auto queue = std::make_unique<client::Queue>(object->connection);
     queue->deviceId = object->id;
-    const GfxResult result = object->connection.call(
-        protocol::Command::DeviceGetQueueByIndex,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(queue->id);
-            writer.value(queueFamilyIndex);
-            writer.value(queueIndex);
-        },
-        [&](protocol::Reader& reader) { reader.value(queue->info); });
+    const GfxResult result = client::call<protocol::Command::DeviceGetQueueByIndex>(object->connection, object->id, queue->id, queueFamilyIndex, queueIndex, &queue->info);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -481,7 +433,7 @@ GfxResult SystemComponent::deviceWaitIdle(GfxDevice device) const
         return validationResult;
     }
 
-    return client::call(protocol::Command::DeviceWaitIdle, device);
+    return client::call<protocol::Command::DeviceWaitIdle>(device);
 }
 
 GfxResult SystemComponent::deviceGetLimits(GfxDevice device, GfxDeviceLimits* outLimits) const
@@ -491,7 +443,7 @@ GfxResult SystemComponent::deviceGetLimits(GfxDevice device, GfxDeviceLimits* ou
         return validationResult;
     }
 
-    return client::query(protocol::Command::DeviceGetLimits, device, outLimits);
+    return client::call<protocol::Command::DeviceGetLimits>(device, outLimits);
 }
 
 GfxResult SystemComponent::deviceSupportsShaderFormat(GfxDevice device, GfxShaderSourceType format, bool* outSupported) const
@@ -501,14 +453,7 @@ GfxResult SystemComponent::deviceSupportsShaderFormat(GfxDevice device, GfxShade
         return validationResult;
     }
 
-    client::Object* object = client::toObject(device);
-    return object->connection.call(
-        protocol::Command::DeviceSupportsShaderFormat,
-        [&](protocol::Writer& writer) {
-            writer.value(object->id);
-            writer.value(format);
-        },
-        [&](protocol::Reader& reader) { reader.value(*outSupported); });
+    return client::call<protocol::Command::DeviceSupportsShaderFormat>(device, format, outSupported);
 }
 
 GfxResult SystemComponent::deviceSupportsFormat(GfxDevice device, GfxFormat format, bool* outSupported) const
@@ -530,12 +475,8 @@ GfxResult SystemComponent::queueSubmit(GfxQueue queue, const GfxSubmitDescriptor
         return validationResult;
     }
 
-    client::Object* object = client::toObject(queue);
-    const GfxResult result = object->connection.post(protocol::Command::QueueSubmit, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        client::encode(writer, submitDescriptor);
-    });
-    object->connection.flush();
+    const GfxResult result = client::send<protocol::Command::QueueSubmit>(queue, submitDescriptor);
+    client::toObject(queue)->connection.flush();
     return result;
 }
 
@@ -567,17 +508,7 @@ GfxResult SystemComponent::queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, ui
         return validationResult;
     }
 
-    client::Object* object = client::toObject(queue);
-    return object->connection.post(protocol::Command::QueueWriteBuffer, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(client::objectId(buffer));
-        writer.value(offset);
-        writer.value(size);
-        writer.value(data != nullptr);
-        if (data) {
-            writer.bytes(data, size);
-        }
-    });
+    return client::send<protocol::Command::QueueWriteBuffer>(queue, buffer, offset, protocol::Bytes{ data, size });
 }
 
 GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize) const
@@ -587,16 +518,7 @@ GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextu
         return validationResult;
     }
 
-    client::Object* object = client::toObject(queue);
-    return object->connection.post(protocol::Command::QueueWriteTexture, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        client::encode(writer, descriptor);
-        writer.value(dataSize);
-        writer.value(data != nullptr);
-        if (data) {
-            writer.bytes(data, dataSize);
-        }
-    });
+    return client::send<protocol::Command::QueueWriteTexture>(queue, descriptor, protocol::Bytes{ data, dataSize });
 }
 
 GfxResult SystemComponent::queueWaitIdle(GfxQueue queue) const
@@ -606,7 +528,7 @@ GfxResult SystemComponent::queueWaitIdle(GfxQueue queue) const
         return validationResult;
     }
 
-    return client::call(protocol::Command::QueueWaitIdle, queue);
+    return client::call<protocol::Command::QueueWaitIdle>(queue);
 }
 
 } // namespace gfx::backend::remote::component

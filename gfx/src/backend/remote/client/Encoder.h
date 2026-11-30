@@ -5,7 +5,9 @@
 #include "backend/remote/protocol/Serialization.h"
 #include "backend/remote/protocol/Wire.h"
 
+#include <cstdint>
 #include <cstring>
+#include <variant>
 
 namespace gfx::backend::remote::client {
 
@@ -43,6 +45,14 @@ public:
         const uint64_t length = size > 0 ? size : std::strlen(static_cast<const char*>(data));
         m_writer.value(length);
         m_writer.bytes(data, length);
+    }
+
+    // Of a size that has traveled already
+    void bytes(const void*& data, uint64_t size)
+    {
+        if (present(data)) {
+            m_writer.bytes(data, static_cast<size_t>(size));
+        }
     }
 
     template <typename T>
@@ -114,6 +124,13 @@ public:
         optional(item, [this](T& value) { this->value(value); });
     }
 
+    template <typename... T>
+    void alternative(std::variant<T...>& value)
+    {
+        m_writer.value(static_cast<uint8_t>(value.index()));
+        std::visit([this](auto& item) { protocol::argument(*this, item); }, value);
+    }
+
     // Writes the extensions the server knows; it drops the rest
     void chain(const void*& next)
     {
@@ -138,18 +155,6 @@ private:
 
     protocol::Writer& m_writer;
 };
-
-template <typename D>
-void encode(protocol::Writer& writer, const D* descriptor)
-{
-    writer.value(descriptor != nullptr);
-    if (!descriptor) {
-        return;
-    }
-    D copy = *descriptor;
-    Encoder encoder(writer);
-    protocol::serialize(encoder, copy);
-}
 
 } // namespace gfx::backend::remote::client
 

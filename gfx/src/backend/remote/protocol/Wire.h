@@ -9,12 +9,16 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
 namespace gfx::backend::remote::protocol {
 
-// Client to server: [uint32 payload size][uint16 command][uint32 request][payload]; request is 0 when no reply is awaited
+// Client to server: [uint32 payload size][uint16 command][uint32 request][arguments]; request is 0 when no reply is awaited.
+// Signatures.h gives each command's arguments
 enum class Command : uint16_t {
     CreateInstance = 1,
     InstanceDestroy,
@@ -130,12 +134,16 @@ enum class Command : uint16_t {
 
     DeviceCreateLink,
     DeviceLinkDestroy,
-    DeviceLinkTransfer,
+    DeviceLinkDownload,
+    DeviceLinkUpload,
+
+    // Not a command: one past the last
+    Count,
 };
 
 // Server to client: [uint32 payload size][uint8 kind][payload]
 enum class MessageKind : uint8_t {
-    Reply = 1, // The command's request, GfxResult, then the output when it succeeded; replies may come out of order
+    Reply = 1, // The command's request, GfxResult, then its outputs when it succeeded; replies may come out of order
     Error = 2, // Command, GfxResult of a command whose reply nobody awaits
     Log = 3, // GfxLogLevel, then the message the server logged while running the client's commands
 };
@@ -144,7 +152,7 @@ enum class MessageKind : uint8_t {
 inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
 
 // Raised when the protocol changes in a way the struct fields do not show
-inline constexpr uint32_t PROTOCOL_VERSION = 5;
+inline constexpr uint32_t PROTOCOL_VERSION = 6;
 
 inline constexpr size_t COMMAND_HEADER_SIZE = sizeof(uint32_t) + sizeof(Command) + sizeof(uint32_t);
 inline constexpr size_t MESSAGE_HEADER_SIZE = sizeof(uint32_t) + sizeof(MessageKind);
@@ -173,9 +181,9 @@ public:
     template <typename T>
     void value(const T& value)
     {
-        if constexpr (requires { writeValue(*this, value); }) {
+        if constexpr (std::is_pointer_v<T>) {
+        } else if constexpr (requires { writeValue(*this, value); }) {
             writeValue(*this, value);
-        } else if constexpr (std::is_pointer_v<T>) {
         } else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
             const WireScalar<T> scalar = value;
             bytes(&scalar, sizeof(scalar));
@@ -199,14 +207,16 @@ public:
 
     void bytes(void* out, size_t size);
     const uint8_t* view(size_t size);
+    // As Writer::string wrote it; empty for a null pointer or when the message ends first
+    std::optional<std::string_view> string();
 
     template <typename T>
     void value(T& value)
     {
-        if constexpr (requires { readValue(*this, value); }) {
-            readValue(*this, value);
-        } else if constexpr (std::is_pointer_v<T>) {
+        if constexpr (std::is_pointer_v<T>) {
             value = nullptr;
+        } else if constexpr (requires { readValue(*this, value); }) {
+            readValue(*this, value);
         } else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
             WireScalar<T> scalar{};
             bytes(&scalar, sizeof(scalar));
@@ -246,6 +256,41 @@ void writeValue(Writer& writer, const std::array<T, N>& items)
 template <typename T, size_t N>
 void readValue(Reader& reader, std::array<T, N>& items)
 {
+    for (T& item : items) {
+        reader.value(item);
+    }
+}
+
+inline void writeValue(Writer& writer, const std::string& text)
+{
+    writer.value(static_cast<uint32_t>(text.size()));
+    writer.bytes(text.data(), text.size());
+}
+
+inline void readValue(Reader& reader, std::string& text)
+{
+    text = reader.string().value_or(std::string_view());
+}
+
+template <typename T>
+void writeValue(Writer& writer, const std::vector<T>& items)
+{
+    writer.value(static_cast<uint32_t>(items.size()));
+    for (const T& item : items) {
+        writer.value(item);
+    }
+}
+
+// Each item takes at least a byte, so a longer count fails the reader
+template <typename T>
+void readValue(Reader& reader, std::vector<T>& items)
+{
+    const auto count = reader.value<uint32_t>();
+    if (count > reader.remaining()) {
+        reader.fail();
+        return;
+    }
+    items.resize(count);
     for (T& item : items) {
         reader.value(item);
     }

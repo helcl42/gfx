@@ -5,14 +5,17 @@
 #include "Server.h"
 
 #include "backend/remote/protocol/Serialization.h"
+#include "backend/remote/protocol/Signatures.h"
 #include "backend/remote/protocol/Wire.h"
 
 #include <gfx/gfx.h>
 
 #include <cstdint>
+#include <tuple>
+#include <type_traits>
 #include <utility>
 
-// What the server's source files share: helpers and the member templates that decode, create, destroy and answer
+// What the server's source files share: the member templates that read a command's arguments and run it
 namespace gfx::backend::remote::server {
 
 // Offscreen textures are never presented, so whatever the client meant for its window is left ready to copy
@@ -21,15 +24,11 @@ inline GfxTextureLayout offscreen(GfxTextureLayout layout)
     return layout == GFX_TEXTURE_LAYOUT_PRESENT_SRC ? GFX_TEXTURE_LAYOUT_TRANSFER_SRC : layout;
 }
 
-template <typename D>
-void adapt(D&)
+// The decoded descriptors live in the arena, so they can change
+inline void adapt(const GfxRenderPassDescriptor* descriptor)
 {
-}
-
-inline void adapt(GfxRenderPassDescriptor& descriptor)
-{
-    for (uint32_t i = 0; i < descriptor.colorAttachmentCount; ++i) {
-        auto& attachment = const_cast<GfxRenderPassColorAttachment&>(descriptor.colorAttachments[i]);
+    for (uint32_t i = 0; descriptor && i < descriptor->colorAttachmentCount; ++i) {
+        auto& attachment = const_cast<GfxRenderPassColorAttachment&>(descriptor->colorAttachments[i]);
         attachment.target.finalLayout = offscreen(attachment.target.finalLayout);
         if (attachment.resolveTarget) {
             auto& resolve = const_cast<GfxRenderPassColorAttachmentTarget&>(*attachment.resolveTarget);
@@ -38,13 +37,18 @@ inline void adapt(GfxRenderPassDescriptor& descriptor)
     }
 }
 
-inline void adapt(GfxPipelineBarrierDescriptor& descriptor)
+inline void adapt(const GfxPipelineBarrierDescriptor* descriptor)
 {
-    for (uint32_t i = 0; i < descriptor.textureBarrierCount; ++i) {
-        auto& barrier = const_cast<GfxTextureBarrier&>(descriptor.textureBarriers[i]);
+    for (uint32_t i = 0; descriptor && i < descriptor->textureBarrierCount; ++i) {
+        auto& barrier = const_cast<GfxTextureBarrier&>(descriptor->textureBarriers[i]);
         barrier.oldLayout = offscreen(barrier.oldLayout);
         barrier.newLayout = offscreen(barrier.newLayout);
     }
+}
+
+template <typename T>
+void adapt(const T&)
+{
 }
 
 // A pass encoder's end is its destruction
@@ -68,47 +72,88 @@ inline GfxResult destroyObject(GfxFence object) { return gfxFenceDestroy(object)
 inline GfxResult destroyObject(GfxSemaphore object) { return gfxSemaphoreDestroy(object); }
 inline GfxResult destroyObject(GfxQuerySet object) { return gfxQuerySetDestroy(object); }
 
-template <typename H>
-H Server::object(protocol::Reader& reader) const
-{
-    return m_objects.get<H>(reader.value<uint64_t>());
-}
+// A command's argument as the server holds it while the command runs
+template <typename P>
+struct Slot {
+    P value{};
 
-template <typename D>
-bool Server::decode(protocol::Reader& reader, D& descriptor, const D*& decoded)
+    void read(Decoder& decoder) { protocol::argument(decoder, value); }
+    void write(protocol::Writer&) const {}
+    P get() const { return value; }
+};
+
+// An output holds what the call writes, which the reply carries back
+template <protocol::Output P>
+struct Slot<P> {
+    std::remove_pointer_t<P> value{};
+
+    void read(Decoder&) {}
+    void write(protocol::Writer& writer) const { writer.value(value); }
+    P get() { return &value; }
+};
+
+template <typename Parameters>
+struct Slots;
+
+template <typename... P>
+struct Slots<std::tuple<P...>> {
+    using Type = std::tuple<Slot<P>...>;
+};
+
+template <protocol::Command C, typename Handler>
+void Server::serve(protocol::Reader& reader, Handler handler)
 {
-    decoded = nullptr;
-    if (!reader.value<bool>()) {
-        return reader.ok();
-    }
+    typename Slots<typename protocol::Signature<C>::Parameters>::Type slots;
     Decoder decoder(reader, m_arena, m_objects);
-    protocol::serialize(decoder, descriptor);
+    std::apply([&](auto&... slot) { (slot.read(decoder), ...); }, slots);
+    // A command cut short never runs; the session ends with it
     if (!reader.ok()) {
-        return false;
+        return;
     }
     if (decoder.unknown()) {
         check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
-        return false;
-    }
-    adapt(descriptor);
-    decoded = &descriptor;
-    return true;
-}
-
-template <typename Parent, typename D, typename H>
-void Server::create(protocol::Reader& reader, GfxResult (*function)(Parent, const D*, H*))
-{
-    const auto parentId = reader.value<uint64_t>();
-    const auto id = reader.value<uint64_t>();
-    D descriptor{};
-    const D* decoded = nullptr;
-    if (!decode(reader, descriptor, decoded)) {
         return;
     }
-    H handle = nullptr;
-    if (check(function(m_objects.get<Parent>(parentId), decoded, &handle))) {
-        m_objects.put(id, parentId, handle, [handle] { destroyObject(handle); });
+    std::apply([](auto&... slot) { (adapt(slot.value), ...); }, slots);
+
+    const auto run = [&] {
+        return std::apply([&](auto&... slot) {
+            if constexpr (std::is_member_function_pointer_v<Handler>) {
+                return (this->*handler)(slot.get()...);
+            } else {
+                return handler(slot.get()...);
+            }
+        },
+            slots);
+    };
+    if constexpr (std::is_void_v<decltype(run())>) {
+        run();
+    } else if (m_request != 0) {
+        reply(run(), [&](protocol::Writer& writer) { std::apply([&](auto&... slot) { (slot.write(writer), ...); }, slots); });
+    } else {
+        check(run());
     }
+}
+
+template <protocol::Command C>
+bool Server::runBySignature(protocol::Reader& reader)
+{
+    using Signature = protocol::Signature<C>;
+    if constexpr (requires { Signature::run; }) {
+        serve<C>(reader, Signature::run);
+    } else if constexpr (requires { Signature::create; }) {
+        serve<C>(reader, [this](uint64_t parentId, uint64_t id, typename Signature::Descriptor descriptor) {
+            typename Signature::Created object = nullptr;
+            if (check(Signature::create(m_objects.get<typename Signature::Parent>(parentId), descriptor, &object))) {
+                m_objects.put(id, parentId, object, [object] { destroyObject(object); });
+            }
+        });
+    } else if constexpr (requires { typename Signature::Destroyed; }) {
+        serve<C>(reader, [this](uint64_t id) { destroy<typename Signature::Destroyed>(id); });
+    } else {
+        return false;
+    }
+    return true;
 }
 
 template <typename H>
@@ -117,17 +162,6 @@ void Server::destroy(uint64_t id)
     const auto handle = m_objects.get<H>(id);
     m_objects.erase(id);
     check(destroyObject(handle));
-}
-
-template <typename D>
-void Server::record(protocol::Reader& reader, GfxResult (*function)(GfxCommandEncoder, const D*))
-{
-    const auto encoder = object<GfxCommandEncoder>(reader);
-    D descriptor{};
-    const D* decoded = nullptr;
-    if (decode(reader, descriptor, decoded)) {
-        check(function(encoder, decoded));
-    }
 }
 
 template <typename F>

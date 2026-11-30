@@ -13,9 +13,9 @@ GfxResult CommandComponent::deviceCreateCommandEncoder(GfxDevice device, const G
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::CommandEncoder>(protocol::Command::DeviceCreateCommandEncoder, device, descriptor, outEncoder);
+    const GfxResult result = client::create<protocol::Command::DeviceCreateCommandEncoder, client::CommandEncoder>(device, descriptor, outEncoder);
     if (result == GFX_RESULT_SUCCESS) {
-        client::toObject<client::CommandEncoder>(*outEncoder)->queueFamily = descriptor->queue ? client::toObject<client::Queue>(descriptor->queue)->info.queueFamilyIndex : client::toObject<client::Device>(device)->defaultQueueFamily;
+        client::toObject<client::CommandEncoder>(*outEncoder)->queueFamily = descriptor->queue ? client::toObject<client::Queue>(descriptor->queue)->info.queueFamilyIndex : client::toObject<client::Device>(device)->traits.defaultQueueFamily;
     }
     return result;
 }
@@ -27,7 +27,7 @@ GfxResult CommandComponent::deviceCreateRenderBundleCommandEncoder(GfxDevice dev
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::CommandEncoder>(protocol::Command::DeviceCreateRenderBundleCommandEncoder, device, descriptor, outEncoder);
+    const GfxResult result = client::create<protocol::Command::DeviceCreateRenderBundleCommandEncoder, client::CommandEncoder>(device, descriptor, outEncoder);
     if (result == GFX_RESULT_SUCCESS) {
         client::toObject<client::CommandEncoder>(*outEncoder)->bundle = true;
     }
@@ -41,7 +41,7 @@ GfxResult CommandComponent::commandEncoderDestroy(GfxCommandEncoder commandEncod
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::CommandEncoderDestroy, commandEncoder);
+    return client::destroy<protocol::Command::CommandEncoderDestroy>(commandEncoder);
 }
 
 GfxResult CommandComponent::commandEncoderBeginRenderPass(GfxCommandEncoder commandEncoder, const GfxRenderPassBeginDescriptor* beginDescriptor, GfxRenderPassEncoder* outRenderPass) const
@@ -51,7 +51,7 @@ GfxResult CommandComponent::commandEncoderBeginRenderPass(GfxCommandEncoder comm
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::RenderPassEncoder>(protocol::Command::CommandEncoderBeginRenderPass, commandEncoder, beginDescriptor, outRenderPass);
+    const GfxResult result = client::create<protocol::Command::CommandEncoderBeginRenderPass, client::RenderPassEncoder>(commandEncoder, beginDescriptor, outRenderPass);
     if (result == GFX_RESULT_SUCCESS) {
         client::toObject<client::RenderPassEncoder>(*outRenderPass)->occlusionQuerySetId = client::objectId(beginDescriptor->occlusionQuerySet);
     }
@@ -65,7 +65,7 @@ GfxResult CommandComponent::commandEncoderBeginComputePass(GfxCommandEncoder com
         return validationResult;
     }
 
-    return client::create(protocol::Command::CommandEncoderBeginComputePass, commandEncoder, beginDescriptor, outComputePass);
+    return client::create<protocol::Command::CommandEncoderBeginComputePass>(commandEncoder, beginDescriptor, outComputePass);
 }
 
 GfxResult CommandComponent::commandEncoderCopyBufferToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor) const
@@ -75,7 +75,7 @@ GfxResult CommandComponent::commandEncoderCopyBufferToBuffer(GfxCommandEncoder c
         return validationResult;
     }
 
-    return client::record(protocol::Command::CommandEncoderCopyBufferToBuffer, commandEncoder, descriptor);
+    return client::send<protocol::Command::CommandEncoderCopyBufferToBuffer>(commandEncoder, descriptor);
 }
 
 GfxResult CommandComponent::commandEncoderCopyBufferToTexture(GfxCommandEncoder commandEncoder, const GfxCopyBufferToTextureDescriptor* descriptor) const
@@ -85,7 +85,7 @@ GfxResult CommandComponent::commandEncoderCopyBufferToTexture(GfxCommandEncoder 
         return validationResult;
     }
 
-    return client::record(protocol::Command::CommandEncoderCopyBufferToTexture, commandEncoder, descriptor);
+    return client::send<protocol::Command::CommandEncoderCopyBufferToTexture>(commandEncoder, descriptor);
 }
 
 GfxResult CommandComponent::commandEncoderCopyTextureToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyTextureToBufferDescriptor* descriptor) const
@@ -95,7 +95,7 @@ GfxResult CommandComponent::commandEncoderCopyTextureToBuffer(GfxCommandEncoder 
         return validationResult;
     }
 
-    return client::record(protocol::Command::CommandEncoderCopyTextureToBuffer, commandEncoder, descriptor);
+    return client::send<protocol::Command::CommandEncoderCopyTextureToBuffer>(commandEncoder, descriptor);
 }
 
 GfxResult CommandComponent::commandEncoderCopyTextureToTexture(GfxCommandEncoder commandEncoder, const GfxCopyTextureToTextureDescriptor* descriptor) const
@@ -105,7 +105,7 @@ GfxResult CommandComponent::commandEncoderCopyTextureToTexture(GfxCommandEncoder
         return validationResult;
     }
 
-    return client::record(protocol::Command::CommandEncoderCopyTextureToTexture, commandEncoder, descriptor);
+    return client::send<protocol::Command::CommandEncoderCopyTextureToTexture>(commandEncoder, descriptor);
 }
 
 GfxResult CommandComponent::commandEncoderBlitTextureToTexture(GfxCommandEncoder commandEncoder, const GfxBlitTextureToTextureDescriptor* descriptor) const
@@ -115,7 +115,7 @@ GfxResult CommandComponent::commandEncoderBlitTextureToTexture(GfxCommandEncoder
         return validationResult;
     }
 
-    return client::record(protocol::Command::CommandEncoderBlitTextureToTexture, commandEncoder, descriptor);
+    return client::send<protocol::Command::CommandEncoderBlitTextureToTexture>(commandEncoder, descriptor);
 }
 
 GfxResult CommandComponent::commandEncoderPipelineBarrier(GfxCommandEncoder commandEncoder, const GfxPipelineBarrierDescriptor* descriptor) const
@@ -125,7 +125,7 @@ GfxResult CommandComponent::commandEncoderPipelineBarrier(GfxCommandEncoder comm
         return validationResult;
     }
 
-    return client::record(protocol::Command::CommandEncoderPipelineBarrier, commandEncoder, descriptor);
+    return client::send<protocol::Command::CommandEncoderPipelineBarrier>(commandEncoder, descriptor);
 }
 
 GfxResult CommandComponent::commandEncoderGenerateMipmaps(GfxCommandEncoder commandEncoder, GfxTexture texture) const
@@ -135,7 +135,7 @@ GfxResult CommandComponent::commandEncoderGenerateMipmaps(GfxCommandEncoder comm
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderGenerateMipmaps, commandEncoder, client::objectId(texture));
+    return client::send<protocol::Command::CommandEncoderGenerateMipmaps>(commandEncoder, texture);
 }
 
 GfxResult CommandComponent::commandEncoderGenerateMipmapsRange(GfxCommandEncoder commandEncoder, GfxTexture texture, uint32_t baseMipLevel, uint32_t levelCount) const
@@ -145,7 +145,7 @@ GfxResult CommandComponent::commandEncoderGenerateMipmapsRange(GfxCommandEncoder
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderGenerateMipmapsRange, commandEncoder, client::objectId(texture), baseMipLevel, levelCount);
+    return client::send<protocol::Command::CommandEncoderGenerateMipmapsRange>(commandEncoder, texture, baseMipLevel, levelCount);
 }
 
 GfxResult CommandComponent::commandEncoderWriteTimestamp(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, uint32_t queryIndex) const
@@ -155,7 +155,7 @@ GfxResult CommandComponent::commandEncoderWriteTimestamp(GfxCommandEncoder comma
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderWriteTimestamp, commandEncoder, client::objectId(querySet), queryIndex);
+    return client::send<protocol::Command::CommandEncoderWriteTimestamp>(commandEncoder, querySet, queryIndex);
 }
 
 GfxResult CommandComponent::commandEncoderResetQuerySet(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, uint32_t firstQuery, uint32_t queryCount) const
@@ -165,7 +165,7 @@ GfxResult CommandComponent::commandEncoderResetQuerySet(GfxCommandEncoder comman
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderResetQuerySet, commandEncoder, client::objectId(querySet), firstQuery, queryCount);
+    return client::send<protocol::Command::CommandEncoderResetQuerySet>(commandEncoder, querySet, firstQuery, queryCount);
 }
 
 GfxResult CommandComponent::commandEncoderResolveQuerySet(GfxCommandEncoder commandEncoder, GfxQuerySet querySet, uint32_t firstQuery, uint32_t queryCount, GfxBuffer destinationBuffer, uint64_t destinationOffset) const
@@ -175,7 +175,7 @@ GfxResult CommandComponent::commandEncoderResolveQuerySet(GfxCommandEncoder comm
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderResolveQuerySet, commandEncoder, client::objectId(querySet), firstQuery, queryCount, client::objectId(destinationBuffer), destinationOffset);
+    return client::send<protocol::Command::CommandEncoderResolveQuerySet>(commandEncoder, querySet, firstQuery, queryCount, destinationBuffer, destinationOffset);
 }
 
 GfxResult CommandComponent::commandEncoderEnd(GfxCommandEncoder commandEncoder) const
@@ -185,7 +185,7 @@ GfxResult CommandComponent::commandEncoderEnd(GfxCommandEncoder commandEncoder) 
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderEnd, commandEncoder);
+    return client::send<protocol::Command::CommandEncoderEnd>(commandEncoder);
 }
 
 GfxResult CommandComponent::commandEncoderBegin(GfxCommandEncoder commandEncoder) const
@@ -195,7 +195,7 @@ GfxResult CommandComponent::commandEncoderBegin(GfxCommandEncoder commandEncoder
         return validationResult;
     }
 
-    return client::send(protocol::Command::CommandEncoderBegin, commandEncoder);
+    return client::send<protocol::Command::CommandEncoderBegin>(commandEncoder);
 }
 
 // RenderPassEncoder functions
@@ -206,7 +206,7 @@ GfxResult CommandComponent::renderPassEncoderSetPipeline(GfxRenderPassEncoder re
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetPipeline, renderPassEncoder, client::objectId(pipeline));
+    return client::send<protocol::Command::RenderPassEncoderSetPipeline>(renderPassEncoder, pipeline);
 }
 
 GfxResult CommandComponent::renderPassEncoderSetBindGroup(GfxRenderPassEncoder renderPassEncoder, uint32_t index, GfxBindGroup bindGroup, const uint32_t* dynamicOffsets, uint32_t dynamicOffsetCount) const
@@ -216,13 +216,7 @@ GfxResult CommandComponent::renderPassEncoderSetBindGroup(GfxRenderPassEncoder r
         return validationResult;
     }
 
-    client::Object* object = client::toObject(renderPassEncoder);
-    return object->connection.post(protocol::Command::RenderPassEncoderSetBindGroup, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(index);
-        writer.value(client::objectId(bindGroup));
-        client::writeValues(writer, dynamicOffsets, dynamicOffsetCount);
-    });
+    return client::send<protocol::Command::RenderPassEncoderSetBindGroup>(renderPassEncoder, index, bindGroup, protocol::List<uint32_t>{ dynamicOffsets, dynamicOffsetCount });
 }
 
 GfxResult CommandComponent::renderPassEncoderSetVertexBuffer(GfxRenderPassEncoder renderPassEncoder, uint32_t slot, GfxBuffer buffer, uint64_t offset, uint64_t size) const
@@ -232,7 +226,7 @@ GfxResult CommandComponent::renderPassEncoderSetVertexBuffer(GfxRenderPassEncode
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetVertexBuffer, renderPassEncoder, slot, client::objectId(buffer), offset, size);
+    return client::send<protocol::Command::RenderPassEncoderSetVertexBuffer>(renderPassEncoder, slot, buffer, offset, size);
 }
 
 GfxResult CommandComponent::renderPassEncoderSetIndexBuffer(GfxRenderPassEncoder renderPassEncoder, GfxBuffer buffer, GfxIndexFormat format, uint64_t offset, uint64_t size) const
@@ -242,7 +236,7 @@ GfxResult CommandComponent::renderPassEncoderSetIndexBuffer(GfxRenderPassEncoder
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetIndexBuffer, renderPassEncoder, client::objectId(buffer), format, offset, size);
+    return client::send<protocol::Command::RenderPassEncoderSetIndexBuffer>(renderPassEncoder, buffer, format, offset, size);
 }
 
 GfxResult CommandComponent::renderPassEncoderSetViewport(GfxRenderPassEncoder renderPassEncoder, const GfxViewport* viewport) const
@@ -252,7 +246,7 @@ GfxResult CommandComponent::renderPassEncoderSetViewport(GfxRenderPassEncoder re
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetViewport, renderPassEncoder, *viewport);
+    return client::send<protocol::Command::RenderPassEncoderSetViewport>(renderPassEncoder, viewport);
 }
 
 GfxResult CommandComponent::renderPassEncoderSetScissorRect(GfxRenderPassEncoder renderPassEncoder, const GfxScissorRect* scissor) const
@@ -262,7 +256,7 @@ GfxResult CommandComponent::renderPassEncoderSetScissorRect(GfxRenderPassEncoder
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetScissorRect, renderPassEncoder, *scissor);
+    return client::send<protocol::Command::RenderPassEncoderSetScissorRect>(renderPassEncoder, scissor);
 }
 
 GfxResult CommandComponent::renderPassEncoderSetBlendConstant(GfxRenderPassEncoder renderPassEncoder, const GfxColor* color) const
@@ -272,7 +266,7 @@ GfxResult CommandComponent::renderPassEncoderSetBlendConstant(GfxRenderPassEncod
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetBlendConstant, renderPassEncoder, *color);
+    return client::send<protocol::Command::RenderPassEncoderSetBlendConstant>(renderPassEncoder, color);
 }
 
 GfxResult CommandComponent::renderPassEncoderSetStencilReference(GfxRenderPassEncoder renderPassEncoder, uint32_t reference) const
@@ -282,7 +276,7 @@ GfxResult CommandComponent::renderPassEncoderSetStencilReference(GfxRenderPassEn
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderSetStencilReference, renderPassEncoder, reference);
+    return client::send<protocol::Command::RenderPassEncoderSetStencilReference>(renderPassEncoder, reference);
 }
 
 GfxResult CommandComponent::renderPassEncoderDraw(GfxRenderPassEncoder renderPassEncoder, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) const
@@ -292,7 +286,7 @@ GfxResult CommandComponent::renderPassEncoderDraw(GfxRenderPassEncoder renderPas
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderDraw, renderPassEncoder, vertexCount, instanceCount, firstVertex, firstInstance);
+    return client::send<protocol::Command::RenderPassEncoderDraw>(renderPassEncoder, vertexCount, instanceCount, firstVertex, firstInstance);
 }
 
 GfxResult CommandComponent::renderPassEncoderDrawIndexed(GfxRenderPassEncoder renderPassEncoder, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t baseVertex, uint32_t firstInstance) const
@@ -302,7 +296,7 @@ GfxResult CommandComponent::renderPassEncoderDrawIndexed(GfxRenderPassEncoder re
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderDrawIndexed, renderPassEncoder, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+    return client::send<protocol::Command::RenderPassEncoderDrawIndexed>(renderPassEncoder, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
 }
 
 GfxResult CommandComponent::renderPassEncoderDrawIndirect(GfxRenderPassEncoder renderPassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const
@@ -312,7 +306,7 @@ GfxResult CommandComponent::renderPassEncoderDrawIndirect(GfxRenderPassEncoder r
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderDrawIndirect, renderPassEncoder, client::objectId(indirectBuffer), indirectOffset);
+    return client::send<protocol::Command::RenderPassEncoderDrawIndirect>(renderPassEncoder, indirectBuffer, indirectOffset);
 }
 
 GfxResult CommandComponent::renderPassEncoderDrawIndexedIndirect(GfxRenderPassEncoder renderPassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const
@@ -322,7 +316,7 @@ GfxResult CommandComponent::renderPassEncoderDrawIndexedIndirect(GfxRenderPassEn
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderDrawIndexedIndirect, renderPassEncoder, client::objectId(indirectBuffer), indirectOffset);
+    return client::send<protocol::Command::RenderPassEncoderDrawIndexedIndirect>(renderPassEncoder, indirectBuffer, indirectOffset);
 }
 
 GfxResult CommandComponent::renderPassEncoderBeginOcclusionQuery(GfxRenderPassEncoder renderPassEncoder, GfxQuerySet querySet, uint32_t queryIndex) const
@@ -332,7 +326,7 @@ GfxResult CommandComponent::renderPassEncoderBeginOcclusionQuery(GfxRenderPassEn
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderBeginOcclusionQuery, renderPassEncoder, client::objectId(querySet), queryIndex);
+    return client::send<protocol::Command::RenderPassEncoderBeginOcclusionQuery>(renderPassEncoder, querySet, queryIndex);
 }
 
 GfxResult CommandComponent::renderPassEncoderEndOcclusionQuery(GfxRenderPassEncoder renderPassEncoder) const
@@ -342,7 +336,7 @@ GfxResult CommandComponent::renderPassEncoderEndOcclusionQuery(GfxRenderPassEnco
         return validationResult;
     }
 
-    return client::send(protocol::Command::RenderPassEncoderEndOcclusionQuery, renderPassEncoder);
+    return client::send<protocol::Command::RenderPassEncoderEndOcclusionQuery>(renderPassEncoder);
 }
 
 GfxResult CommandComponent::renderPassEncoderEnd(GfxRenderPassEncoder renderPassEncoder) const
@@ -352,7 +346,7 @@ GfxResult CommandComponent::renderPassEncoderEnd(GfxRenderPassEncoder renderPass
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::RenderPassEncoderEnd, renderPassEncoder);
+    return client::destroy<protocol::Command::RenderPassEncoderEnd>(renderPassEncoder);
 }
 
 GfxResult CommandComponent::renderPassEncoderExecuteBundles(GfxRenderPassEncoder renderPassEncoder, const GfxCommandEncoder* bundleEncoders, uint32_t bundleCount) const
@@ -362,11 +356,7 @@ GfxResult CommandComponent::renderPassEncoderExecuteBundles(GfxRenderPassEncoder
         return validationResult;
     }
 
-    client::Object* object = client::toObject(renderPassEncoder);
-    return object->connection.post(protocol::Command::RenderPassEncoderExecuteBundles, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        client::writeHandles(writer, bundleEncoders, bundleCount);
-    });
+    return client::send<protocol::Command::RenderPassEncoderExecuteBundles>(renderPassEncoder, protocol::List<GfxCommandEncoder>{ bundleEncoders, bundleCount });
 }
 
 // ComputePassEncoder functions
@@ -377,7 +367,7 @@ GfxResult CommandComponent::computePassEncoderSetPipeline(GfxComputePassEncoder 
         return validationResult;
     }
 
-    return client::send(protocol::Command::ComputePassEncoderSetPipeline, computePassEncoder, client::objectId(pipeline));
+    return client::send<protocol::Command::ComputePassEncoderSetPipeline>(computePassEncoder, pipeline);
 }
 
 GfxResult CommandComponent::computePassEncoderSetBindGroup(GfxComputePassEncoder computePassEncoder, uint32_t index, GfxBindGroup bindGroup, const uint32_t* dynamicOffsets, uint32_t dynamicOffsetCount) const
@@ -387,13 +377,7 @@ GfxResult CommandComponent::computePassEncoderSetBindGroup(GfxComputePassEncoder
         return validationResult;
     }
 
-    client::Object* object = client::toObject(computePassEncoder);
-    return object->connection.post(protocol::Command::ComputePassEncoderSetBindGroup, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(index);
-        writer.value(client::objectId(bindGroup));
-        client::writeValues(writer, dynamicOffsets, dynamicOffsetCount);
-    });
+    return client::send<protocol::Command::ComputePassEncoderSetBindGroup>(computePassEncoder, index, bindGroup, protocol::List<uint32_t>{ dynamicOffsets, dynamicOffsetCount });
 }
 
 GfxResult CommandComponent::computePassEncoderDispatch(GfxComputePassEncoder computePassEncoder, uint32_t workgroupCountX, uint32_t workgroupCountY, uint32_t workgroupCountZ) const
@@ -403,7 +387,7 @@ GfxResult CommandComponent::computePassEncoderDispatch(GfxComputePassEncoder com
         return validationResult;
     }
 
-    return client::send(protocol::Command::ComputePassEncoderDispatch, computePassEncoder, workgroupCountX, workgroupCountY, workgroupCountZ);
+    return client::send<protocol::Command::ComputePassEncoderDispatch>(computePassEncoder, workgroupCountX, workgroupCountY, workgroupCountZ);
 }
 
 GfxResult CommandComponent::computePassEncoderDispatchIndirect(GfxComputePassEncoder computePassEncoder, GfxBuffer indirectBuffer, uint64_t indirectOffset) const
@@ -413,7 +397,7 @@ GfxResult CommandComponent::computePassEncoderDispatchIndirect(GfxComputePassEnc
         return validationResult;
     }
 
-    return client::send(protocol::Command::ComputePassEncoderDispatchIndirect, computePassEncoder, client::objectId(indirectBuffer), indirectOffset);
+    return client::send<protocol::Command::ComputePassEncoderDispatchIndirect>(computePassEncoder, indirectBuffer, indirectOffset);
 }
 
 GfxResult CommandComponent::computePassEncoderEnd(GfxComputePassEncoder computePassEncoder) const
@@ -423,7 +407,7 @@ GfxResult CommandComponent::computePassEncoderEnd(GfxComputePassEncoder computeP
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::ComputePassEncoderEnd, computePassEncoder);
+    return client::destroy<protocol::Command::ComputePassEncoderEnd>(computePassEncoder);
 }
 
 } // namespace gfx::backend::remote::component

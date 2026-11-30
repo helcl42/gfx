@@ -1,31 +1,12 @@
 #include "Link.h"
 
-#include "Encoder.h"
+#include "Calls.h"
 #include "Objects.h"
 
 #include <limits>
-#include <variant>
+#include <span>
 
 namespace gfx::backend::remote::client {
-
-namespace {
-
-    void writeSemaphores(protocol::Writer& writer, const GfxSemaphore* semaphores, const uint64_t* values, uint32_t count)
-    {
-        writer.value(count);
-        Encoder encoder(writer);
-        encoder.handles(semaphores, count);
-        encoder.optionalValues(values, count);
-    }
-
-    // The server side's step; the server fills in its staging buffer
-    void writeStep(protocol::Writer& writer, const gfx::link::Step& step)
-    {
-        writer.value(static_cast<uint8_t>(step.index()));
-        std::visit([&](const auto& copy) { encode(writer, &copy); }, step);
-    }
-
-} // namespace
 
 Link::Link(Connection& connection)
     : m_connection(connection)
@@ -61,16 +42,9 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
         return result;
     }
 
-    result = link->m_connection.post(protocol::Command::DeviceCreateLink, [&](protocol::Writer& writer) {
-        writer.value(device->id);
-        writer.value(link->m_id);
-        writer.value(download);
-        writer.value(objectId(remote.queue));
-        writer.value(encoding);
-        writer.value(info.plan.size);
-        writer.value(info.transfersInFlight);
-        writeStep(writer, download ? info.plan.read : info.plan.write);
-    });
+    // The server's step; the server fills in its staging buffer
+    result = send<protocol::Command::DeviceCreateLink>(link->m_connection, device->id, link->m_id, download, remote.queue, encoding, info.plan.size, info.transfersInFlight,
+        download ? info.plan.read : info.plan.write);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -80,7 +54,7 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
 
 Link::~Link()
 {
-    m_connection.post(protocol::Command::DeviceLinkDestroy, [&](protocol::Writer& writer) { writer.value(m_id); });
+    send<protocol::Command::DeviceLinkDestroy>(m_connection, m_id);
 }
 
 GfxResult Link::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
@@ -90,19 +64,14 @@ GfxResult Link::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
 
 GfxResult Link::download(const GfxDeviceLinkTransferDescriptor& descriptor)
 {
-    const GfxResult result = m_connection.call(
-        protocol::Command::DeviceLinkTransfer,
-        [&](protocol::Writer& writer) {
-            writer.value(m_id);
-            writeSemaphores(writer, descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount);
-        },
-        [&](protocol::Reader& reader) {
-            const size_t size = reader.remaining();
-            const uint8_t* encoded = reader.view(size);
-            if (!m_decoder->decode(encoded, size, m_bytes.data())) {
-                reader.fail();
-            }
-        });
+    const uint32_t read = request<protocol::Command::DeviceLinkDownload>(m_connection, m_id, gfx::link::Semaphores{ descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount });
+    const GfxResult result = m_connection.collect(read, [&](protocol::Reader& reader) {
+        const size_t size = reader.remaining();
+        const uint8_t* encoded = reader.view(size);
+        if (!m_decoder->decode(encoded, size, m_bytes.data())) {
+            reader.fail();
+        }
+    });
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -126,14 +95,10 @@ GfxResult Link::upload(const GfxDeviceLinkTransferDescriptor& descriptor)
     // Before release: an encoding may return the mapped bytes
     if (result == GFX_RESULT_SUCCESS) {
         const std::span<const uint8_t> encoded = m_encoder->encode(bytes);
-        result = m_connection.post(protocol::Command::DeviceLinkTransfer, [&](protocol::Writer& writer) {
-            writer.value(m_id);
-            writeSemaphores(writer, descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount);
-            writeSemaphores(writer, descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount);
-            writer.value(objectId(descriptor.signalFence));
-            writer.value(uint64_t{ encoded.size() });
-            writer.bytes(encoded.data(), encoded.size());
-        });
+        result = send<protocol::Command::DeviceLinkUpload>(m_connection, m_id,
+            gfx::link::Semaphores{ descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount },
+            gfx::link::Semaphores{ descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount }, descriptor.signalFence,
+            protocol::Bytes{ encoded.data(), encoded.size() });
     }
     const GfxResult released = m_source->release(readback);
     return result == GFX_RESULT_SUCCESS ? released : result;
