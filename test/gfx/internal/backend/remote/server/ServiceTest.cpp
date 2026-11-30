@@ -8,9 +8,18 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace {
+
+// The one this machine runs: GFX_REMOTE_BACKEND tells it where Vulkan has no driver, as on the Windows CI
+GfxBackend serverBackend()
+{
+    const char* name = std::getenv("GFX_REMOTE_BACKEND");
+    return name && std::strcmp(name, "webgpu") == 0 ? GFX_BACKEND_WEBGPU : GFX_BACKEND_AUTO;
+}
 
 // Reads whatever the server still sent, until the stream ends
 void readToTheEnd(gfx::backend::remote::transport::Transport& stream)
@@ -108,7 +117,7 @@ TEST_F(RemoteInstanceTest, ConnectsOnlyWithTheServersToken)
 {
     const GfxRemoteServerDescriptor serverDescriptor = {
         .sType = GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR,
-        .backend = GFX_BACKEND_AUTO,
+        .backend = serverBackend(),
         .address = "127.0.0.1:47387",
         .token = "secret",
     };
