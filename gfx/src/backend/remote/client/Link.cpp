@@ -19,24 +19,27 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
     const gfx::link::Side& remote = download ? info.source : info.destination;
     const gfx::link::Side& local = download ? info.destination : info.source;
     codec::FrameEncoding encoding{};
-    if (!codec::linkFrameEncoding(info.encoding, encoding) || info.plan.size > std::numeric_limits<uint32_t>::max()) {
+    if (!codec::toFrameEncoding(info.encoding, encoding) || info.plan.size > std::numeric_limits<uint32_t>::max()) {
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
-    // The codecs take the bytes as one row
     const auto size = static_cast<uint32_t>(info.plan.size);
-    const codec::FrameLayout layout{ size, 1, size, GFX_FORMAT_UNDEFINED };
+    const codec::FrameLayout layout = codec::linkLayout(size);
 
     auto* device = toObject<Device>(remote.device);
     std::unique_ptr<Link> link(new Link(device->connection));
-    GfxResult result = GFX_RESULT_SUCCESS;
+    GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     if (download) {
         link->m_decoder = codec::createFrameDecoder(encoding, layout);
         link->m_bytes.resize(size);
-        result = gfx::link::Destination::create(local, info.plan.write, size, info.transfersInFlight, link->m_destination);
+        if (link->m_decoder) {
+            result = gfx::link::Destination::create(local, info.plan.write, size, info.transfersInFlight, link->m_destination);
+        }
     } else {
         link->m_encoder = codec::createFrameEncoder(encoding, layout);
         // One readback buffer: each upload waits for its read
-        result = gfx::link::Source::create(local, info.plan.read, size, 1, link->m_source);
+        if (link->m_encoder) {
+            result = gfx::link::Source::create(local, info.plan.read, size, 1, link->m_source);
+        }
     }
     if (result != GFX_RESULT_SUCCESS) {
         return result;
@@ -65,13 +68,7 @@ GfxResult Link::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
 GfxResult Link::download(const GfxDeviceLinkTransferDescriptor& descriptor)
 {
     const uint32_t read = request<protocol::Command::DeviceLinkDownload>(m_connection, m_id, gfx::link::Semaphores{ descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount });
-    const GfxResult result = m_connection.collect(read, [&](protocol::Reader& reader) {
-        const size_t size = reader.remaining();
-        const uint8_t* encoded = reader.view(size);
-        if (!m_decoder->decode(encoded, size, m_bytes.data())) {
-            reader.fail();
-        }
-    });
+    const GfxResult result = m_connection.receiveEncoded(read, *m_decoder, m_bytes.data());
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }

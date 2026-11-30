@@ -17,7 +17,7 @@ namespace gfx::backend::remote::component {
 namespace {
 
     // GFX_REMOTE_STATS logs the presents of each second
-    void count(client::Swapchain& swapchain, std::chrono::steady_clock::duration blocked, uint32_t frames, uint64_t encodedBytes)
+    void count(client::Swapchain& swapchain, std::chrono::steady_clock::duration blocked, uint32_t frames)
     {
         static const bool enabled = std::getenv("GFX_REMOTE_STATS") != nullptr;
         if (!enabled) {
@@ -27,7 +27,6 @@ namespace {
         ++statistics.presents;
         statistics.frames += frames;
         statistics.frameBytes += uint64_t{ frames } * swapchain.frame.size();
-        statistics.encodedBytes += encodedBytes;
         statistics.blocked += blocked;
 
         const auto now = std::chrono::steady_clock::now();
@@ -37,30 +36,22 @@ namespace {
         }
         const client::Traffic traffic = swapchain.connection.traffic();
         const double presents = statistics.presents;
-        common::Logger::instance().logInfo("remote: {:.1f} fps, present blocks {:.1f} ms, down {:.2f} MB/s (frames encoded to {:.1f}%), up {:.2f} MB/s, {:.1f} calls per frame",
+        common::Logger::instance().logInfo("remote: {:.1f} fps, present blocks {:.1f} ms, down {:.2f} MB/s ({:.1f}% of the raw frames), up {:.2f} MB/s, {:.1f} calls per frame",
             statistics.frames / seconds,
             std::chrono::duration<double, std::milli>(statistics.blocked).count() / presents,
             (traffic.received - statistics.traffic.received) / seconds / 1e6,
-            100.0 * statistics.encodedBytes / statistics.frameBytes,
+            100.0 * (traffic.received - statistics.traffic.received) / statistics.frameBytes,
             (traffic.sent - statistics.traffic.sent) / seconds / 1e6,
             (traffic.calls - statistics.traffic.calls) / presents);
         statistics = { now, traffic };
     }
 
     // Takes the oldest frame on its way into the swapchain's copy of the window
-    GfxResult receiveFrame(client::Swapchain& swapchain, uint64_t& encodedBytes)
+    GfxResult receiveFrame(client::Swapchain& swapchain)
     {
         const uint32_t request = swapchain.presents.front();
         swapchain.presents.pop_front();
-        return swapchain.connection.collect(request, [&](protocol::Reader& reader) {
-            const size_t size = reader.remaining();
-            const uint8_t* encoded = reader.view(size);
-            if (!swapchain.decoder->decode(encoded, size, swapchain.frame.data())) {
-                reader.fail();
-                return;
-            }
-            encodedBytes += size;
-        });
+        return swapchain.connection.receiveEncoded(request, *swapchain.decoder, swapchain.frame.data());
     }
 
 } // namespace
@@ -153,13 +144,14 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
     }
 
     const codec::FrameEncoding encoding = object->connection.frameEncoding();
-    swapchain->frameBytesPerRow = codec::frameBytesPerRow(descriptor->extent.width, descriptor->format);
-    swapchain->decoder = codec::createFrameDecoder(encoding, { descriptor->extent.width, descriptor->extent.height, swapchain->frameBytesPerRow, descriptor->format });
+    const codec::FrameLayout layout = codec::swapchainLayout(descriptor->extent, descriptor->format);
+    swapchain->decoder = codec::createFrameDecoder(encoding, layout);
     if (!swapchain->decoder) {
         common::Logger::instance().logError("remote: the frame encoding cannot carry the swapchain's format");
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
-    swapchain->frame.resize(size_t{ swapchain->frameBytesPerRow } * descriptor->extent.height);
+    swapchain->frame.resize(layout.size());
+    swapchain->frameBytesPerRow = layout.bytesPerRow;
 
     const uint32_t imageCount = swapchain->display->info().imageCount;
     swapchain->info = {
@@ -264,10 +256,9 @@ GfxResult PresentationComponent::swapchainPresent(GfxSwapchain swapchain, const 
     auto* object = client::toObject<client::Swapchain>(swapchain);
     const auto start = std::chrono::steady_clock::now();
     uint32_t frames = 0;
-    uint64_t encodedBytes = 0;
     GfxResult result = GFX_RESULT_SUCCESS;
     while (result == GFX_RESULT_SUCCESS && object->presents.size() >= protocol::PRESENTS_IN_FLIGHT) {
-        result = receiveFrame(*object, encodedBytes);
+        result = receiveFrame(*object);
         ++frames;
     }
     if (result != GFX_RESULT_SUCCESS) {
@@ -279,13 +270,13 @@ GfxResult PresentationComponent::swapchainPresent(GfxSwapchain swapchain, const 
     object->presents.push_back(client::request<protocol::Command::SwapchainPresent>(object->connection, object->id, object->imageIndex, waits));
     const bool waitForOwn = object->connection.synchronous();
     while (result == GFX_RESULT_SUCCESS && !object->presents.empty() && (waitForOwn || object->connection.arrived(object->presents.front()))) {
-        result = receiveFrame(*object, encodedBytes);
+        result = receiveFrame(*object);
         ++frames;
     }
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    count(*object, waitForOwn ? std::chrono::steady_clock::now() - start : blocked, frames, encodedBytes);
+    count(*object, waitForOwn ? std::chrono::steady_clock::now() - start : blocked, frames);
     return frames > 0 ? object->display->show(object->frame.data(), object->frameBytesPerRow) : GFX_RESULT_SUCCESS;
 }
 
