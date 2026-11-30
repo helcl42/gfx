@@ -2,9 +2,18 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 
 namespace {
+
+// The one this machine runs: GFX_REMOTE_BACKEND tells it where Vulkan has no driver, as on the Windows CI
+gfx::Backend serverBackend()
+{
+    const char* name = std::getenv("GFX_REMOTE_BACKEND");
+    return name && std::strcmp(name, "webgpu") == 0 ? gfx::Backend::WebGPU : gfx::Backend::Auto;
+}
 
 // Kept out of the batched remote run's "*Remote*" filter, which would serve the same port twice at once
 class GfxCppServerTest : public testing::Test {
@@ -25,6 +34,7 @@ protected:
 TEST_F(GfxCppServerTest, AnInstanceConnectsWithTheServersToken)
 {
     gfx::RemoteServerDescriptor serverDescriptor;
+    serverDescriptor.backend = serverBackend();
     serverDescriptor.address = "127.0.0.1:47391";
     serverDescriptor.token = "secret";
     const auto server = gfx::createRemoteServer(serverDescriptor);
