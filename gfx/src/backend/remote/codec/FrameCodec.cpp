@@ -99,6 +99,30 @@ bool linkFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding)
     }
 }
 
+bool swapchainFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encoding)
+{
+    switch (frameEncoding) {
+    case GFX_FRAME_ENCODING_DEFAULT:
+        encoding = DEFAULT_ENCODING;
+        return true;
+    case GFX_FRAME_ENCODING_RAW:
+        encoding = FrameEncoding::Raw;
+        return true;
+#ifdef GFX_REMOTE_LZ4
+    case GFX_FRAME_ENCODING_DELTA_LZ4:
+        encoding = FrameEncoding::DeltaLz4;
+        return true;
+#endif
+#ifdef GFX_REMOTE_JPEG
+    case GFX_FRAME_ENCODING_JPEG:
+        encoding = FrameEncoding::Jpeg;
+        return true;
+#endif
+    default:
+        return false;
+    }
+}
+
 bool parseFrameEncoding(const char* name, FrameEncoding& encoding)
 {
     if (!name || !*name) {

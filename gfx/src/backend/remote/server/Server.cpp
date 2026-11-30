@@ -11,7 +11,6 @@
 #include <cstring>
 #include <functional>
 #include <string>
-#include <thread>
 #include <utility>
 
 namespace gfx::backend::remote::server {
@@ -35,18 +34,21 @@ namespace {
 
 } // namespace
 
-Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend)
+Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend, std::string token)
     : m_transport(std::move(stream))
     , m_backend(backend)
+    , m_token(std::move(token))
 {
 }
 
 void Server::run()
 {
-    const protocol::Greeting greeting = protocol::greetClient(*m_transport, m_backend);
+    const protocol::Greeting greeting = m_transport->open() ? protocol::greetClient(*m_transport, m_token, m_backend) : protocol::Greeting::Lost;
     if (greeting != protocol::Greeting::Accepted) {
         if (greeting == protocol::Greeting::Refused) {
             common::Logger::instance().logError("remote server: refused a client of another protocol version or struct layout");
+        } else if (greeting == protocol::Greeting::Unauthorized) {
+            common::Logger::instance().logError("remote server: refused a client without its token");
         }
         m_transport->close();
         return;
@@ -204,25 +206,6 @@ bool Server::dispatch(protocol::Command command, protocol::Reader& reader)
     return dispatchSystem(command, reader) || dispatchPresentation(command, reader) || dispatchResource(command, reader)
         || dispatchRender(command, reader) || dispatchCompute(command, reader) || dispatchCommand(command, reader)
         || dispatchSync(command, reader) || dispatchQuery(command, reader) || dispatchLink(command, reader);
-}
-
-GfxResult serve(GfxBackend backend, const std::string& address)
-{
-    auto listener = transport::openListener(address);
-    if (!listener) {
-        common::Logger::instance().logError("remote server: cannot listen on {}", address);
-        return GFX_RESULT_ERROR_UNKNOWN;
-    }
-    common::Logger::instance().logInfo("remote server: listening on {}", address);
-    while (auto stream = listener->accept()) {
-        common::Logger::instance().logInfo("remote server: a client connected");
-        std::thread([stream = std::move(stream), backend]() mutable {
-            Server(std::move(stream), backend).run();
-            common::Logger::instance().logInfo("remote server: a client disconnected");
-        }).detach();
-    }
-    common::Logger::instance().logError("remote server: accepting failed");
-    return GFX_RESULT_ERROR_UNKNOWN;
 }
 
 } // namespace gfx::backend::remote::server

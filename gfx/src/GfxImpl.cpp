@@ -9,10 +9,13 @@
 #include "backend/remote/client/Link.h"
 #endif
 #ifdef GFX_REMOTE_SERVER
-#include "backend/remote/server/Server.h"
+#include "backend/remote/server/Service.h"
 #endif
 
 #include <gfx/gfx.h>
+
+#include <string>
+#include <utility>
 
 // ============================================================================
 // Common Macros for Boilerplate Code
@@ -261,16 +264,61 @@ GfxResult gfxUnloadAllBackends(void)
     return GFX_RESULT_SUCCESS;
 }
 
-GfxResult gfxServeRemote(GfxBackend backend, const char* address)
+#ifdef GFX_REMOTE_SERVER
+namespace {
+#ifdef GFX_ENABLE_VULKAN
+    constexpr bool HAS_VULKAN = true;
+#else
+    constexpr bool HAS_VULKAN = false;
+#endif
+#ifdef GFX_ENABLE_WEBGPU
+    constexpr bool HAS_WEBGPU = true;
+#else
+    constexpr bool HAS_WEBGPU = false;
+#endif
+} // namespace
+#endif
+
+GfxResult gfxCreateRemoteServer(const GfxRemoteServerDescriptor* descriptor, GfxRemoteServer* outServer)
 {
 #ifdef GFX_REMOTE_SERVER
-    if ((backend != GFX_BACKEND_VULKAN && backend != GFX_BACKEND_WEBGPU) || !address) {
+    if (!descriptor || !outServer || !descriptor->address || !*descriptor->address) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return gfx::backend::remote::server::serve(backend, address);
+    std::string token = descriptor->token ? descriptor->token : "";
+    if (token.size() > GFX_REMOTE_MAX_TOKEN_SIZE) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    const GfxBackend backend = descriptor->backend == GFX_BACKEND_AUTO ? (HAS_VULKAN ? GFX_BACKEND_VULKAN : GFX_BACKEND_WEBGPU) : descriptor->backend;
+    if (backend != GFX_BACKEND_VULKAN && backend != GFX_BACKEND_WEBGPU) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    if ((backend == GFX_BACKEND_VULKAN && !HAS_VULKAN) || (backend == GFX_BACKEND_WEBGPU && !HAS_WEBGPU)) {
+        return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
+    }
+    auto service = gfx::backend::remote::server::Service::start(backend, descriptor->address, std::move(token));
+    if (!service) {
+        return GFX_RESULT_ERROR_UNKNOWN;
+    }
+    *outServer = reinterpret_cast<GfxRemoteServer>(service.release());
+    return GFX_RESULT_SUCCESS;
 #else
-    (void)backend;
-    (void)address;
+    (void)descriptor;
+    (void)outServer;
+    return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
+#endif
+}
+
+GfxResult gfxRemoteServerDestroy(GfxRemoteServer server)
+{
+#ifdef GFX_REMOTE_SERVER
+    if (!server) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    delete reinterpret_cast<gfx::backend::remote::server::Service*>(server);
+    return GFX_RESULT_SUCCESS;
+#else
+    (void)server;
     return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
 #endif
 }

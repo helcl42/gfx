@@ -26,6 +26,7 @@ add_executable(gfx_cpp_api_test
     api/RenderPipelineTest.cpp
     api/SamplerTest.cpp
     api/SemaphoreTest.cpp
+    api/ServerTest.cpp
     api/ShaderTest.cpp
     api/SurfaceTest.cpp
     api/SwapchainTest.cpp

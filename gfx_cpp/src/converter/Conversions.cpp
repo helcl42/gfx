@@ -83,13 +83,25 @@ static const GfxNativeExtensionsDescriptor* convertNativeExtensionsChain(
     return &out;
 }
 
-// Build the C pNext chain for instance creation, handling both NativeExtensionsDescriptor and
-// NativeLayersDescriptor (layers are instance-only). Returns the chain head (nullptr if neither
-// present). Populated C structs live in the caller-owned out-params.
+// Populate a C GfxRemoteInstanceDescriptor from the C++ form, pointing at its strings
+static void fillRemoteInstance(const RemoteInstanceDescriptor& src, GfxRemoteInstanceDescriptor& out)
+{
+    out = {};
+    out.sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR;
+    out.pNext = nullptr;
+    out.address = src.address.empty() ? nullptr : src.address.c_str();
+    out.token = src.token.empty() ? nullptr : src.token.c_str();
+    out.frameEncoding = static_cast<GfxFrameEncoding>(src.frameEncoding);
+}
+
+// Build the C pNext chain for instance creation, handling NativeExtensionsDescriptor,
+// NativeLayersDescriptor (layers are instance-only) and RemoteInstanceDescriptor. Returns the chain
+// head (nullptr if none present). Populated C structs live in the caller-owned out-params.
 static const void* buildInstancePNextChain(
     const ChainedStruct* chain,
     std::vector<const char*>& extStorage, GfxNativeExtensionsDescriptor& outExt,
-    std::vector<const char*>& layerStorage, GfxNativeLayersDescriptor& outLayers)
+    std::vector<const char*>& layerStorage, GfxNativeLayersDescriptor& outLayers,
+    GfxRemoteInstanceDescriptor& outRemote)
 {
     const void* head = nullptr;
     if (const auto* nativeLayers = utils::findInChain<NativeLayersDescriptor>(chain)) {
@@ -100,10 +112,15 @@ static const void* buildInstancePNextChain(
         outExt.pNext = head;
         head = &outExt;
     }
+    if (const auto* remote = utils::findInChain<RemoteInstanceDescriptor>(chain)) {
+        fillRemoteInstance(*remote, outRemote);
+        outRemote.pNext = head;
+        head = &outRemote;
+    }
     return head;
 }
 
-GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescriptor& descriptor, GfxBackend backend, std::vector<const char*>& extensionsStorage, std::vector<const char*>& nativeExtStorage, GfxNativeExtensionsDescriptor& outNativeExt, std::vector<const char*>& nativeLayerStorage, GfxNativeLayersDescriptor& outNativeLayers)
+GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescriptor& descriptor, GfxBackend backend, std::vector<const char*>& extensionsStorage, std::vector<const char*>& nativeExtStorage, GfxNativeExtensionsDescriptor& outNativeExt, std::vector<const char*>& nativeLayerStorage, GfxNativeLayersDescriptor& outNativeLayers, GfxRemoteInstanceDescriptor& outRemote)
 {
     // Convert enabled extensions
     extensionsStorage.clear();
@@ -114,7 +131,7 @@ GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescripto
 
     GfxInstanceDescriptor cDesc = {};
     cDesc.sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR;
-    cDesc.pNext = buildInstancePNextChain(descriptor.next, nativeExtStorage, outNativeExt, nativeLayerStorage, outNativeLayers);
+    cDesc.pNext = buildInstancePNextChain(descriptor.next, nativeExtStorage, outNativeExt, nativeLayerStorage, outNativeLayers, outRemote);
     cDesc.backend = backend;
     cDesc.applicationName = descriptor.applicationName.c_str();
     cDesc.applicationVersion = descriptor.applicationVersion;
@@ -725,6 +742,15 @@ void convertTextureToTextureLinkDescriptor(const TextureToTextureLinkDescriptor&
     output = {};
     convertCopyTextureToTextureDescriptor(input.copy, output.copy);
     convertLinkFields(input, GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR, output);
+}
+
+void convertRemoteServerDescriptor(const RemoteServerDescriptor& input, GfxRemoteServerDescriptor& output)
+{
+    output = {};
+    output.sType = GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR;
+    output.backend = cppBackendToCBackend(input.backend);
+    output.address = input.address.c_str();
+    output.token = input.token.empty() ? nullptr : input.token.c_str();
 }
 
 void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores)

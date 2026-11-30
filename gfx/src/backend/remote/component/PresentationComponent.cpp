@@ -151,11 +151,7 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
         return GFX_RESULT_ERROR_UNKNOWN;
     }
 
-    codec::FrameEncoding encoding{};
-    if (!codec::parseFrameEncoding(std::getenv("GFX_REMOTE_ENCODING"), encoding)) {
-        common::Logger::instance().logError("remote: this build has no frame encoding called {}", std::getenv("GFX_REMOTE_ENCODING"));
-        return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
-    }
+    const codec::FrameEncoding encoding = object->connection.frameEncoding();
     swapchain->frameBytesPerRow = codec::frameBytesPerRow(descriptor->extent.width, descriptor->format);
     swapchain->decoder = codec::createFrameDecoder(encoding, { descriptor->extent.width, descriptor->extent.height, swapchain->frameBytesPerRow, descriptor->format });
     if (!swapchain->decoder) {

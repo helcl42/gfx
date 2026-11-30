@@ -144,7 +144,7 @@ enum class MessageKind : uint8_t {
 inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
 
 // Raised when the protocol changes in a way the struct fields do not show
-inline constexpr uint32_t PROTOCOL_VERSION = 3;
+inline constexpr uint32_t PROTOCOL_VERSION = 4;
 
 inline constexpr size_t COMMAND_HEADER_SIZE = sizeof(uint32_t) + sizeof(Command) + sizeof(uint32_t);
 inline constexpr size_t MESSAGE_HEADER_SIZE = sizeof(uint32_t) + sizeof(MessageKind);

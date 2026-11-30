@@ -40,6 +40,7 @@ uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D,
 // Descriptor chain utilities
 bool isPreciseOcclusionQuery(const GfxQuerySetDescriptor* descriptor);
 const GfxRenderPassMultiviewDescriptor* findRenderPassMultiview(const GfxRenderPassDescriptor* descriptor);
+const GfxRemoteInstanceDescriptor* findRemoteInstance(const GfxInstanceDescriptor* descriptor);
 
 // Result to string conversion
 const char* resultToString(GfxResult result);

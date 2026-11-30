@@ -6,11 +6,12 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <thread>
 
 namespace {
 
-// What greetServer sends: four magic bytes, then the fingerprint
+// What greetServer sends first: four magic bytes, then the fingerprint
 void sendHello(gfx::backend::remote::transport::Transport& transport, const char* magic, uint64_t fingerprint)
 {
     uint8_t hello[4 + sizeof(fingerprint)];
@@ -19,33 +20,68 @@ void sendHello(gfx::backend::remote::transport::Transport& transport, const char
     ASSERT_TRUE(transport.send(hello, sizeof(hello)));
 }
 
-TEST(RemoteHandshakeTest, AcceptsAClientOfTheSameBuild)
+struct Greetings {
+    gfx::backend::remote::protocol::Greeting client;
+    gfx::backend::remote::protocol::Greeting server;
+    GfxBackend serverBackend;
+};
+
+Greetings greet(const std::string& clientToken, const std::string& serverToken)
 {
     auto [client, server] = gfx::backend::remote::transport::createLoopback();
-    gfx::backend::remote::protocol::Greeting served{};
-    std::thread thread([&, &server = server] { served = gfx::backend::remote::protocol::greetClient(*server, GFX_BACKEND_WEBGPU); });
-    GfxBackend serverBackend{};
-    EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
+    Greetings greetings{};
+    std::thread thread([&, &server = server] { greetings.server = gfx::backend::remote::protocol::greetClient(*server, serverToken, GFX_BACKEND_WEBGPU); });
+    greetings.client = gfx::backend::remote::protocol::greetServer(*client, clientToken, greetings.serverBackend);
     thread.join();
-    EXPECT_EQ(served, gfx::backend::remote::protocol::Greeting::Accepted);
-    EXPECT_EQ(serverBackend, GFX_BACKEND_WEBGPU);
+    return greetings;
 }
 
-TEST(RemoteHandshakeTest, RefusesAnotherLayout)
+TEST(RemoteHandshakeTest, AcceptsAClientOfTheSameBuild)
+{
+    const Greetings greetings = greet({}, {});
+    EXPECT_EQ(greetings.client, gfx::backend::remote::protocol::Greeting::Accepted);
+    EXPECT_EQ(greetings.server, gfx::backend::remote::protocol::Greeting::Accepted);
+    EXPECT_EQ(greetings.serverBackend, GFX_BACKEND_WEBGPU);
+}
+
+TEST(RemoteHandshakeTest, AcceptsAClientWithTheServersToken)
+{
+    const Greetings greetings = greet("secret", "secret");
+    EXPECT_EQ(greetings.client, gfx::backend::remote::protocol::Greeting::Accepted);
+    EXPECT_EQ(greetings.server, gfx::backend::remote::protocol::Greeting::Accepted);
+}
+
+TEST(RemoteHandshakeTest, RefusesAClientWithoutTheServersToken)
+{
+    for (const char* token : { "guess", "secre", "secrets", "" }) {
+        const Greetings greetings = greet(token, "secret");
+        EXPECT_EQ(greetings.client, gfx::backend::remote::protocol::Greeting::Unauthorized) << token;
+        EXPECT_EQ(greetings.server, gfx::backend::remote::protocol::Greeting::Unauthorized) << token;
+    }
+}
+
+TEST(RemoteHandshakeTest, AServerWithoutATokenTakesAnyClient)
+{
+    const Greetings greetings = greet("anything", {});
+    EXPECT_EQ(greetings.client, gfx::backend::remote::protocol::Greeting::Accepted);
+    EXPECT_EQ(greetings.server, gfx::backend::remote::protocol::Greeting::Accepted);
+}
+
+TEST(RemoteHandshakeTest, RefusesAnotherLayoutBeforeItsToken)
 {
     auto [client, server] = gfx::backend::remote::transport::createLoopback();
     sendHello(*client, "GFXR", gfx::backend::remote::protocol::layoutFingerprint() ^ 1);
-    EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Refused);
-    uint8_t accepted = 1;
-    ASSERT_TRUE(client->receive(&accepted, sizeof(accepted)));
-    EXPECT_EQ(accepted, 0);
+    EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, "secret", GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Refused);
+    uint8_t answer = 1;
+    ASSERT_TRUE(client->receive(&answer, sizeof(answer)));
+    EXPECT_EQ(answer, 0);
 }
 
 TEST(RemoteHandshakeTest, RefusesAnotherProtocol)
 {
     auto [client, server] = gfx::backend::remote::transport::createLoopback();
     sendHello(*client, "HTTP", gfx::backend::remote::protocol::layoutFingerprint());
-    EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Refused);
+    EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, {}, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Refused);
 }
 
 TEST(RemoteHandshakeTest, TheClientLearnsOfTheRefusal)
@@ -54,16 +90,16 @@ TEST(RemoteHandshakeTest, TheClientLearnsOfTheRefusal)
     const uint8_t refused = 0;
     ASSERT_TRUE(server->send(&refused, sizeof(refused)));
     GfxBackend serverBackend{};
-    EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, serverBackend), gfx::backend::remote::protocol::Greeting::Refused);
+    EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Refused);
 }
 
 TEST(RemoteHandshakeTest, AClosedStreamIsLost)
 {
     auto [client, server] = gfx::backend::remote::transport::createLoopback();
     client->close();
-    EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Lost);
+    EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, {}, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Lost);
     GfxBackend serverBackend{};
-    EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, serverBackend), gfx::backend::remote::protocol::Greeting::Lost);
+    EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Lost);
 }
 
 } // namespace

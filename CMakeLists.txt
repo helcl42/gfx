@@ -588,6 +588,7 @@ if(BUILD_REMOTE_BACKEND)
             gfx/src/backend/remote/server/RenderDispatch.cpp
             gfx/src/backend/remote/server/ResourceDispatch.cpp
             gfx/src/backend/remote/server/Server.cpp
+            gfx/src/backend/remote/server/Service.cpp
             gfx/src/backend/remote/server/SyncDispatch.cpp
             gfx/src/backend/remote/server/SystemDispatch.cpp
             gfx/src/backend/remote/transport/Loopback.cpp
@@ -832,6 +833,9 @@ if(BUILD_CPP_WRAPPER)
         # Link
         gfx_cpp/src/core/link/DeviceLink.h
         gfx_cpp/src/core/link/DeviceLink.cpp
+        # Remote
+        gfx_cpp/src/core/remote/RemoteServer.h
+        gfx_cpp/src/core/remote/RemoteServer.cpp
         # System
         gfx_cpp/src/core/system/Queue.h
         gfx_cpp/src/core/system/Queue.cpp

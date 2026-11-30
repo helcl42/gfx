@@ -259,6 +259,12 @@ TEST(GfxCppUtilTest, ResultToStringErrorUnknown)
     EXPECT_STREQ(str, "Result::ErrorUnknown");
 }
 
+TEST(GfxCppUtilTest, ResultToStringErrorAccessDenied)
+{
+    const char* str = gfx::utils::resultToString(gfx::Result::ErrorAccessDenied);
+    EXPECT_STREQ(str, "Result::ErrorAccessDenied");
+}
+
 // Test for unknown/invalid result values
 TEST(GfxCppUtilTest, ResultToStringUnknownValue)
 {
@@ -282,7 +288,8 @@ TEST(GfxCppUtilTest, ResultToStringAllValuesNonNull)
         gfx::Result::ErrorOutOfDate,
         gfx::Result::ErrorBackendNotLoaded,
         gfx::Result::ErrorFeatureNotSupported,
-        gfx::Result::ErrorUnknown
+        gfx::Result::ErrorUnknown,
+        gfx::Result::ErrorAccessDenied
     };
 
     for (gfx::Result result : results) {
@@ -314,6 +321,7 @@ TEST(GfxCppUtilTest, ResultToStringErrorCodesAreNegative)
     EXPECT_LT(static_cast<int>(gfx::Result::ErrorBackendNotLoaded), 0);
     EXPECT_LT(static_cast<int>(gfx::Result::ErrorFeatureNotSupported), 0);
     EXPECT_LT(static_cast<int>(gfx::Result::ErrorUnknown), 0);
+    EXPECT_LT(static_cast<int>(gfx::Result::ErrorAccessDenied), 0);
 }
 
 TEST(GfxCppUtilTest, ResultToStringSuccessCodesAreNonNegative)

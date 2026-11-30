@@ -13,6 +13,8 @@
 
 namespace {
 
+constexpr std::chrono::seconds ACCEPT_TIMEOUT{ 10 };
+
 TEST(RemoteLoopbackTest, DeliversBytesInOrder)
 {
     auto [client, server] = gfx::backend::remote::transport::createLoopback();
@@ -80,11 +82,12 @@ TEST(RemoteTcpTest, CarriesBytesBothWays)
     const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47380");
     ASSERT_NE(listener, nullptr);
     std::unique_ptr<gfx::backend::remote::transport::Transport> server;
-    std::thread accepting([&] { server = listener->accept(); });
+    std::thread accepting([&] { server = listener->accept(ACCEPT_TIMEOUT); });
     const auto client = gfx::backend::remote::transport::openTransport("127.0.0.1:47380");
     accepting.join();
     ASSERT_NE(client, nullptr);
     ASSERT_NE(server, nullptr);
+    ASSERT_TRUE(server->open());
 
     ASSERT_TRUE(client->send("ping", 4));
     EXPECT_TRUE(server->readable(std::chrono::milliseconds(1000)));
@@ -99,6 +102,13 @@ TEST(RemoteTcpTest, CarriesBytesBothWays)
     EXPECT_FALSE(server->receive(received, 1));
 }
 
+TEST(RemoteTcpTest, AnAcceptWithoutAClientEndsAtItsTimeout)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47383");
+    ASSERT_NE(listener, nullptr);
+    EXPECT_EQ(listener->accept(std::chrono::milliseconds(10)), nullptr);
+}
+
 TEST(RemoteWebSocketTest, TheAcceptAnswersTheRfcExample)
 {
     EXPECT_EQ(gfx::backend::remote::transport::webSocketAccept("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
@@ -110,11 +120,15 @@ TEST(RemoteWebSocketTest, CarriesBytesBothWays)
     const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47381");
     ASSERT_NE(listener, nullptr);
     std::unique_ptr<gfx::backend::remote::transport::Transport> server;
-    std::thread accepting([&] { server = listener->accept(); });
+    bool opened = false;
+    std::thread accepting([&] {
+        server = listener->accept(ACCEPT_TIMEOUT);
+        opened = server && server->open();
+    });
     const auto client = gfx::backend::remote::transport::openTransport("ws://127.0.0.1:47381/remote");
     accepting.join();
     ASSERT_NE(client, nullptr);
-    ASSERT_NE(server, nullptr);
+    ASSERT_TRUE(opened);
 
     for (const size_t size : { size_t{ 4 }, size_t{ 300 }, size_t{ 100000 } }) {
         std::vector<uint8_t> sent(size);
@@ -136,13 +150,15 @@ TEST(RemoteWebSocketTest, CarriesBytesBothWays)
     EXPECT_FALSE(server->receive(&byte, 1));
 }
 
-// A request without a key gets a 400; the listener waits for the next
 TEST(RemoteWebSocketTest, ARequestWithoutAKeyIsRefused)
 {
     const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47382");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
-    std::thread accepting([&] { server = listener->accept(); });
+    bool opened = true;
+    std::thread accepting([&] {
+        const auto server = listener->accept(ACCEPT_TIMEOUT);
+        opened = server && server->open();
+    });
 
     const auto plain = gfx::backend::remote::transport::openTransport("tcp://127.0.0.1:47382");
     ASSERT_NE(plain, nullptr);
@@ -151,11 +167,8 @@ TEST(RemoteWebSocketTest, ARequestWithoutAKeyIsRefused)
     char status[12]{};
     ASSERT_TRUE(plain->receive(status, sizeof(status) - 1));
     EXPECT_STREQ(status, "HTTP/1.1 40");
-
-    const auto client = gfx::backend::remote::transport::openTransport("ws://127.0.0.1:47382");
     accepting.join();
-    EXPECT_NE(client, nullptr);
-    EXPECT_NE(server, nullptr);
+    EXPECT_FALSE(opened);
 }
 
 } // namespace

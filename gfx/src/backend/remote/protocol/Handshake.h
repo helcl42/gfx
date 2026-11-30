@@ -6,22 +6,25 @@
 #include <gfx/gfx.h>
 
 #include <cstdint>
+#include <string>
 
 namespace gfx::backend::remote::protocol {
 
-// Before any command the client shows it was built with the same protocol version and wire layout; a different
-// gfx.h would otherwise corrupt every call silently
+// Before any command the client proves the same protocol version and wire layout, which a different gfx.h would
+// silently corrupt, and the server's token
 enum class Greeting {
     Accepted,
     Refused,
+    Unauthorized,
     Lost,
 };
 
 uint64_t layoutFingerprint();
 
-// An accepting server tells the client the backend it runs the calls on
-Greeting greetServer(transport::Transport& stream, GfxBackend& serverBackend);
-Greeting greetClient(transport::Transport& stream, GfxBackend backend);
+// A server with a token refuses any other; one with an empty token takes any client. An accepting server tells the
+// client the backend it runs the calls on
+Greeting greetServer(transport::Transport& stream, const std::string& token, GfxBackend& serverBackend);
+Greeting greetClient(transport::Transport& stream, const std::string& token, GfxBackend backend);
 
 } // namespace gfx::backend::remote::protocol
 

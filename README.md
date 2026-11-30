@@ -413,29 +413,49 @@ See [gfx/include/gfx/gfx.h](gfx/include/gfx/gfx.h) documentation for complete th
 
 ## Remote Rendering
 
-`GFX_BACKEND_REMOTE` runs an unchanged app against another machine's GPU. Every call travels to a server, which
-replays it on its own Vulkan or WebGPU device; each presented frame comes back and is shown in the app's local
-window. The app's code does not change: the examples take `--backend remote`.
+`GFX_BACKEND_REMOTE` runs an app against another machine's GPU. Every call travels to a server, which replays it on
+its own Vulkan or WebGPU device; each presented frame comes back and is shown in the app's local window. The app
+picks the backend and chains a `GfxRemoteInstanceDescriptor` to its instance descriptor: the server's address, its
+token, and how frames travel.
 
 ```bash
 # On the machine with the GPU (serves this machine only unless told otherwise)
-./gfx_remote_server --backend vulkan --listen 0.0.0.0:7380
+./gfx_remote_server --backend vulkan --listen 0.0.0.0:7380 --token secret
 
 # On the machine with the window
-GFX_REMOTE=gpu-host:7380 ./cube_example_c --backend remote
+GFX_REMOTE=gpu-host:7380 GFX_REMOTE_TOKEN=secret ./cube_example_c --backend remote
 ```
 
-Without `GFX_REMOTE` the server runs inside the app's own process, which is the reference for the protocol:
-every call waits for the server's result, so the API tests run the remote backend against the same expectations
-as Vulkan and WebGPU.
+```c
+GfxRemoteInstanceDescriptor remote = {
+    .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+    .address = "gpu-host:7380",
+    .token = "secret",
+    .frameEncoding = GFX_FRAME_ENCODING_JPEG,
+};
+GfxInstanceDescriptor descriptor = {
+    .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,
+    .pNext = &remote,
+    .backend = GFX_BACKEND_REMOTE,
+};
+```
+
+Frames travel as `delta-lz4` (the default), each frame XORed with the last and LZ4-compressed; as `jpeg`, each frame
+on its own at quality 85, far smaller once the picture moves but not exact; or `raw`, as they are: the reference, at
+about ten times the bandwidth. Without an address the server runs inside the app's own process, which is the
+reference for the protocol: every call waits for the server's result, so the API tests run the remote backend
+against the same expectations as Vulkan and WebGPU.
+
+The environment variables override what the app chose, so a developer can point any app elsewhere:
 
 | Variable | Meaning |
 |----------|---------|
-| `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port` or `ws://host:port`; unset or `loopback` serves in this process |
+| `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port` or `ws://host:port`; `loopback` serves in this process |
+| `GFX_REMOTE_TOKEN` | The token to present |
+| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4`, `jpeg` or `raw` |
 | `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
-| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4` (default), each frame XORed with the last and LZ4-compressed; `jpeg`, each frame on its own at quality 85, far smaller once the picture moves but not exact; or `raw`, as they are: the reference, at about ten times the bandwidth |
 | `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
 
 Browsers connect over WebSocket: run the server with `--listen ws://0.0.0.0:7381` and open a web example with
@@ -444,9 +464,14 @@ HTTPS from another host needs `wss://`, so a TLS proxy in front of the server. A
 localhost, so serve `ws://` only while you need it. A Vulkan server needs SPIR-V: the web examples carry it when the
 web build finds a native `tint` (`build/dawn/tint`, or `-DGFX_TINT=/path/to/tint`).
 
-A server built with `gfxServeRemote(backend, address)` behaves like `gfx_remote_server`. Anyone who can reach the
-server runs GPU work on it, so serve other networks only where they are trusted. Client and server must be built
-from the same gfx: they compare a fingerprint of the wire format when they connect and refuse each other otherwise.
+`gfxCreateRemoteServer` (`gfx::createRemoteServer` in C++) serves in the background, as `gfx_remote_server` does,
+until `gfxRemoteServerDestroy` ends every client's session; an app's desktop build can serve its phone build this
+way. A server with a token refuses clients without it, but the token travels unencrypted: it keeps others on a
+network you trust away from the GPU, and nothing more, so serve other networks only through a TLS proxy. Client and
+server must be built from the same gfx: they compare a fingerprint of the wire format when they connect and refuse
+each other otherwise. `gfxCreateInstance` tells the failures apart: `GFX_RESULT_ERROR_NOT_FOUND` when no server
+answers, `GFX_RESULT_ERROR_ACCESS_DENIED` when it refuses the token, and `GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED`
+when it was built from another gfx.
 
 The client validates each call before sending it, so a batched call fails at the call as it would locally; only
 failures on the server itself, such as running out of memory, arrive later, in the log. What the server logs while
