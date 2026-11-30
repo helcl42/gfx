@@ -139,20 +139,18 @@
     <div id="output"></div>
 
     <script type="text/javascript">
-        // ?backend=remote&remote=ws://host:port renders on a remote server; &encoding=jpeg picks the frame encoding
+        // ?backend=remote&remote=ws://host:port&token=...&encoding=jpeg becomes --backend remote --remote ws://... and so on
         var query = new URLSearchParams(window.location.search);
+        var launchArguments = [];
+        ['backend', 'remote', 'token', 'encoding'].forEach(function (name) {
+            if (query.has(name)) {
+                launchArguments.push('--' + name, query.get(name));
+            }
+        });
 
         // Configure Emscripten Module before it loads
         var Module = {
-            arguments: query.has('backend') ? ['--backend', query.get('backend')] : [],
-            preRun: [function () {
-                if (query.has('remote')) {
-                    ENV.GFX_REMOTE = query.get('remote');
-                }
-                if (query.has('encoding')) {
-                    ENV.GFX_REMOTE_ENCODING = query.get('encoding');
-                }
-            }],
+            arguments: launchArguments,
             canvas: (function () {
                 var canvas = document.getElementById('canvas');
                 // As a default initial behavior, pop up an alert when webgl context is lost.

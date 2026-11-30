@@ -192,6 +192,9 @@ struct Settings {
     GfxSampleCount msaaSampleCount;
     bool vsync;
     bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG)
+    const char* remoteAddress; // The remote backend's server; nullptr serves in this process
+    const char* remoteToken; // The remote server's token; nullptr for a server without one
+    GfxFrameEncoding frameEncoding; // How the remote backend's frames travel
 };
 
 // Per-frame resources for threaded rendering
@@ -529,9 +532,16 @@ bool CubeApp::createGraphics()
     }
     LOG_INFO("Graphics backend loaded successfully!");
 
-    // Create instance
+    // Create instance; only the remote backend reads remoteDesc
     const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE, GFX_INSTANCE_EXTENSION_DEBUG };
+    GfxRemoteInstanceDescriptor remoteDesc = {
+        .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+        .address = settings.remoteAddress,
+        .token = settings.remoteToken,
+        .frameEncoding = settings.frameEncoding
+    };
     GfxInstanceDescriptor instanceDesc = {
+        .pNext = &remoteDesc,
         .backend = settings.backend,
         .applicationName = "Cube Example (C++ ThreadPool)",
         .applicationVersion = 1,
@@ -2285,6 +2295,24 @@ static bool parseBackend(const char* backendStr, GfxBackend& outBackend)
     }
 }
 
+static bool parseFrameEncoding(const char* encodingStr, GfxFrameEncoding& outEncoding)
+{
+    if (std::strcmp(encodingStr, "raw") == 0) {
+        outEncoding = GFX_FRAME_ENCODING_RAW;
+        return true;
+    } else if (std::strcmp(encodingStr, "delta-lz4") == 0) {
+        outEncoding = GFX_FRAME_ENCODING_DELTA_LZ4;
+        return true;
+    } else if (std::strcmp(encodingStr, "jpeg") == 0) {
+        outEncoding = GFX_FRAME_ENCODING_JPEG;
+        return true;
+    } else {
+        LOG_ERROR("Error: Unknown frame encoding: %s", encodingStr);
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
+        return false;
+    }
+}
+
 static bool parseMsaa(const char* msaaStr, GfxSampleCount& outSampleCount)
 {
     int samples = std::atoi(msaaStr);
@@ -2339,6 +2367,9 @@ static void printHelp(const char* programName)
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
     LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
+    LOG_INFO("  --remote <address>          The remote backend's server: host:port, tcp://host:port or ws://host:port");
+    LOG_INFO("  --token <token>             The remote server's token");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the remote backend's frames travel");
     LOG_INFO("  --msaa [1|2|4|8|16|32|64]   Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
@@ -2355,11 +2386,25 @@ bool parseArguments(int argc, char** argv, Settings& settings)
     settings.msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings.vsync = true;
     settings.validation = true;
+    settings.remoteAddress = nullptr;
+    settings.remoteToken = nullptr;
+    settings.frameEncoding = GFX_FRAME_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
             i++;
             if (!parseBackend(argv[i], settings.backend)) {
+                return false;
+            }
+        } else if (std::strcmp(argv[i], "--remote") == 0 && i + 1 < argc) {
+            i++;
+            settings.remoteAddress = argv[i];
+        } else if (std::strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
+            i++;
+            settings.remoteToken = argv[i];
+        } else if (std::strcmp(argv[i], "--encoding") == 0 && i + 1 < argc) {
+            i++;
+            if (!parseFrameEncoding(argv[i], settings.frameEncoding)) {
                 return false;
             }
         } else if (std::strcmp(argv[i], "--msaa") == 0 && i + 1 < argc) {
