@@ -55,10 +55,9 @@ std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const F
 std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const FrameLayout& layout);
 
 // The encoding this build has by the name ("raw", "delta-lz4" or "jpeg") or by the API's value; false for one it lacks.
-// A null or empty name and the DEFAULT values pick delta-lz4 where it is built, raw otherwise
+// A null or empty name and DEFAULT pick delta-lz4 where it is built, raw otherwise
 bool toFrameEncoding(const char* name, FrameEncoding& encoding);
-bool toFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encoding);
-bool toFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding);
+bool toFrameEncoding(GfxImageEncoding imageEncoding, FrameEncoding& encoding);
 
 } // namespace gfx::backend::remote::codec
 

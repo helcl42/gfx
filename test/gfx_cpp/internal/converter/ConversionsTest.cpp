@@ -981,7 +981,7 @@ TEST(ConversionsTest, CppInstanceDescriptorToCDescriptor_RemoteInstance_Chained)
 {
     RemoteInstanceDescriptor remoteDesc;
     remoteDesc.address = "gpu-host:7380";
-    remoteDesc.frameEncoding = FrameEncoding::Jpeg;
+    remoteDesc.frameEncoding = ImageEncoding::Jpeg;
     InstanceDescriptor desc{ .next = &remoteDesc };
 
     std::vector<const char*> extensionsStorage, nativeExtStorage, nativeLayerStorage;
@@ -995,7 +995,7 @@ TEST(ConversionsTest, CppInstanceDescriptorToCDescriptor_RemoteInstance_Chained)
     EXPECT_EQ(cRemote.pNext, nullptr);
     EXPECT_STREQ(cRemote.address, "gpu-host:7380");
     EXPECT_EQ(cRemote.token, nullptr);
-    EXPECT_EQ(cRemote.frameEncoding, GFX_FRAME_ENCODING_JPEG);
+    EXPECT_EQ(cRemote.frameEncoding, GFX_IMAGE_ENCODING_JPEG);
 }
 
 TEST(ConversionsTest, ConvertRemoteServerDescriptor_CarriesEveryField)

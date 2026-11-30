@@ -33,7 +33,7 @@ struct LinkInfo {
     Plan plan;
     Side source;
     Side destination;
-    GfxLinkEncoding encoding;
+    GfxImageEncoding encoding;
     uint32_t transfersInFlight;
 };
 
