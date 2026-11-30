@@ -516,8 +516,9 @@ GfxDeviceLinkTransferDescriptor transfer = {
 gfxDeviceLinkTransfer(link, &transfer);
 ```
 
-- Remote <-> local links go through the remote backend, encoded (`DELTA_LZ4` by default). A download waits for its
-  bytes; an upload returns once they are sent.
+- Remote <-> local links go through the remote backend, encoded (`DELTA_LZ4` by default). `JPEG` is far smaller for
+  a rendered image but not exact, and takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture.
+  A download waits for its bytes; an upload returns once they are sent.
 - Other links go through host memory as raw bytes. On one device a plain copy is faster.
 - One destination per link: double buffering takes two links. `transfersInFlight` (default 2) bounds the copies
   still running before a transfer waits.

@@ -17,6 +17,18 @@ namespace {
         return gfx::util::getCopyBufferSize(info.format, aspect, info.type == GFX_TEXTURE_TYPE_3D, extent, mipLevelCount, bytesPerRow, rowsPerImage);
     }
 
+    // Whole texels only: no block-compressed format, no single aspect of a depth-stencil one
+    Image textureImage(GfxFormat format, GfxTextureAspect aspect, const GfxExtent3D& extent, uint32_t mipLevelCount, uint32_t bytesPerRow)
+    {
+        uint32_t blockWidth = 1;
+        uint32_t blockHeight = 1;
+        gfx::util::getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+        if (mipLevelCount != 1 || extent.depth != 1 || aspect != GFX_TEXTURE_ASPECT_ALL || blockWidth != 1 || blockHeight != 1) {
+            return Image{};
+        }
+        return { extent.width, extent.height, static_cast<uint32_t>(gfx::util::getCopyRowPitch(format, aspect, extent.width, bytesPerRow)), format };
+    }
+
 } // namespace
 
 GfxResult makePlan(const GfxCopyBufferToBufferDescriptor& copy, Plan& outPlan)
@@ -44,6 +56,7 @@ GfxResult makePlan(const GfxCopyBufferToBufferDescriptor& copy, Plan& outPlan)
         size,
         GfxCopyBufferToBufferDescriptor{ copy.source, copy.sourceOffset, nullptr, 0, size },
         GfxCopyBufferToBufferDescriptor{ nullptr, 0, copy.destination, copy.destinationOffset, size },
+        Image{},
     };
     return GFX_RESULT_SUCCESS;
 }
@@ -66,7 +79,8 @@ GfxResult makePlan(const GfxCopyBufferToTextureDescriptor& copy, Plan& outPlan)
     GfxCopyBufferToTextureDescriptor fromStaging = copy;
     fromStaging.source = nullptr;
     fromStaging.sourceOffset = 0;
-    outPlan = { size, GfxCopyBufferToBufferDescriptor{ copy.source, copy.sourceOffset, nullptr, 0, size }, fromStaging };
+    outPlan = { size, GfxCopyBufferToBufferDescriptor{ copy.source, copy.sourceOffset, nullptr, 0, size }, fromStaging,
+        textureImage(info.format, copy.aspect, copy.extent, copy.mipLevelCount, copy.bytesPerRow) };
     return GFX_RESULT_SUCCESS;
 }
 
@@ -88,7 +102,8 @@ GfxResult makePlan(const GfxCopyTextureToBufferDescriptor& copy, Plan& outPlan)
     GfxCopyTextureToBufferDescriptor toStaging = copy;
     toStaging.destination = nullptr;
     toStaging.destinationOffset = 0;
-    outPlan = { size, toStaging, GfxCopyBufferToBufferDescriptor{ nullptr, 0, copy.destination, copy.destinationOffset, size } };
+    outPlan = { size, toStaging, GfxCopyBufferToBufferDescriptor{ nullptr, 0, copy.destination, copy.destinationOffset, size },
+        textureImage(info.format, copy.aspect, copy.extent, copy.mipLevelCount, copy.bytesPerRow) };
     return GFX_RESULT_SUCCESS;
 }
 
@@ -140,7 +155,7 @@ GfxResult makePlan(const GfxCopyTextureToTextureDescriptor& copy, Plan& outPlan)
     if (size == 0) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    outPlan = { size, toStaging, fromStaging };
+    outPlan = { size, toStaging, fromStaging, textureImage(source.format, GFX_TEXTURE_ASPECT_ALL, copy.extent, copy.mipLevelCount, 0) };
     return GFX_RESULT_SUCCESS;
 }
 

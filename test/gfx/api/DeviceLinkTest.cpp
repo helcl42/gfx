@@ -1,6 +1,7 @@
 #include "CommonTest.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <string>
@@ -409,6 +410,90 @@ TEST_P(GfxDeviceLinkTest, EveryEncodingCarriesEachTransfer)
         EXPECT_EQ(gfxDeviceLinkDestroy(link), GFX_RESULT_SUCCESS);
     }
     gfxFenceDestroy(fence);
+    gfxBufferDestroy(destinationBuffer);
+    gfxBufferDestroy(sourceBuffer);
+}
+
+// Lossy only where the link encodes, so the image arrives close; at 100 texels a row, the last row is unpadded
+TEST_P(GfxDeviceLinkTest, JpegCarriesAnImageClose)
+{
+    constexpr uint32_t kSize = 100;
+    const Layout layout = rgba8Layout(kSize, 1, 1);
+    std::vector<uint8_t> pixels(layout.size);
+    for (uint32_t y = 0; y < kSize; ++y) {
+        for (uint32_t x = 0; x < kSize; ++x) {
+            uint8_t* pixel = &pixels[layout.rows[y].offset + x * 4];
+            pixel[0] = static_cast<uint8_t>(x * 2);
+            pixel[1] = static_cast<uint8_t>(y * 2);
+            pixel[2] = 128;
+            pixel[3] = 255;
+        }
+    }
+    GfxTexture sourceTexture = createTexture(source, GFX_FORMAT_R8G8B8A8_UNORM, kSize, 1, 1);
+    GfxTexture destinationTexture = createTexture(destination, GFX_FORMAT_R8G8B8A8_UNORM, kSize, 1, 1);
+    upload(source, sourceTexture, kSize, 1, 1, pixels);
+
+    GfxTextureToTextureLinkDescriptor linkDesc = {};
+    linkDesc.sType = GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR;
+    linkDesc.copy.source = sourceTexture;
+    linkDesc.copy.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    linkDesc.copy.destination = destinationTexture;
+    linkDesc.copy.destinationFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    linkDesc.copy.extent = { kSize, kSize, 1 };
+    linkDesc.copy.mipLevelCount = 1;
+    linkDesc.sourceDevice = source.device;
+    linkDesc.sourceQueue = source.queue;
+    linkDesc.destinationDevice = destination.device;
+    linkDesc.destinationQueue = destination.queue;
+    linkDesc.encoding = GFX_LINK_ENCODING_JPEG;
+    GfxDeviceLink link = nullptr;
+    const GfxResult created = gfxCreateTextureToTextureLink(&linkDesc, &link);
+    if (created == GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED) {
+        gfxTextureDestroy(destinationTexture);
+        gfxTextureDestroy(sourceTexture);
+        GTEST_SKIP() << "Built without BUILD_REMOTE_JPEG";
+    }
+    ASSERT_EQ(created, GFX_RESULT_SUCCESS);
+
+    GfxFence fence = createFence(destination);
+    const GfxDeviceLinkTransferDescriptor transfer = transferSignaling(fence);
+    ASSERT_EQ(gfxDeviceLinkTransfer(link, &transfer), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxFenceWait(fence, GFX_TIMEOUT_INFINITE), GFX_RESULT_SUCCESS);
+    const std::vector<uint8_t> moved = download(destination, destinationTexture, kSize, 1, 1, layout.size);
+    int largestError = 0;
+    for (const Layout::Row& row : layout.rows) {
+        for (uint32_t i = 0; i < row.size; ++i) {
+            largestError = std::max(largestError, std::abs(moved[row.offset + i] - pixels[row.offset + i]));
+        }
+    }
+    EXPECT_LE(largestError, 8);
+
+    EXPECT_EQ(gfxDeviceLinkDestroy(link), GFX_RESULT_SUCCESS);
+    gfxFenceDestroy(fence);
+    gfxTextureDestroy(destinationTexture);
+    gfxTextureDestroy(sourceTexture);
+}
+
+// Remote <-> local links encode, and JPEG takes only an image
+TEST_P(GfxDeviceLinkTest, JpegRefusesBytesThatHoldNoImage)
+{
+    const auto [sourceBackend, destinationBackend] = GetParam();
+    if ((sourceBackend == GFX_BACKEND_REMOTE) == (destinationBackend == GFX_BACKEND_REMOTE)) {
+        GTEST_SKIP() << "Only remote <-> local links encode";
+    }
+    constexpr uint64_t kSize = 256;
+    GfxBuffer sourceBuffer = createBuffer(source, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST));
+    GfxBuffer destinationBuffer = createBuffer(destination, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST));
+    GfxBufferToBufferLinkDescriptor linkDesc = {};
+    linkDesc.sType = GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR;
+    linkDesc.copy = { sourceBuffer, 0, destinationBuffer, 0, kSize };
+    linkDesc.sourceDevice = source.device;
+    linkDesc.sourceQueue = source.queue;
+    linkDesc.destinationDevice = destination.device;
+    linkDesc.destinationQueue = destination.queue;
+    linkDesc.encoding = GFX_LINK_ENCODING_JPEG;
+    GfxDeviceLink link = nullptr;
+    EXPECT_EQ(gfxCreateBufferToBufferLink(&linkDesc, &link), GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
     gfxBufferDestroy(destinationBuffer);
     gfxBufferDestroy(sourceBuffer);
 }

@@ -11,8 +11,8 @@
 
 namespace gfx::backend::remote::codec {
 
-// JPEG carries 8-bit RGBA and BGRA frames; alpha stays behind and decodes opaque
-bool isJpegFormat(GfxFormat format);
+// JPEG carries 8-bit RGBA and BGRA images whose rows fit in the layout's bytes; alpha stays behind and decodes opaque
+bool isJpegImage(const FrameLayout& layout);
 
 // Each frame compressed on its own, losing some detail: a fraction of delta-LZ4's bandwidth once the picture moves
 class JpegEncoder : public FrameEncoder {

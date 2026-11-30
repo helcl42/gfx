@@ -25,9 +25,11 @@ namespace {
 
 } // namespace
 
-bool isJpegFormat(GfxFormat format)
+bool isJpegImage(const FrameLayout& layout)
 {
-    return pixelFormat(format) != TJPF_UNKNOWN;
+    const uint64_t rowBytes = uint64_t{ layout.width } * 4;
+    return pixelFormat(layout.format) != TJPF_UNKNOWN && layout.width != 0 && layout.height != 0 && rowBytes <= layout.bytesPerRow
+        && uint64_t{ layout.bytesPerRow } * (layout.height - 1) + rowBytes <= layout.size;
 }
 
 JpegEncoder::JpegEncoder(const FrameLayout& layout)

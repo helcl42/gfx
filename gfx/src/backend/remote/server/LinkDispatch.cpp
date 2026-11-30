@@ -3,14 +3,13 @@
 #include "Dispatch.h"
 
 #include <cstdint>
-#include <limits>
 
 namespace gfx::backend::remote::server {
 
-void Server::createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, uint64_t size, uint32_t count, gfx::link::Step step)
+void Server::createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, codec::FrameLayout layout, uint32_t count, gfx::link::Step step)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
-    if (!device || !queue || count == 0 || size == 0 || size > std::numeric_limits<uint32_t>::max()) {
+    if (!device || !queue || count == 0 || layout.size == 0) {
         check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
@@ -18,19 +17,18 @@ void Server::createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue 
     LinkSide& link = m_links[id];
     m_objects.put(id, deviceId, &link, [this, id] { releaseLink(id); });
     const gfx::link::Side side{ device, queue };
-    const codec::FrameLayout layout = codec::linkLayout(static_cast<uint32_t>(size));
     GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     if (download) {
         link.encoder = codec::createFrameEncoder(encoding, layout);
         link.readbackCount = count;
         if (link.encoder) {
-            result = gfx::link::Source::create(side, step, size, count, link.source);
+            result = gfx::link::Source::create(side, step, layout.size, count, link.source);
         }
     } else {
         link.decoder = codec::createFrameDecoder(encoding, layout);
-        link.bytes.resize(size);
+        link.bytes.resize(layout.size);
         if (link.decoder) {
-            result = gfx::link::Destination::create(side, step, size, count, link.destination);
+            result = gfx::link::Destination::create(side, step, layout.size, count, link.destination);
         }
     }
     if (!check(result)) {
