@@ -53,6 +53,12 @@ namespace {
         closesocket(socket);
     }
 
+    // Shutdown waits for a send blocked on another thread, which a peer that stopped reading never ends
+    void cancelBlockedCalls(Native socket)
+    {
+        CancelIoEx(reinterpret_cast<HANDLE>(socket), nullptr);
+    }
+
     // Nothing to do: only processes started to inherit handles get them
     void prepare(Native)
     {
@@ -105,6 +111,11 @@ namespace {
     void closeHandle(Native socket)
     {
         ::close(socket);
+    }
+
+    // Shutdown wakes them
+    void cancelBlockedCalls(Native)
+    {
     }
 
     // Not inherited by child processes; no SIGPIPE on Apple, which lacks MSG_NOSIGNAL
@@ -319,6 +330,7 @@ bool Socket::receive(void* data, size_t size, Deadline deadline)
 
 void Socket::shutdown()
 {
+    cancelBlockedCalls(m_handle);
     ::shutdown(m_handle, SHUTDOWN_BOTH);
 }
 
