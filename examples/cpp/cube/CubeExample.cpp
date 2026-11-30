@@ -295,31 +295,24 @@ bool CubeApp::init()
     // 2. Create graphics context (instance, adapter, device, surface)
     if (!createGraphics()) {
         LOG_ERROR("Failed to create graphics");
-        destroyGraphics(); // Clean up partial initialization
         return false;
     }
 
     // 3. Create size-dependent resources (swapchain, framebuffers, render pass)
     if (!createSizeDependentResources(windowWidth, windowHeight)) {
         LOG_ERROR("Failed to create size-dependent resources");
-        destroyGraphics();
         return false;
     }
 
     // 4. Create rendering resources (geometry, uniform buffer, shaders, pipeline)
     if (!createRenderingResources()) {
         LOG_ERROR("Failed to create rendering resources");
-        destroySizeDependentResources();
-        destroyGraphics();
         return false;
     }
 
     // 5. Create per-frame resources (sync objects and bind groups - depends on uniform buffer and layouts)
     if (!createPerFrameResources()) {
         LOG_ERROR("Failed to create per-frame resources");
-        destroyRenderingResources();
-        destroySizeDependentResources();
-        destroyGraphics();
         return false;
     }
 
