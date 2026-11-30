@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_CLIENT_CONNECTION_H
 #define GFX_BACKEND_REMOTE_CLIENT_CONNECTION_H
 
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "backend/remote/protocol/Wire.h"
 #include "backend/remote/transport/Transport.h"
 
@@ -31,13 +31,13 @@ struct Traffic {
 class Connection {
 public:
     // serverThread serves the other end in this process and is joined once the stream closes; empty for a remote server
-    Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::FrameEncoding frameEncoding, std::thread serverThread, bool synchronous);
+    Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, std::thread serverThread, bool synchronous);
     ~Connection();
 
     // The backend the server runs the calls on
     GfxBackend serverBackend() const;
     // How the frames of the connection's swapchains travel
-    codec::FrameEncoding frameEncoding() const;
+    codec::Encoding frameEncoding() const;
 
     // Unique across connections, so a server finds no object for a handle of another connection
     static uint64_t newId();
@@ -100,7 +100,7 @@ public:
     }
 
     // Awaits the reply to request and decodes its bytes
-    GfxResult receiveEncoded(uint32_t request, codec::FrameDecoder& decoder, uint8_t* bytes);
+    GfxResult receiveEncoded(uint32_t request, codec::Decoder& decoder, uint8_t* bytes);
 
     // Whether collect would return without waiting
     bool arrived(uint32_t request);
@@ -129,7 +129,7 @@ private:
 
     std::unique_ptr<transport::Transport> m_transport;
     const GfxBackend m_serverBackend;
-    const codec::FrameEncoding m_frameEncoding;
+    const codec::Encoding m_frameEncoding;
     std::thread m_server;
     const bool m_synchronous;
 

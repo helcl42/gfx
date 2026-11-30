@@ -1,4 +1,4 @@
-#include "FrameCodec.h"
+#include "Codec.h"
 
 #include "Raw.h"
 #ifdef GFX_REMOTE_LZ4
@@ -17,30 +17,30 @@ namespace gfx::backend::remote::codec {
 namespace {
 
 #ifdef GFX_REMOTE_LZ4
-    constexpr FrameEncoding DEFAULT_ENCODING = FrameEncoding::DeltaLz4;
+    constexpr Encoding DEFAULT_ENCODING = Encoding::DeltaLz4;
 #else
-    constexpr FrameEncoding DEFAULT_ENCODING = FrameEncoding::Raw;
+    constexpr Encoding DEFAULT_ENCODING = Encoding::Raw;
 #endif
 
 } // namespace
 
-FrameLayout swapchainLayout(GfxExtent2D extent, GfxFormat format)
+Layout swapchainLayout(GfxExtent2D extent, GfxFormat format)
 {
     const auto bytesPerRow = static_cast<uint32_t>(util::alignUp(uint64_t{ extent.width } * gfxGetFormatBytesPerPixel(format), 256));
     return { bytesPerRow * extent.height, extent.width, extent.height, bytesPerRow, format };
 }
 
-std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const FrameLayout& layout)
+std::unique_ptr<Encoder> createEncoder(Encoding encoding, const Layout& layout)
 {
     switch (encoding) {
-    case FrameEncoding::Raw:
+    case Encoding::Raw:
         return std::make_unique<RawEncoder>(layout);
 #ifdef GFX_REMOTE_LZ4
-    case FrameEncoding::DeltaLz4:
+    case Encoding::DeltaLz4:
         return std::make_unique<DeltaLz4Encoder>(layout);
 #endif
 #ifdef GFX_REMOTE_JPEG
-    case FrameEncoding::Jpeg:
+    case Encoding::Jpeg:
         return isJpegImage(layout) ? std::make_unique<JpegEncoder>(layout) : nullptr;
 #endif
     default:
@@ -48,17 +48,17 @@ std::unique_ptr<FrameEncoder> createFrameEncoder(FrameEncoding encoding, const F
     }
 }
 
-std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const FrameLayout& layout)
+std::unique_ptr<Decoder> createDecoder(Encoding encoding, const Layout& layout)
 {
     switch (encoding) {
-    case FrameEncoding::Raw:
+    case Encoding::Raw:
         return std::make_unique<RawDecoder>(layout);
 #ifdef GFX_REMOTE_LZ4
-    case FrameEncoding::DeltaLz4:
+    case Encoding::DeltaLz4:
         return std::make_unique<DeltaLz4Decoder>(layout);
 #endif
 #ifdef GFX_REMOTE_JPEG
-    case FrameEncoding::Jpeg:
+    case Encoding::Jpeg:
         return isJpegImage(layout) ? std::make_unique<JpegDecoder>(layout) : nullptr;
 #endif
     default:
@@ -66,40 +66,40 @@ std::unique_ptr<FrameDecoder> createFrameDecoder(FrameEncoding encoding, const F
     }
 }
 
-bool toFrameEncoding(const char* name, FrameEncoding& encoding)
+bool toEncoding(const char* name, Encoding& encoding)
 {
     if (!name || !*name) {
-        return toFrameEncoding(GFX_IMAGE_ENCODING_DEFAULT, encoding);
+        return toEncoding(GFX_IMAGE_ENCODING_DEFAULT, encoding);
     }
     if (std::strcmp(name, "raw") == 0) {
-        return toFrameEncoding(GFX_IMAGE_ENCODING_RAW, encoding);
+        return toEncoding(GFX_IMAGE_ENCODING_RAW, encoding);
     }
     if (std::strcmp(name, "delta-lz4") == 0) {
-        return toFrameEncoding(GFX_IMAGE_ENCODING_DELTA_LZ4, encoding);
+        return toEncoding(GFX_IMAGE_ENCODING_DELTA_LZ4, encoding);
     }
     if (std::strcmp(name, "jpeg") == 0) {
-        return toFrameEncoding(GFX_IMAGE_ENCODING_JPEG, encoding);
+        return toEncoding(GFX_IMAGE_ENCODING_JPEG, encoding);
     }
     return false;
 }
 
-bool toFrameEncoding(GfxImageEncoding imageEncoding, FrameEncoding& encoding)
+bool toEncoding(GfxImageEncoding imageEncoding, Encoding& encoding)
 {
     switch (imageEncoding) {
     case GFX_IMAGE_ENCODING_DEFAULT:
         encoding = DEFAULT_ENCODING;
         return true;
     case GFX_IMAGE_ENCODING_RAW:
-        encoding = FrameEncoding::Raw;
+        encoding = Encoding::Raw;
         return true;
 #ifdef GFX_REMOTE_LZ4
     case GFX_IMAGE_ENCODING_DELTA_LZ4:
-        encoding = FrameEncoding::DeltaLz4;
+        encoding = Encoding::DeltaLz4;
         return true;
 #endif
 #ifdef GFX_REMOTE_JPEG
     case GFX_IMAGE_ENCODING_JPEG:
-        encoding = FrameEncoding::Jpeg;
+        encoding = Encoding::Jpeg;
         return true;
 #endif
     default:

@@ -2,7 +2,7 @@
 #define GFX_BACKEND_REMOTE_CLIENT_LINK_H
 
 #include "Connection.h"
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "link/Destination.h"
 #include "link/Link.h"
 #include "link/Source.h"
@@ -38,12 +38,12 @@ private:
     const uint64_t m_id;
 
     std::unique_ptr<gfx::link::Destination> m_destination;
-    std::unique_ptr<codec::FrameDecoder> m_decoder;
+    std::unique_ptr<codec::Decoder> m_decoder;
     // Last decoded bytes, the delta's base
     std::vector<uint8_t> m_bytes;
 
     std::unique_ptr<gfx::link::Source> m_source;
-    std::unique_ptr<codec::FrameEncoder> m_encoder;
+    std::unique_ptr<codec::Encoder> m_encoder;
 };
 
 } // namespace gfx::backend::remote::client

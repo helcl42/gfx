@@ -168,7 +168,7 @@ endif()
 # =============================================================================
 if(BUILD_REMOTE_BACKEND AND NOT BUILD_FOR_WEB)
     add_executable(gfx_internal_remote_test
-        internal/backend/remote/codec/FrameCodecTest.cpp
+        internal/backend/remote/codec/CodecTest.cpp
         internal/backend/remote/protocol/HandshakeTest.cpp
         internal/backend/remote/protocol/SerializationTest.cpp
         internal/backend/remote/protocol/WireTest.cpp

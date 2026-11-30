@@ -4,27 +4,27 @@
 
 namespace gfx::backend::remote::codec {
 
-RawEncoder::RawEncoder(const FrameLayout& layout)
+RawEncoder::RawEncoder(const Layout& layout)
     : m_size(layout.size)
 {
 }
 
-std::span<const uint8_t> RawEncoder::encode(const uint8_t* pixels)
+std::span<const uint8_t> RawEncoder::encode(const uint8_t* data)
 {
-    return { pixels, m_size };
+    return { data, m_size };
 }
 
-RawDecoder::RawDecoder(const FrameLayout& layout)
+RawDecoder::RawDecoder(const Layout& layout)
     : m_size(layout.size)
 {
 }
 
-bool RawDecoder::decode(const uint8_t* bytes, size_t size, uint8_t* pixels)
+bool RawDecoder::decode(const uint8_t* encoded, size_t size, uint8_t* data)
 {
     if (size != m_size) {
         return false;
     }
-    std::memcpy(pixels, bytes, size);
+    std::memcpy(data, encoded, size);
     return true;
 }
 

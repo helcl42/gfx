@@ -3,7 +3,7 @@
 
 #include "Connection.h"
 #include "ObjectTable.h"
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "backend/remote/protocol/Signatures.h"
 #include "backend/remote/protocol/Wire.h"
 #include "backend/remote/transport/Transport.h"
@@ -56,7 +56,7 @@ private:
     // Stands in for a window: the client draws into these textures and receives each presented one
     struct Swapchain {
         GfxQueue queue;
-        codec::FrameLayout layout;
+        codec::Layout layout;
         std::vector<GfxTexture> textures;
         std::vector<GfxTextureView> views;
         std::vector<uint64_t> viewIds;
@@ -64,7 +64,7 @@ private:
         uint32_t nextReadback;
         // Oldest first: frames go out in the order they were presented
         std::deque<PendingPresent> presents;
-        std::unique_ptr<codec::FrameEncoder> encoder;
+        std::unique_ptr<codec::Encoder> encoder;
     };
 
     // A download's read, replied to once its fence signals
@@ -76,13 +76,13 @@ private:
     // A link's side on the server: a download reads and sends encoded bytes, an upload decodes and writes them
     struct LinkSide {
         std::unique_ptr<gfx::link::Source> source;
-        std::unique_ptr<codec::FrameEncoder> encoder;
+        std::unique_ptr<codec::Encoder> encoder;
         uint32_t readbackCount;
         // Oldest first
         std::deque<PendingRead> reads;
 
         std::unique_ptr<gfx::link::Destination> destination;
-        std::unique_ptr<codec::FrameDecoder> decoder;
+        std::unique_ptr<codec::Decoder> decoder;
         // Last decoded bytes, the delta's base
         std::vector<uint8_t> bytes;
     };
@@ -115,7 +115,7 @@ private:
     GfxResult getQueueByIndex(uint64_t deviceId, uint64_t id, uint32_t queueFamilyIndex, uint32_t queueIndex, GfxQueueInfo* outInfo);
     GfxResult keepQueue(uint64_t deviceId, uint64_t id, GfxQueue queue, GfxQueueInfo* outInfo);
 
-    void createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxFormat format, GfxTextureUsageFlags usage, codec::FrameEncoding encoding, protocol::List<uint64_t> viewIds);
+    void createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxFormat format, GfxTextureUsageFlags usage, codec::Encoding encoding, protocol::List<uint64_t> viewIds);
     void destroySwapchain(uint64_t id);
     void releaseSwapchain(uint64_t id);
     void acquire(uint64_t id, GfxSemaphore semaphore, GfxFence fence);
@@ -132,7 +132,7 @@ private:
     void waitFence(uint64_t id, uint64_t timeoutNs);
     void waitSemaphore(uint64_t id, uint64_t value, uint64_t timeoutNs);
 
-    void createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, codec::FrameLayout layout, uint32_t count, gfx::link::Step step);
+    void createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step);
     void destroyLink(uint64_t id);
     void releaseLink(uint64_t id);
     void download(uint64_t id, gfx::link::Semaphores waits);

@@ -485,8 +485,8 @@ The client validates each call before sending it, so a batched call fails at the
 failures on the server itself, such as running out of memory, arrive later, in the log. What the server logs while
 running a client's calls reaches that client's log callback. Native handles and imports are not available remotely.
 To add a transport, implement `Transport` and `Listener` in
-[transport/](gfx/src/backend/remote/transport) and give them a scheme in `Transport.cpp`; to add a frame encoding, give it a `FrameEncoding`, an encoder and a
-decoder in [codec/](gfx/src/backend/remote/codec), and a line in each of `FrameCodec.cpp`'s factories and names.
+[transport/](gfx/src/backend/remote/transport) and give them a scheme in `Transport.cpp`; to add a frame encoding, give it a `Encoding`, an encoder and a
+decoder in [codec/](gfx/src/backend/remote/codec), and a line in each of `Codec.cpp`'s factories and names.
 
 ## Device Links
 

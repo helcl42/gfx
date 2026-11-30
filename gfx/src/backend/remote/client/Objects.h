@@ -3,7 +3,7 @@
 
 #include "Connection.h"
 #include "Presenter.h"
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "backend/remote/protocol/Signatures.h"
 #include "backend/remote/protocol/Wire.h"
 #include "validator/Facts.h"
@@ -170,7 +170,7 @@ struct Swapchain : Object {
     // The frame shown last; the decoder builds each next one in it
     std::vector<uint8_t> frame;
     uint32_t frameBytesPerRow{};
-    std::unique_ptr<codec::FrameDecoder> decoder;
+    std::unique_ptr<codec::Decoder> decoder;
     // Requests of the presents on their way, oldest first
     std::deque<uint32_t> presents;
     PresentStatistics statistics;

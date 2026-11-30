@@ -2,7 +2,7 @@
 
 #include "Dispatch.h"
 
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 
 #include "common/Logger.h"
 
@@ -10,7 +10,7 @@
 
 namespace gfx::backend::remote::server {
 
-void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxFormat format, GfxTextureUsageFlags usage, codec::FrameEncoding encoding, protocol::List<uint64_t> viewIds)
+void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxFormat format, GfxTextureUsageFlags usage, codec::Encoding encoding, protocol::List<uint64_t> viewIds)
 {
     if (!viewIds.items) {
         check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
@@ -63,7 +63,7 @@ void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent,
         m_objects.put(viewIds.items[i], id, view);
     }
 
-    swapchain.encoder = codec::createFrameEncoder(encoding, swapchain.layout);
+    swapchain.encoder = codec::createEncoder(encoding, swapchain.layout);
     if (!swapchain.encoder) {
         common::Logger::instance().logError("remote server: cannot encode the swapchain's frames as encoding {}", static_cast<int>(encoding));
         check(GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
