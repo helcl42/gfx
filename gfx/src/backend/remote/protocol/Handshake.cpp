@@ -83,7 +83,7 @@ namespace {
                 mix(writer.size());
             } else {
                 mix(StructBegin);
-                forEachField(value, [this](const auto& field) { visit(field); });
+                forEachField(value, [this](const auto& field) { this->visit(field); });
                 mix(StructEnd);
             }
         }
