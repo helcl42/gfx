@@ -136,12 +136,36 @@ namespace {
         return header.substr(begin, end - begin);
     }
 
+    enum class Side {
+        // Masks its frames; connectWebSocket upgraded the stream
+        Client,
+        // Answers the client's upgrade request in open()
+        Server,
+    };
+
     class WebSocketTransport : public Transport {
     public:
-        WebSocketTransport(std::unique_ptr<Transport> stream, bool masking)
+        WebSocketTransport(std::unique_ptr<Transport> stream, Side side)
             : m_stream(std::move(stream))
-            , m_masking(masking)
+            , m_side(side)
         {
+        }
+
+        bool open() override
+        {
+            if (m_side == Side::Client) {
+                return true;
+            }
+            const std::string key = headerValue(readHeader(*m_stream), "Sec-WebSocket-Key");
+            if (key.empty()) {
+                const std::string refusal = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
+                m_stream->send(refusal.data(), refusal.size());
+                m_stream->close();
+                return false;
+            }
+            const std::string response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+                + webSocketAccept(key) + "\r\n\r\n";
+            return m_stream->send(response.data(), response.size());
         }
 
         bool send(const void* data, size_t size) override
@@ -179,7 +203,8 @@ namespace {
             std::vector<uint8_t> frame;
             frame.reserve(size + 14);
             frame.push_back(static_cast<uint8_t>(0x80 | opcode));
-            const uint8_t mask = m_masking ? 0x80 : 0;
+            const bool masking = m_side == Side::Client;
+            const uint8_t mask = masking ? 0x80 : 0;
             if (size < 126) {
                 frame.push_back(static_cast<uint8_t>(mask | size));
             } else if (size <= 0xFFFF) {
@@ -193,14 +218,14 @@ namespace {
                 }
             }
             uint8_t key[4] = {};
-            if (m_masking) {
+            if (masking) {
                 const uint32_t random = m_random();
                 std::memcpy(key, &random, sizeof(key));
                 frame.insert(frame.end(), key, key + 4);
             }
             const size_t start = frame.size();
             frame.insert(frame.end(), data, data + size);
-            if (m_masking) {
+            if (masking) {
                 for (size_t i = 0; i < size; ++i) {
                     frame[start + i] ^= key[i % 4];
                 }
@@ -261,7 +286,7 @@ namespace {
         }
 
         std::unique_ptr<Transport> m_stream;
-        const bool m_masking;
+        const Side m_side;
         std::deque<uint8_t> m_payload;
         std::mutex m_sendMutex;
         std::minstd_rand m_random{ std::random_device{}() };
@@ -274,25 +299,10 @@ namespace {
         {
         }
 
-        // Drops a client whose upgrade fails
-        std::unique_ptr<Transport> accept() override
+        std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) override
         {
-            while (auto stream = m_listener->accept()) {
-                const std::string request = readHeader(*stream);
-                const std::string key = headerValue(request, "Sec-WebSocket-Key");
-                if (key.empty()) {
-                    const std::string refusal = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
-                    stream->send(refusal.data(), refusal.size());
-                    stream->close();
-                    continue;
-                }
-                const std::string response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
-                    + webSocketAccept(key) + "\r\n\r\n";
-                if (stream->send(response.data(), response.size())) {
-                    return std::make_unique<WebSocketTransport>(std::move(stream), false);
-                }
-            }
-            return nullptr;
+            auto stream = m_listener->accept(timeout);
+            return stream ? std::make_unique<WebSocketTransport>(std::move(stream), Side::Server) : nullptr;
         }
 
     private:
@@ -338,7 +348,7 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url)
         common::Logger::instance().logError("remote: {} refused the WebSocket upgrade", hostPort);
         return nullptr;
     }
-    return std::make_unique<WebSocketTransport>(std::move(stream), true);
+    return std::make_unique<WebSocketTransport>(std::move(stream), Side::Client);
 }
 
 std::unique_ptr<Listener> listenWebSocket(const std::string& location)

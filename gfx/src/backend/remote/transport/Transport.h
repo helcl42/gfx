@@ -20,6 +20,11 @@ public:
     virtual bool readable(std::chrono::milliseconds timeout) = 0;
     // Ends the stream for both ends; a receive blocked on another thread returns false
     virtual void close() = 0;
+    // Finishes connecting, on the thread that uses the stream, before anything else; false when that fails
+    virtual bool open()
+    {
+        return true;
+    }
 };
 
 // The server's end: a Transport for each client that connects
@@ -27,8 +32,9 @@ class Listener {
 public:
     virtual ~Listener() = default;
 
-    // Blocks until a client connects; null once listening fails
-    virtual std::unique_ptr<Transport> accept() = 0;
+    // Waits up to timeout for a client to connect; null when none did. Slower steps, such as a WebSocket upgrade, wait
+    // for the Transport's open() on the client's own thread
+    virtual std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) = 0;
 };
 
 // "scheme://location", or a bare location, which is TCP

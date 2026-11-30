@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -164,6 +165,27 @@ TEST(RemoteFrameEncodingTest, JpegIsNamedJpeg)
     gfx::backend::remote::codec::FrameEncoding encoding{};
     EXPECT_TRUE(gfx::backend::remote::codec::parseFrameEncoding("jpeg", encoding));
     EXPECT_EQ(encoding, gfx::backend::remote::codec::FrameEncoding::Jpeg);
+}
+
+// Each public encoding maps to its own; only the ones this build has
+TEST(RemoteFrameEncodingTest, SwapchainEncodingsPickAnEncoding)
+{
+    gfx::backend::remote::codec::FrameEncoding encoding{};
+    gfx::backend::remote::codec::FrameEncoding fallback{};
+    ASSERT_TRUE(gfx::backend::remote::codec::parseFrameEncoding(nullptr, fallback));
+    EXPECT_TRUE(gfx::backend::remote::codec::swapchainFrameEncoding(GFX_FRAME_ENCODING_DEFAULT, encoding));
+    EXPECT_EQ(encoding, fallback);
+    EXPECT_TRUE(gfx::backend::remote::codec::swapchainFrameEncoding(GFX_FRAME_ENCODING_RAW, encoding));
+    EXPECT_EQ(encoding, gfx::backend::remote::codec::FrameEncoding::Raw);
+    for (const auto [frameEncoding, expected] : { std::pair{ GFX_FRAME_ENCODING_DELTA_LZ4, gfx::backend::remote::codec::FrameEncoding::DeltaLz4 },
+             std::pair{ GFX_FRAME_ENCODING_JPEG, gfx::backend::remote::codec::FrameEncoding::Jpeg } }) {
+        const bool built = gfx::backend::remote::codec::createFrameEncoder(expected, { 64, 32, 256, GFX_FORMAT_R8G8B8A8_UNORM }) != nullptr;
+        EXPECT_EQ(gfx::backend::remote::codec::swapchainFrameEncoding(frameEncoding, encoding), built);
+        if (built) {
+            EXPECT_EQ(encoding, expected);
+        }
+    }
+    EXPECT_FALSE(gfx::backend::remote::codec::swapchainFrameEncoding(GFX_FRAME_ENCODING_MAX_ENUM, encoding));
 }
 
 TEST(RemoteFrameEncodingTest, RowsArePaddedForTheCopy)

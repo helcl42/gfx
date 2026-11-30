@@ -58,6 +58,8 @@ const char* resultToString(Result result)
         return "Result::ErrorFeatureNotSupported";
     case Result::ErrorUnknown:
         return "Result::ErrorUnknown";
+    case Result::ErrorAccessDenied:
+        return "Result::ErrorAccessDenied";
     default:
         return "Result::Unknown";
     }

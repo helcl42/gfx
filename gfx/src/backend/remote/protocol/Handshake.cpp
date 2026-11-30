@@ -5,13 +5,32 @@
 #include <gfx/gfx.h>
 
 #include <cstring>
+#include <string>
 #include <type_traits>
+#include <vector>
 
 namespace gfx::backend::remote::protocol {
 
 namespace {
 
     constexpr char MAGIC[4] = { 'G', 'F', 'X', 'R' };
+    constexpr size_t HELLO_SIZE = sizeof(MAGIC) + sizeof(uint64_t);
+
+    enum class Answer : uint8_t {
+        Refused = 0,
+        Accepted = 1,
+        Unauthorized = 2,
+    };
+
+    // In constant time, so timing reveals nothing about a guess
+    bool sameToken(const std::string& presented, const std::string& expected)
+    {
+        uint8_t difference = presented.size() == expected.size() ? 0 : 1;
+        for (size_t i = 0; i < expected.size(); ++i) {
+            difference |= static_cast<uint8_t>(expected[i] ^ (i < presented.size() ? presented[i] : 0));
+        }
+        return difference == 0;
+    }
 
     // Hashes each type's fields: kind and wire size, in order
     class Shape {
@@ -106,17 +125,25 @@ uint64_t layoutFingerprint()
     return fingerprint;
 }
 
-Greeting greetServer(transport::Transport& stream, GfxBackend& serverBackend)
+// The hello is the magic, the fingerprint, the token's size and the token. A server refuses a foreign fingerprint
+// before reading on, as another version's hello may end there
+Greeting greetServer(transport::Transport& stream, const std::string& token, GfxBackend& serverBackend)
 {
     const uint64_t fingerprint = layoutFingerprint();
-    uint8_t hello[sizeof(MAGIC) + sizeof(fingerprint)];
-    std::memcpy(hello, MAGIC, sizeof(MAGIC));
-    std::memcpy(hello + sizeof(MAGIC), &fingerprint, sizeof(fingerprint));
-    uint8_t accepted = 0;
-    if (!stream.send(hello, sizeof(hello)) || !stream.receive(&accepted, sizeof(accepted))) {
+    const auto tokenSize = static_cast<uint32_t>(token.size());
+    std::vector<uint8_t> hello(HELLO_SIZE + sizeof(tokenSize) + token.size());
+    std::memcpy(hello.data(), MAGIC, sizeof(MAGIC));
+    std::memcpy(hello.data() + sizeof(MAGIC), &fingerprint, sizeof(fingerprint));
+    std::memcpy(hello.data() + HELLO_SIZE, &tokenSize, sizeof(tokenSize));
+    std::memcpy(hello.data() + HELLO_SIZE + sizeof(tokenSize), token.data(), token.size());
+    Answer answer{};
+    if (!stream.send(hello.data(), hello.size()) || !stream.receive(&answer, sizeof(answer))) {
         return Greeting::Lost;
     }
-    if (accepted != 1) {
+    if (answer == Answer::Unauthorized) {
+        return Greeting::Unauthorized;
+    }
+    if (answer != Answer::Accepted) {
         return Greeting::Refused;
     }
     int32_t backend = 0;
@@ -127,24 +154,37 @@ Greeting greetServer(transport::Transport& stream, GfxBackend& serverBackend)
     return Greeting::Accepted;
 }
 
-Greeting greetClient(transport::Transport& stream, GfxBackend backend)
+Greeting greetClient(transport::Transport& stream, const std::string& token, GfxBackend backend)
 {
-    uint8_t hello[sizeof(MAGIC) + sizeof(uint64_t)];
+    uint8_t hello[HELLO_SIZE];
     if (!stream.receive(hello, sizeof(hello))) {
         return Greeting::Lost;
     }
     uint64_t fingerprint = 0;
     std::memcpy(&fingerprint, hello + sizeof(MAGIC), sizeof(fingerprint));
-    const bool matches = std::memcmp(hello, MAGIC, sizeof(MAGIC)) == 0 && fingerprint == layoutFingerprint();
-    const uint8_t accepted = matches ? 1 : 0;
-    if (!stream.send(&accepted, sizeof(accepted))) {
+    if (std::memcmp(hello, MAGIC, sizeof(MAGIC)) != 0 || fingerprint != layoutFingerprint()) {
+        const Answer refused = Answer::Refused;
+        return stream.send(&refused, sizeof(refused)) ? Greeting::Refused : Greeting::Lost;
+    }
+    uint32_t tokenSize = 0;
+    if (!stream.receive(&tokenSize, sizeof(tokenSize))) {
         return Greeting::Lost;
     }
-    if (!matches) {
-        return Greeting::Refused;
+    // A longer token is refused unread
+    std::string presented;
+    if (tokenSize <= GFX_REMOTE_MAX_TOKEN_SIZE) {
+        presented.resize(tokenSize);
+        if (!stream.receive(presented.data(), presented.size())) {
+            return Greeting::Lost;
+        }
     }
+    if (tokenSize > GFX_REMOTE_MAX_TOKEN_SIZE || (!token.empty() && !sameToken(presented, token))) {
+        const Answer unauthorized = Answer::Unauthorized;
+        return stream.send(&unauthorized, sizeof(unauthorized)) ? Greeting::Unauthorized : Greeting::Lost;
+    }
+    const Answer accepted = Answer::Accepted;
     const int32_t value = backend;
-    return stream.send(&value, sizeof(value)) ? Greeting::Accepted : Greeting::Lost;
+    return stream.send(&accepted, sizeof(accepted)) && stream.send(&value, sizeof(value)) ? Greeting::Accepted : Greeting::Lost;
 }
 
 } // namespace gfx::backend::remote::protocol

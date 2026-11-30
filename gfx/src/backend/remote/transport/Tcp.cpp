@@ -1,8 +1,11 @@
 #include "Tcp.h"
 
+#include "common/Logger.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -175,21 +178,30 @@ namespace {
             closeSocket(m_socket);
         }
 
-        std::unique_ptr<Transport> accept() override
+        std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) override
         {
-            for (;;) {
-                const Socket client = ::accept(m_socket, nullptr, nullptr);
-                if (client != NO_SOCKET) {
-                    return std::make_unique<TcpTransport>(client);
-                }
-                if (!interrupted()) {
-                    return nullptr;
-                }
+            if (!pollReadable(m_socket, static_cast<int>(timeout.count()))) {
+                return nullptr;
             }
+            const Socket client = ::accept(m_socket, nullptr, nullptr);
+            if (client != NO_SOCKET) {
+                m_failing = false;
+                return std::make_unique<TcpTransport>(client);
+            }
+            if (!interrupted()) {
+                // A failure that lasts, such as running out of descriptors, waits out the timeout instead of spinning
+                if (!m_failing) {
+                    common::Logger::instance().logError("remote server: accepting a client failed");
+                }
+                m_failing = true;
+                std::this_thread::sleep_for(timeout);
+            }
+            return nullptr;
         }
 
     private:
         Socket m_socket;
+        bool m_failing = false;
     };
 
     // "host:port", or "[host]:port" for an IPv6 host

@@ -26,7 +26,8 @@ namespace gfx::backend::remote::server {
 // Runs a client's calls on a real backend through the public API
 class Server {
 public:
-    Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend);
+    // token is the one the client must present; empty takes any client
+    Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend, std::string token);
 
     void run();
 
@@ -153,6 +154,7 @@ private:
 
     std::unique_ptr<transport::Transport> m_transport;
     GfxBackend m_backend;
+    std::string m_token;
     ObjectTable m_objects;
     protocol::Arena m_arena;
     protocol::Writer m_output;
@@ -169,9 +171,6 @@ private:
     std::unordered_map<uint64_t, LinkSide> m_links;
     std::vector<uint64_t> m_deviceIds;
 };
-
-// Serves each client that connects to the address on its own thread; returns only when listening fails
-GfxResult serve(GfxBackend backend, const std::string& address);
 
 } // namespace gfx::backend::remote::server
 
