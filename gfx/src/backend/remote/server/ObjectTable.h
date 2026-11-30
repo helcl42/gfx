@@ -23,15 +23,19 @@ public:
     void erase(uint64_t id);
     // Whether the object and everything it was made from, up to its instance, are still here
     bool attached(uint64_t id) const;
+    bool hasDescendants(uint64_t id) const;
     // Releases what is left, newest first: an object is only made after what it refers to.
     // An object whose parent was destroyed is left as the backend would leave it; returns how many were released
     size_t releaseAll();
 
 private:
+    bool descendsFrom(uint64_t id, uint64_t ancestor) const;
+
     struct Entry {
         void* object;
         uint64_t parent;
         std::function<void()> release;
+        uint32_t children;
     };
 
     std::unordered_map<uint64_t, Entry> m_objects;

@@ -332,7 +332,7 @@ template <>
 struct Signature<Command::FenceGetStatus> : Runs<gfxFenceGetStatus> {};
 // The fence and the timeout; the server answers once the fence signals, serving other commands meanwhile
 template <>
-struct Signature<Command::FenceWait> : Carries<GfxFence, uint64_t> {};
+struct Signature<Command::FenceWait> : Carries<uint64_t, uint64_t> {};
 template <>
 struct Signature<Command::FenceReset> : Runs<gfxFenceReset> {};
 
@@ -343,7 +343,7 @@ struct Signature<Command::SemaphoreDestroy> : Destroys<GfxSemaphore> {};
 template <>
 struct Signature<Command::SemaphoreSignal> : Runs<gfxSemaphoreSignal> {};
 template <>
-struct Signature<Command::SemaphoreWait> : Carries<GfxSemaphore, uint64_t, uint64_t> {};
+struct Signature<Command::SemaphoreWait> : Carries<uint64_t, uint64_t, uint64_t> {};
 template <>
 struct Signature<Command::SemaphoreGetValue> : Runs<gfxSemaphoreGetValue> {};
 
