@@ -9,7 +9,7 @@
 namespace gfx::backend::remote::transport {
 
 // location is "host:port", with an IPv6 host in brackets
-std::unique_ptr<Transport> connectTcp(const std::string& location);
+std::unique_ptr<Transport> connectTcp(const std::string& location, Deadline deadline);
 std::unique_ptr<Listener> listenTcp(const std::string& location);
 
 } // namespace gfx::backend::remote::transport

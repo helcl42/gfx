@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <memory>
@@ -109,6 +110,47 @@ TEST(RemoteTcpTest, AnAcceptWithoutAClientEndsAtItsTimeout)
     EXPECT_EQ(listener->accept(std::chrono::milliseconds(10)), nullptr);
 }
 
+// openTransport's deadline stays on the stream until cleared
+TEST(RemoteTcpTest, AReceiveFailsAtTheDeadlineUntilItIsCleared)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47392");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::thread accepting([&] { server = listener->accept(ACCEPT_TIMEOUT); });
+    const auto client = gfx::backend::remote::transport::openTransport("127.0.0.1:47392", std::chrono::steady_clock::now() + std::chrono::milliseconds(200));
+    accepting.join();
+    ASSERT_NE(client, nullptr);
+    ASSERT_NE(server, nullptr);
+    char byte = 0;
+    EXPECT_FALSE(client->receive(&byte, 1));
+
+    client->setDeadline(gfx::backend::remote::transport::NO_DEADLINE);
+    std::thread sending([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        server->send("x", 1);
+    });
+    EXPECT_TRUE(client->receive(&byte, 1));
+    sending.join();
+}
+
+// Once the backlog of a listener that accepts no one is full, a connection waits for its deadline
+TEST(RemoteTcpTest, AConnectEndsAtItsDeadline)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47393");
+    ASSERT_NE(listener, nullptr);
+    std::vector<std::unique_ptr<gfx::backend::remote::transport::Transport>> waiting;
+    for (;;) {
+        const auto start = std::chrono::steady_clock::now();
+        auto client = gfx::backend::remote::transport::openTransport("127.0.0.1:47393", start + std::chrono::milliseconds(100));
+        if (!client) {
+            EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(1));
+            break;
+        }
+        waiting.push_back(std::move(client));
+        ASSERT_LT(waiting.size(), 64u);
+    }
+}
+
 TEST(RemoteWebSocketTest, TheAcceptAnswersTheRfcExample)
 {
     EXPECT_EQ(gfx::backend::remote::transport::webSocketAccept("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
@@ -169,6 +211,58 @@ TEST(RemoteWebSocketTest, ARequestWithoutAKeyIsRefused)
     EXPECT_STREQ(status, "HTTP/1.1 40");
     accepting.join();
     EXPECT_FALSE(opened);
+}
+
+TEST(RemoteWebSocketTest, AnUpgradeThatNeverComesEndsAtTheDeadline)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47394");
+    ASSERT_NE(listener, nullptr);
+    const auto silent = gfx::backend::remote::transport::openTransport("tcp://127.0.0.1:47394");
+    ASSERT_NE(silent, nullptr);
+    const auto server = listener->accept(ACCEPT_TIMEOUT);
+    ASSERT_NE(server, nullptr);
+    server->setDeadline(std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
+    EXPECT_FALSE(server->open());
+}
+
+// The client never reads, so the send fills both ends' buffers and waits
+TEST(RemoteWebSocketTest, CloseDoesNotWaitForAStuckSend)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47397");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    bool opened = false;
+    std::thread accepting([&] {
+        server = listener->accept(ACCEPT_TIMEOUT);
+        opened = server && server->open();
+    });
+    const auto client = gfx::backend::remote::transport::openTransport("ws://127.0.0.1:47397");
+    accepting.join();
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(opened);
+
+    const std::vector<uint8_t> frame(32 << 20);
+    bool sent = true;
+    std::thread sending([&] { sent = server->send(frame.data(), frame.size()); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    std::atomic<bool> closed{};
+    std::thread closing([&] {
+        server->close();
+        closed = true;
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (!closed && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_TRUE(closed);
+
+    // Lets a close that waited finish too
+    char byte = 0;
+    while (client->receive(&byte, 1)) {
+    }
+    closing.join();
+    sending.join();
+    EXPECT_FALSE(sent);
 }
 
 } // namespace

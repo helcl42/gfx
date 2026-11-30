@@ -14,6 +14,7 @@
 #include "util/Utils.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -88,8 +89,8 @@ namespace {
         case protocol::Greeting::Lost:
             break;
         }
-        common::Logger::instance().logError("remote: {} closed the connection before the handshake", serverName);
-        return GFX_RESULT_ERROR_DEVICE_LOST;
+        common::Logger::instance().logError("remote: {} did not finish the handshake", serverName);
+        return GFX_RESULT_ERROR_NOT_FOUND;
     }
 
     bool isSynchronous(bool loopback)
@@ -105,7 +106,7 @@ namespace {
     {
         GfxBackend serverBackend{};
         if (settings.address && std::strcmp(settings.address, "loopback") != 0) {
-            auto stream = transport::openTransport(settings.address);
+            auto stream = transport::openTransport(settings.address, std::chrono::steady_clock::now() + protocol::HANDSHAKE_TIMEOUT);
             if (!stream) {
                 common::Logger::instance().logError("remote: cannot connect to {}", settings.address);
                 return GFX_RESULT_ERROR_NOT_FOUND;
@@ -114,6 +115,7 @@ namespace {
             if (greeted != GFX_RESULT_SUCCESS) {
                 return greeted;
             }
+            stream->setDeadline(transport::NO_DEADLINE);
             common::Logger::instance().logInfo("remote: connected to {}", settings.address);
             outConnection = std::make_unique<client::Connection>(std::move(stream), serverBackend, settings.frameEncoding, std::thread(), isSynchronous(false));
             return GFX_RESULT_SUCCESS;
