@@ -3,118 +3,62 @@
 #include "Dispatch.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
 namespace gfx::backend::remote::server {
 
-bool Server::dispatchResource(protocol::Command command, protocol::Reader& reader)
+void Server::destroyBuffer(uint64_t id)
 {
-    switch (command) {
-    case protocol::Command::DeviceCreateBuffer:
-        create(reader, gfxDeviceCreateBuffer);
-        return true;
-    case protocol::Command::BufferDestroy: {
-        const auto id = reader.value<uint64_t>();
-        m_mappings.erase(id);
-        destroy<GfxBuffer>(id);
-        return true;
+    m_mappings.erase(id);
+    destroy<GfxBuffer>(id);
+}
+
+GfxResult Server::mapBuffer(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange)
+{
+    void* data = nullptr;
+    const GfxResult result = gfxBufferMap(m_objects.get<GfxBuffer>(id), offset, size, &data);
+    if (result == GFX_RESULT_SUCCESS) {
+        m_mappings[id] = { static_cast<uint8_t*>(data), offset, size };
+        *outRange = { data, size };
     }
-    case protocol::Command::BufferMap: {
-        const auto id = reader.value<uint64_t>();
-        const auto offset = reader.value<uint64_t>();
-        const auto size = reader.value<uint64_t>();
-        void* data = nullptr;
-        const GfxResult result = gfxBufferMap(m_objects.get<GfxBuffer>(id), offset, size, &data);
-        if (result == GFX_RESULT_SUCCESS) {
-            m_mappings[id] = { static_cast<uint8_t*>(data), offset, size };
+    return result;
+}
+
+// The client's copy replaces the mapping's contents
+GfxResult Server::unmapBuffer(uint64_t id, protocol::Bytes contents)
+{
+    const auto it = m_mappings.find(id);
+    if (it != m_mappings.end()) {
+        if (contents.data) {
+            std::memcpy(it->second.data, contents.data, std::min(contents.size, it->second.size));
         }
-        reply(result, [&](protocol::Writer& writer) { writer.bytes(data, size); });
-        return true;
+        m_mappings.erase(it);
     }
-    case protocol::Command::BufferUnmap: {
-        const auto id = reader.value<uint64_t>();
-        const auto size = reader.value<uint64_t>();
-        const uint8_t* data = reader.view(size);
-        const auto it = m_mappings.find(id);
-        if (reader.ok() && it != m_mappings.end()) {
-            std::memcpy(it->second.data, data, std::min(size, it->second.size));
-            m_mappings.erase(it);
-        }
-        check(gfxBufferUnmap(m_objects.get<GfxBuffer>(id)));
-        return true;
+    return gfxBufferUnmap(m_objects.get<GfxBuffer>(id));
+}
+
+GfxResult Server::flushMappedRange(uint64_t id, uint64_t offset, protocol::Bytes contents)
+{
+    const auto it = m_mappings.find(id);
+    if (it == m_mappings.end() || offset < it->second.offset || offset - it->second.offset + contents.size > it->second.size) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    case protocol::Command::BufferFlushMappedRange: {
-        const auto id = reader.value<uint64_t>();
-        const auto offset = reader.value<uint64_t>();
-        const auto size = reader.value<uint64_t>();
-        const uint8_t* data = reader.view(size);
-        const auto it = m_mappings.find(id);
-        if (!reader.ok() || it == m_mappings.end() || offset < it->second.offset || offset - it->second.offset + size > it->second.size) {
-            check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
-            return true;
-        }
-        std::memcpy(it->second.data + (offset - it->second.offset), data, size);
-        check(gfxBufferFlushMappedRange(m_objects.get<GfxBuffer>(id), offset, size));
-        return true;
+    if (contents.data) {
+        std::memcpy(it->second.data + (offset - it->second.offset), contents.data, contents.size);
     }
-    case protocol::Command::BufferInvalidateMappedRange: {
-        const auto id = reader.value<uint64_t>();
-        const auto offset = reader.value<uint64_t>();
-        const auto size = reader.value<uint64_t>();
-        const auto it = m_mappings.find(id);
-        if (it == m_mappings.end() || offset < it->second.offset || offset - it->second.offset + size > it->second.size) {
-            reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
-            return true;
-        }
-        const GfxResult result = gfxBufferInvalidateMappedRange(m_objects.get<GfxBuffer>(id), offset, size);
-        reply(result, [&](protocol::Writer& writer) { writer.bytes(it->second.data + (offset - it->second.offset), size); });
-        return true;
+    return gfxBufferFlushMappedRange(m_objects.get<GfxBuffer>(id), offset, contents.size);
+}
+
+GfxResult Server::invalidateMappedRange(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange)
+{
+    const auto it = m_mappings.find(id);
+    if (it == m_mappings.end() || offset < it->second.offset || offset - it->second.offset + size > it->second.size) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    case protocol::Command::DeviceCreateTexture:
-        create(reader, gfxDeviceCreateTexture);
-        return true;
-    case protocol::Command::TextureDestroy:
-        destroy<GfxTexture>(reader.value<uint64_t>());
-        return true;
-    case protocol::Command::TextureGetLayout: {
-        GfxTextureLayout layout = GFX_TEXTURE_LAYOUT_UNDEFINED;
-        const GfxResult result = gfxTextureGetLayout(object<GfxTexture>(reader), &layout);
-        reply(result, [&](protocol::Writer& writer) { writer.value(layout); });
-        return true;
-    }
-    case protocol::Command::TextureCreateView:
-        create(reader, gfxTextureCreateView);
-        return true;
-    case protocol::Command::TextureViewDestroy:
-        destroy<GfxTextureView>(reader.value<uint64_t>());
-        return true;
-    case protocol::Command::DeviceCreateSampler:
-        create(reader, gfxDeviceCreateSampler);
-        return true;
-    case protocol::Command::SamplerDestroy:
-        destroy<GfxSampler>(reader.value<uint64_t>());
-        return true;
-    case protocol::Command::DeviceCreateShader:
-        create(reader, gfxDeviceCreateShader);
-        return true;
-    case protocol::Command::ShaderDestroy:
-        destroy<GfxShader>(reader.value<uint64_t>());
-        return true;
-    case protocol::Command::DeviceCreateBindGroupLayout:
-        create(reader, gfxDeviceCreateBindGroupLayout);
-        return true;
-    case protocol::Command::BindGroupLayoutDestroy:
-        destroy<GfxBindGroupLayout>(reader.value<uint64_t>());
-        return true;
-    case protocol::Command::DeviceCreateBindGroup:
-        create(reader, gfxDeviceCreateBindGroup);
-        return true;
-    case protocol::Command::BindGroupDestroy:
-        destroy<GfxBindGroup>(reader.value<uint64_t>());
-        return true;
-    default:
-        return false;
-    }
+    const GfxResult result = gfxBufferInvalidateMappedRange(m_objects.get<GfxBuffer>(id), offset, size);
+    *outRange = { it->second.data + (offset - it->second.offset), size };
+    return result;
 }
 
 } // namespace gfx::backend::remote::server

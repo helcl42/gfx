@@ -1,6 +1,5 @@
 #include "Server.h"
 
-#include "Decoder.h"
 #include "Dispatch.h"
 
 #include "backend/remote/codec/FrameCodec.h"
@@ -12,21 +11,13 @@
 
 namespace gfx::backend::remote::server {
 
-void Server::createSwapchain(protocol::Reader& reader)
+void Server::createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxFormat format, GfxTextureUsageFlags usage, codec::FrameEncoding encoding, protocol::List<uint64_t> viewIds)
 {
-    const auto deviceId = reader.value<uint64_t>();
-    const auto device = m_objects.get<GfxDevice>(deviceId);
-    const auto id = reader.value<uint64_t>();
-    const auto extent = reader.value<GfxExtent2D>();
-    const auto format = reader.value<GfxFormat>();
-    const auto usage = reader.value<GfxTextureUsageFlags>();
-    const auto encoding = reader.value<codec::FrameEncoding>();
-    const auto imageCount = reader.value<uint32_t>();
-    if (!reader.ok() || sizeof(uint64_t) * imageCount > reader.remaining()) {
-        reader.fail();
+    if (!viewIds.items) {
+        check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-
+    const auto device = m_objects.get<GfxDevice>(deviceId);
     Swapchain& swapchain = m_swapchains[id];
     swapchain.extent = extent;
     m_objects.put(id, deviceId, &swapchain, [this, id] { releaseSwapchain(id); });
@@ -56,8 +47,7 @@ void Server::createSwapchain(protocol::Reader& reader)
     viewDescriptor.mipLevelCount = 1;
     viewDescriptor.arrayLayerCount = 1;
     viewDescriptor.aspect = GFX_TEXTURE_ASPECT_ALL;
-    for (uint32_t i = 0; i < imageCount; ++i) {
-        const auto viewId = reader.value<uint64_t>();
+    for (uint32_t i = 0; i < viewIds.count; ++i) {
         GfxTexture texture = nullptr;
         if (!check(gfxDeviceCreateTexture(device, &textureDescriptor, &texture))) {
             fail();
@@ -70,8 +60,8 @@ void Server::createSwapchain(protocol::Reader& reader)
             return;
         }
         swapchain.views.push_back(view);
-        swapchain.viewIds.push_back(viewId);
-        m_objects.put(viewId, id, view);
+        swapchain.viewIds.push_back(viewIds.items[i]);
+        m_objects.put(viewIds.items[i], id, view);
     }
 
     swapchain.bytesPerRow = codec::frameBytesPerRow(extent.width, format);
@@ -131,11 +121,15 @@ void Server::releaseSwapchain(uint64_t id)
     m_swapchains.erase(it);
 }
 
-void Server::acquire(protocol::Reader& reader)
+void Server::destroySwapchain(uint64_t id)
 {
-    const auto it = m_swapchains.find(reader.value<uint64_t>());
-    GfxSemaphore semaphore = object<GfxSemaphore>(reader);
-    const auto fence = object<GfxFence>(reader);
+    m_objects.erase(id);
+    releaseSwapchain(id);
+}
+
+void Server::acquire(uint64_t id, GfxSemaphore semaphore, GfxFence fence)
+{
+    const auto it = m_swapchains.find(id);
     if (it == m_swapchains.end() || (!semaphore && !fence)) {
         return;
     }
@@ -148,15 +142,10 @@ void Server::acquire(protocol::Reader& reader)
     check(gfxQueueSubmit(it->second.queue, &submit));
 }
 
-void Server::present(protocol::Reader& reader)
+void Server::present(uint64_t id, uint32_t imageIndex, protocol::List<GfxSemaphore> waits)
 {
-    const auto it = m_swapchains.find(reader.value<uint64_t>());
-    const auto imageIndex = reader.value<uint32_t>();
-    const GfxSemaphore* waits = nullptr;
-    uint32_t waitCount = reader.value<uint32_t>();
-    Decoder decoder(reader, m_arena, m_objects);
-    decoder.handles(waits, waitCount);
-    if (!reader.ok() || decoder.unknown() || it == m_swapchains.end() || imageIndex >= it->second.textures.size()) {
+    const auto it = m_swapchains.find(id);
+    if (it == m_swapchains.end() || imageIndex >= it->second.textures.size()) {
         reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
@@ -189,14 +178,14 @@ void Server::present(protocol::Reader& reader)
     barrier.sType = GFX_STRUCTURE_TYPE_PIPELINE_BARRIER_DESCRIPTOR;
     barrier.bufferBarriers = &toHost;
     barrier.bufferBarrierCount = 1;
-    const std::vector<GfxPipelineStageFlags> waitStages(waitCount, GFX_PIPELINE_STAGE_TRANSFER);
+    const std::vector<GfxPipelineStageFlags> waitStages(waits.count, GFX_PIPELINE_STAGE_TRANSFER);
     GfxSubmitDescriptor submit{};
     submit.sType = GFX_STRUCTURE_TYPE_SUBMIT_DESCRIPTOR;
     submit.commandEncoders = &readback.encoder;
     submit.commandEncoderCount = 1;
-    submit.waitSemaphores = waits;
+    submit.waitSemaphores = waits.items;
     submit.waitStages = waitStages.data();
-    submit.waitSemaphoreCount = waitCount;
+    submit.waitSemaphoreCount = waits.count;
     submit.signalFence = readback.fence;
 
     GfxResult result = gfxCommandEncoderBegin(readback.encoder);
@@ -240,29 +229,6 @@ void Server::finishPresent(Swapchain& swapchain, GfxResult result)
     sendReply(present.request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
     if (pixels) {
         gfxBufferUnmap(readback.buffer);
-    }
-}
-
-bool Server::dispatchPresentation(protocol::Command command, protocol::Reader& reader)
-{
-    switch (command) {
-    case protocol::Command::DeviceCreateSwapchain:
-        createSwapchain(reader);
-        return true;
-    case protocol::Command::SwapchainDestroy: {
-        const auto id = reader.value<uint64_t>();
-        m_objects.erase(id);
-        releaseSwapchain(id);
-        return true;
-    }
-    case protocol::Command::SwapchainAcquireNextImage:
-        acquire(reader);
-        return true;
-    case protocol::Command::SwapchainPresent:
-        present(reader);
-        return true;
-    default:
-        return false;
     }
 }
 

@@ -75,6 +75,19 @@ const uint8_t* Reader::view(size_t size)
     return result;
 }
 
+std::optional<std::string_view> Reader::string()
+{
+    const auto length = value<uint32_t>();
+    if (length == NULL_STRING) {
+        return std::nullopt;
+    }
+    const uint8_t* bytes = view(length);
+    if (!m_ok) {
+        return std::nullopt;
+    }
+    return std::string_view(reinterpret_cast<const char*>(bytes), length);
+}
+
 size_t Reader::remaining() const
 {
     return m_size - m_offset;

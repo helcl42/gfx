@@ -4,13 +4,13 @@
 #include "Connection.h"
 #include "Presenter.h"
 #include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/protocol/Signatures.h"
 #include "backend/remote/protocol/Wire.h"
 #include "validator/Facts.h"
 
 #include <gfx/gfx.h>
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -54,11 +54,9 @@ uint64_t objectId(H handle)
 struct Adapter : Object {
     using Object::Object;
 
+    protocol::AdapterDescription description{};
+    // Point into the description
     GfxAdapterInfo info{};
-    std::string name;
-    std::string driverDescription;
-    std::vector<GfxQueueFamilyProperties> queueFamilies;
-    std::vector<std::string> extensions;
     std::vector<const char*> extensionNames;
 };
 
@@ -91,10 +89,7 @@ struct Device : Object {
     using Object::Object;
 
     std::vector<std::string> enabledExtensions;
-    // The server's answers, taken when the device is created
-    std::array<GfxAccessFlags, protocol::TEXTURE_LAYOUT_COUNT> accessFlags{};
-    std::array<bool, protocol::FORMAT_COUNT> supportedFormats{};
-    uint32_t defaultQueueFamily{};
+    protocol::DeviceTraits traits{};
     std::vector<std::unique_ptr<Queue>> queues;
 
     bool isExtensionEnabled(const char* name) const

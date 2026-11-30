@@ -21,7 +21,7 @@ std::vector<const char*> Facts::supportedDeviceExtensions(GfxAdapter adapter) co
 
 std::vector<GfxQueueFamilyProperties> Facts::queueFamilies(GfxAdapter adapter) const
 {
-    return client::toObject<client::Adapter>(adapter)->queueFamilies;
+    return client::toObject<client::Adapter>(adapter)->description.queueFamilies;
 }
 
 GfxBackend Facts::runningBackend(GfxDevice device) const
@@ -41,7 +41,7 @@ bool Facts::isDeviceExtensionEnabled(GfxDevice device, const char* extension) co
 
 bool Facts::isFormatSupported(GfxDevice device, GfxFormat format) const
 {
-    const auto& supportedFormats = client::toObject<client::Device>(device)->supportedFormats;
+    const auto& supportedFormats = client::toObject<client::Device>(device)->traits.supportedFormats;
     return static_cast<uint32_t>(format) < supportedFormats.size() && supportedFormats[format];
 }
 

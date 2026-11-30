@@ -1,9 +1,14 @@
 #ifndef GFX_BACKEND_REMOTE_PROTOCOL_SERIALIZATION_H
 #define GFX_BACKEND_REMOTE_PROTOCOL_SERIALIZATION_H
 
+#include "link/Link.h"
+
 #include <gfx/gfx.h>
 
+#include <cstdint>
+#include <tuple>
 #include <type_traits>
+#include <variant>
 
 // One description per struct drives both directions: an Archive either writes the fields (client)
 // or reads them into decoder storage (server). A struct's plain fields travel first, its counts among
@@ -326,6 +331,87 @@ void serialize(A& ar, GfxSubmitDescriptor& d)
     ar.handles(d.signalSemaphores, d.signalSemaphoreCount);
     ar.optionalValues(d.signalValues, d.signalSemaphoreCount);
     ar.handle(d.signalFence);
+}
+
+// An array as the API passes it, its items and their count
+template <typename T>
+struct List {
+    const T* items;
+    uint32_t count;
+};
+
+// Bytes the call reads, such as a buffer's new contents
+struct Bytes {
+    const void* data;
+    uint64_t size;
+};
+
+// Every type of the API's handles
+using Handles = std::tuple<GfxInstance, GfxAdapter, GfxDevice, GfxQueue, GfxBuffer, GfxTexture, GfxTextureView, GfxSampler, GfxShader,
+    GfxRenderPipeline, GfxComputePipeline, GfxCommandEncoder, GfxRenderPassEncoder, GfxComputePassEncoder, GfxBindGroup,
+    GfxBindGroupLayout, GfxSurface, GfxSwapchain, GfxFence, GfxSemaphore, GfxRenderPass, GfxFramebuffer, GfxQuerySet, GfxDeviceLink>;
+
+template <typename T, typename Types>
+inline constexpr bool IS_ONE_OF = false;
+
+template <typename T, typename... Types>
+inline constexpr bool IS_ONE_OF<T, std::tuple<Types...>> = (std::is_same_v<T, Types> || ...);
+
+template <typename T>
+concept Handle = IS_ONE_OF<T, Handles>;
+
+// A pointer the call writes through; what it points to comes back in the reply
+template <typename T>
+concept Output = std::is_pointer_v<T> && !Handle<T> && !std::is_const_v<std::remove_pointer_t<T>>;
+
+template <typename A, typename T>
+void serialize(A& ar, List<T>& list)
+{
+    ar.value(list.count);
+    if constexpr (Handle<T>) {
+        ar.handles(list.items, list.count);
+    } else {
+        ar.values(list.items, list.count);
+    }
+}
+
+template <typename A>
+void serialize(A& ar, Bytes& bytes)
+{
+    ar.value(bytes.size);
+    ar.bytes(bytes.data, bytes.size);
+}
+
+template <typename A>
+void serialize(A& ar, gfx::link::Semaphores& semaphores)
+{
+    ar.value(semaphores.count);
+    ar.handles(semaphores.semaphores, semaphores.count);
+    ar.optionalValues(semaphores.values, semaphores.count);
+}
+
+template <typename A, typename... T>
+void serialize(A& ar, std::variant<T...>& value)
+{
+    ar.alternative(value);
+}
+
+// How a command's argument travels, by its type: a handle as its object's id, a type with a serialize() through
+// it, a const pointer as whether it is null and what it points to, an output not at all, the rest as its value
+template <typename A, typename T>
+void argument(A& ar, T& value)
+{
+    if constexpr (Handle<T>) {
+        ar.handle(value);
+    } else if constexpr (requires { serialize(ar, value); }) {
+        serialize(ar, value);
+    } else if constexpr (Output<T>) {
+        // Comes back in the reply
+    } else if constexpr (std::is_pointer_v<T>) {
+        ar.optional(value, [&](std::remove_const_t<std::remove_pointer_t<T>>& item) { argument(ar, item); });
+    } else {
+        ar.value(value);
+    }
 }
 
 } // namespace gfx::backend::remote::protocol

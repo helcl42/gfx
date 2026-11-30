@@ -1,29 +1,32 @@
 #include <backend/remote/client/Encoder.h>
+#include <backend/remote/protocol/Signatures.h>
 #include <backend/remote/server/Decoder.h>
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <cstring>
 #include <string>
+#include <variant>
 
 namespace {
 
-// Encodes a descriptor as the client does and decodes it as the server does
+// Sends an argument as the client does and reads it as the server does
 class RemoteSerializationTest : public testing::Test {
 protected:
-    template <typename D>
-    D roundTrip(const D& descriptor)
+    template <typename T>
+    T roundTrip(T sent)
     {
-        gfx::backend::remote::client::encode(writer, &descriptor);
+        gfx::backend::remote::client::Encoder encoder(writer);
+        gfx::backend::remote::protocol::argument(encoder, sent);
         gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
-        EXPECT_TRUE(reader.value<bool>());
-        D decoded{};
         gfx::backend::remote::server::Decoder decoder(reader, arena, objects);
-        gfx::backend::remote::protocol::serialize(decoder, decoded);
+        T received{};
+        gfx::backend::remote::protocol::argument(decoder, received);
         EXPECT_TRUE(reader.ok());
         EXPECT_EQ(reader.remaining(), 0u);
         EXPECT_FALSE(decoder.unknown());
-        return decoded;
+        return received;
     }
 
     gfx::backend::remote::protocol::Writer writer;
@@ -145,10 +148,8 @@ TEST_F(RemoteSerializationTest, AWgslSourceOfSizeZeroArrivesWithItsLength)
 
 TEST_F(RemoteSerializationTest, AnAbsentDescriptorStaysAbsent)
 {
-    gfx::backend::remote::client::encode(writer, static_cast<const GfxBufferDescriptor*>(nullptr));
-    gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
-    EXPECT_FALSE(reader.value<bool>());
-    EXPECT_EQ(reader.remaining(), 0u);
+    EXPECT_EQ(roundTrip(static_cast<const GfxBufferDescriptor*>(nullptr)), nullptr);
+    EXPECT_EQ(writer.size(), sizeof(bool));
 }
 
 TEST_F(RemoteSerializationTest, ATruncatedMessageFailsTheReader)
@@ -156,14 +157,77 @@ TEST_F(RemoteSerializationTest, ATruncatedMessageFailsTheReader)
     GfxShaderDescriptor descriptor{};
     descriptor.label = "a label long enough to be cut";
     descriptor.entryPoint = "main";
-    gfx::backend::remote::client::encode(writer, &descriptor);
+    const GfxShaderDescriptor* sent = &descriptor;
+    gfx::backend::remote::client::Encoder encoder(writer);
+    gfx::backend::remote::protocol::argument(encoder, sent);
 
     gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size() / 2);
-    ASSERT_TRUE(reader.value<bool>());
-    GfxShaderDescriptor decoded{};
     gfx::backend::remote::server::Decoder decoder(reader, arena, objects);
-    gfx::backend::remote::protocol::serialize(decoder, decoded);
+    const GfxShaderDescriptor* received = nullptr;
+    gfx::backend::remote::protocol::argument(decoder, received);
     EXPECT_FALSE(reader.ok());
+}
+
+TEST_F(RemoteSerializationTest, AListArrivesWithItsCount)
+{
+    const uint32_t offsets[] = { 256, 512 };
+
+    const auto received = roundTrip(gfx::backend::remote::protocol::List<uint32_t>{ offsets, 2 });
+    ASSERT_EQ(received.count, 2u);
+    ASSERT_NE(received.items, nullptr);
+    EXPECT_EQ(received.items[1], 512u);
+}
+
+TEST_F(RemoteSerializationTest, BytesArriveAsTheyWereSent)
+{
+    const char text[] = "pixels";
+
+    const auto received = roundTrip(gfx::backend::remote::protocol::Bytes{ text, sizeof(text) });
+    ASSERT_EQ(received.size, sizeof(text));
+    ASSERT_NE(received.data, nullptr);
+    EXPECT_STREQ(static_cast<const char*>(received.data), text);
+}
+
+TEST_F(RemoteSerializationTest, AStepArrivesAsItsAlternative)
+{
+    GfxCopyBufferToTextureDescriptor copy{};
+    copy.bytesPerRow = 1024;
+    copy.extent = { 256, 64, 1 };
+
+    const gfx::link::Step received = roundTrip(gfx::link::Step(copy));
+    ASSERT_EQ(received.index(), 1u);
+    EXPECT_EQ(std::get<1>(received).bytesPerRow, 1024u);
+    EXPECT_EQ(std::get<1>(received).extent.height, 64u);
+}
+
+TEST_F(RemoteSerializationTest, AnUnknownAlternativeFailsTheReader)
+{
+    writer.value(uint8_t{ 7 });
+    gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
+    gfx::backend::remote::server::Decoder decoder(reader, arena, objects);
+    gfx::link::Step step;
+    gfx::backend::remote::protocol::argument(decoder, step);
+    EXPECT_FALSE(reader.ok());
+}
+
+TEST_F(RemoteSerializationTest, AnAdapterDescriptionArrives)
+{
+    gfx::backend::remote::protocol::AdapterDescription sent{};
+    sent.name = "GPU";
+    sent.vendorID = 0x10de;
+    sent.queueFamilies = { { GFX_QUEUE_FLAG_GRAPHICS, 2 } };
+    sent.extensions = { "first", "second" };
+    writer.value(sent);
+
+    gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
+    const auto received = reader.value<gfx::backend::remote::protocol::AdapterDescription>();
+    EXPECT_TRUE(reader.ok());
+    EXPECT_EQ(reader.remaining(), 0u);
+    EXPECT_EQ(received.name, "GPU");
+    EXPECT_EQ(received.vendorID, 0x10deu);
+    ASSERT_EQ(received.queueFamilies.size(), 1u);
+    EXPECT_EQ(received.queueFamilies[0].queueCount, 2u);
+    EXPECT_EQ(received.extensions, sent.extensions);
 }
 
 } // namespace

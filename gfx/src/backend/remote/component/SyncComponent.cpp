@@ -13,7 +13,7 @@ GfxResult SyncComponent::deviceCreateFence(GfxDevice device, const GfxFenceDescr
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateFence, device, descriptor, outFence);
+    return client::create<protocol::Command::DeviceCreateFence>(device, descriptor, outFence);
 }
 
 GfxResult SyncComponent::fenceDestroy(GfxFence fence) const
@@ -23,7 +23,7 @@ GfxResult SyncComponent::fenceDestroy(GfxFence fence) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::FenceDestroy, fence);
+    return client::destroy<protocol::Command::FenceDestroy>(fence);
 }
 
 GfxResult SyncComponent::fenceGetStatus(GfxFence fence, bool* isSignaled) const
@@ -33,7 +33,7 @@ GfxResult SyncComponent::fenceGetStatus(GfxFence fence, bool* isSignaled) const
         return validationResult;
     }
 
-    return client::query(protocol::Command::FenceGetStatus, fence, isSignaled);
+    return client::call<protocol::Command::FenceGetStatus>(fence, isSignaled);
 }
 
 GfxResult SyncComponent::fenceWait(GfxFence fence, uint64_t timeoutNs) const
@@ -43,7 +43,7 @@ GfxResult SyncComponent::fenceWait(GfxFence fence, uint64_t timeoutNs) const
         return validationResult;
     }
 
-    return client::call(protocol::Command::FenceWait, fence, timeoutNs);
+    return client::call<protocol::Command::FenceWait>(fence, timeoutNs);
 }
 
 GfxResult SyncComponent::fenceReset(GfxFence fence) const
@@ -53,7 +53,7 @@ GfxResult SyncComponent::fenceReset(GfxFence fence) const
         return validationResult;
     }
 
-    return client::send(protocol::Command::FenceReset, fence);
+    return client::send<protocol::Command::FenceReset>(fence);
 }
 
 // Semaphore functions
@@ -64,7 +64,7 @@ GfxResult SyncComponent::deviceCreateSemaphore(GfxDevice device, const GfxSemaph
         return validationResult;
     }
 
-    const GfxResult result = client::create<client::Semaphore>(protocol::Command::DeviceCreateSemaphore, device, descriptor, outSemaphore);
+    const GfxResult result = client::create<protocol::Command::DeviceCreateSemaphore, client::Semaphore>(device, descriptor, outSemaphore);
     if (result == GFX_RESULT_SUCCESS && descriptor) {
         client::toObject<client::Semaphore>(*outSemaphore)->type = descriptor->type;
     }
@@ -78,7 +78,7 @@ GfxResult SyncComponent::semaphoreDestroy(GfxSemaphore semaphore) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::SemaphoreDestroy, semaphore);
+    return client::destroy<protocol::Command::SemaphoreDestroy>(semaphore);
 }
 
 GfxResult SyncComponent::semaphoreGetType(GfxSemaphore semaphore, GfxSemaphoreType* outType) const
@@ -99,7 +99,7 @@ GfxResult SyncComponent::semaphoreSignal(GfxSemaphore semaphore, uint64_t value)
         return validationResult;
     }
 
-    return client::send(protocol::Command::SemaphoreSignal, semaphore, value);
+    return client::send<protocol::Command::SemaphoreSignal>(semaphore, value);
 }
 
 GfxResult SyncComponent::semaphoreWait(GfxSemaphore semaphore, uint64_t value, uint64_t timeoutNs) const
@@ -109,7 +109,7 @@ GfxResult SyncComponent::semaphoreWait(GfxSemaphore semaphore, uint64_t value, u
         return validationResult;
     }
 
-    return client::call(protocol::Command::SemaphoreWait, semaphore, value, timeoutNs);
+    return client::call<protocol::Command::SemaphoreWait>(semaphore, value, timeoutNs);
 }
 
 GfxResult SyncComponent::semaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue) const
@@ -119,7 +119,7 @@ GfxResult SyncComponent::semaphoreGetValue(GfxSemaphore semaphore, uint64_t* out
         return validationResult;
     }
 
-    return client::query(protocol::Command::SemaphoreGetValue, semaphore, outValue);
+    return client::call<protocol::Command::SemaphoreGetValue>(semaphore, outValue);
 }
 
 // Helper functions
@@ -128,7 +128,7 @@ GfxAccessFlags SyncComponent::getAccessFlagsForLayout(GfxDevice device, GfxTextu
     if (layout >= protocol::TEXTURE_LAYOUT_COUNT) {
         return GFX_ACCESS_NONE;
     }
-    return client::toObject<client::Device>(device)->accessFlags[layout];
+    return client::toObject<client::Device>(device)->traits.accessFlags[layout];
 }
 
 } // namespace gfx::backend::remote::component
