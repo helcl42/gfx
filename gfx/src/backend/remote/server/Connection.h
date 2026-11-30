@@ -30,10 +30,8 @@ public:
     void sendReply(uint32_t request, GfxResult result, F&& write)
     {
         m_output.clear();
-        m_output.value(uint32_t{});
-        m_output.value(protocol::MessageKind::Reply);
-        m_output.value(request);
-        m_output.value(result);
+        m_output.value(protocol::MessageHeader{ 0, protocol::MessageKind::Reply });
+        m_output.value(protocol::ReplyHeader{ request, result });
         if (result == GFX_RESULT_SUCCESS) {
             write(m_output);
         }

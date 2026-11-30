@@ -3,7 +3,6 @@
 #include "common/Logger.h"
 
 #include <cstddef>
-#include <cstring>
 #include <string>
 
 namespace gfx::backend::remote::client {
@@ -97,9 +96,7 @@ Traffic Connection::traffic() const
 size_t Connection::begin(protocol::Command command, uint32_t request)
 {
     const size_t start = m_pending.size();
-    m_pending.value(uint32_t{});
-    m_pending.value(command);
-    m_pending.value(request);
+    m_pending.value(protocol::CommandHeader{ 0, command, request });
     return start;
 }
 
@@ -148,47 +145,39 @@ bool Connection::awaitReply(uint32_t request, std::vector<uint8_t>& reply)
 
 bool Connection::readMessage()
 {
-    uint8_t header[protocol::MESSAGE_HEADER_SIZE];
-    if (!m_transport->receive(header, sizeof(header))) {
+    uint8_t bytes[protocol::MESSAGE_HEADER_SIZE];
+    if (!m_transport->receive(bytes, sizeof(bytes))) {
         return false;
     }
-    uint32_t size = 0;
-    protocol::MessageKind kind{};
-    std::memcpy(&size, header, sizeof(size));
-    std::memcpy(&kind, header + sizeof(size), sizeof(kind));
-    m_received += protocol::MESSAGE_HEADER_SIZE + size;
-    uint32_t request = 0;
-    if (kind == protocol::MessageKind::Reply) {
-        if (size < sizeof(request) || !m_transport->receive(&request, sizeof(request))) {
-            return false;
-        }
-        size -= sizeof(request);
-    }
-    std::vector<uint8_t> payload(size);
-    if (size > 0 && !m_transport->receive(payload.data(), size)) {
+    const auto header = protocol::Reader(bytes, sizeof(bytes)).value<protocol::MessageHeader>();
+    m_received += protocol::MESSAGE_HEADER_SIZE + header.size;
+    std::vector<uint8_t> payload(header.size);
+    if (header.size > 0 && !m_transport->receive(payload.data(), header.size)) {
         return false;
     }
 
-    if (kind == protocol::MessageKind::Reply) {
+    protocol::Reader reader(payload.data(), payload.size());
+    if (header.kind == protocol::MessageKind::Reply) {
+        const auto reply = reader.value<protocol::ReplyHeader>();
+        if (!reader.ok()) {
+            return false;
+        }
         {
             std::scoped_lock lock(m_replyMutex);
-            const auto it = m_replies.find(request);
+            const auto it = m_replies.find(reply.request);
             if (it != m_replies.end()) {
                 it->second = std::move(payload);
             }
         }
         m_replyArrived.notify_all();
-    } else if (kind == protocol::MessageKind::Log) {
-        protocol::Reader reader(payload.data(), payload.size());
-        const auto level = reader.value<GfxLogLevel>();
+    } else if (header.kind == protocol::MessageKind::Log) {
+        const auto log = reader.value<protocol::LogHeader>();
         const size_t length = reader.remaining();
         const std::string message(reinterpret_cast<const char*>(reader.view(length)), length);
-        common::Logger::instance().log(level, message.c_str());
+        common::Logger::instance().log(log.level, message.c_str());
     } else {
-        protocol::Reader reader(payload.data(), payload.size());
-        const auto command = reader.value<protocol::Command>();
-        const auto result = reader.value<GfxResult>();
-        common::Logger::instance().logError("remote: command {} failed on the server: {}", static_cast<int>(command), gfxResultToString(result));
+        const auto error = reader.value<protocol::CommandError>();
+        common::Logger::instance().logError("remote: command {} failed on the server: {}", static_cast<int>(error.command), gfxResultToString(error.result));
     }
     return true;
 }

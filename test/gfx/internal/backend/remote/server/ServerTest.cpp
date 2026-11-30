@@ -7,7 +7,6 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <thread>
@@ -24,26 +23,18 @@ TEST(RemoteServerTest, AnswersAndEndsTheSessionOnAMalformedCommand)
     GfxBackend serverBackend{};
     ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
 
-    const uint32_t size = 0;
-    const uint16_t command = 0xFFFF;
     const uint32_t request = 7;
-    uint8_t header[gfx::backend::remote::protocol::COMMAND_HEADER_SIZE];
-    std::memcpy(header, &size, sizeof(size));
-    std::memcpy(header + sizeof(size), &command, sizeof(command));
-    std::memcpy(header + sizeof(size) + sizeof(command), &request, sizeof(request));
-    ASSERT_TRUE(client->send(header, sizeof(header)));
+    gfx::backend::remote::protocol::Writer command;
+    command.value(gfx::backend::remote::protocol::CommandHeader{ 0, static_cast<gfx::backend::remote::protocol::Command>(0xFFFF), request });
+    ASSERT_TRUE(client->send(command.data(), command.size()));
 
     uint8_t reply[gfx::backend::remote::protocol::MESSAGE_HEADER_SIZE + sizeof(uint32_t) + sizeof(GfxResult)];
     ASSERT_TRUE(client->receive(reply, sizeof(reply)));
-    gfx::backend::remote::protocol::MessageKind kind{};
-    uint32_t answered = 0;
-    GfxResult result{};
-    std::memcpy(&kind, reply + sizeof(uint32_t), sizeof(kind));
-    std::memcpy(&answered, reply + gfx::backend::remote::protocol::MESSAGE_HEADER_SIZE, sizeof(answered));
-    std::memcpy(&result, reply + gfx::backend::remote::protocol::MESSAGE_HEADER_SIZE + sizeof(answered), sizeof(result));
-    EXPECT_EQ(kind, gfx::backend::remote::protocol::MessageKind::Reply);
-    EXPECT_EQ(answered, request);
-    EXPECT_EQ(result, GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    gfx::backend::remote::protocol::Reader reader(reply, sizeof(reply));
+    EXPECT_EQ(reader.value<gfx::backend::remote::protocol::MessageHeader>().kind, gfx::backend::remote::protocol::MessageKind::Reply);
+    const auto answer = reader.value<gfx::backend::remote::protocol::ReplyHeader>();
+    EXPECT_EQ(answer.request, request);
+    EXPECT_EQ(answer.result, GFX_RESULT_ERROR_INVALID_ARGUMENT);
 
     uint8_t byte = 0;
     EXPECT_FALSE(client->receive(&byte, sizeof(byte)));
@@ -59,21 +50,19 @@ TEST(RemoteServerTest, SendsWhatItLogsToTheClient)
     GfxBackend serverBackend{};
     ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
 
-    uint8_t header[gfx::backend::remote::protocol::MESSAGE_HEADER_SIZE];
-    ASSERT_TRUE(client->receive(header, sizeof(header)));
-    uint32_t size = 0;
-    gfx::backend::remote::protocol::MessageKind kind{};
-    std::memcpy(&size, header, sizeof(size));
-    std::memcpy(&kind, header + sizeof(size), sizeof(kind));
-    EXPECT_EQ(kind, gfx::backend::remote::protocol::MessageKind::Log);
+    uint8_t bytes[gfx::backend::remote::protocol::MESSAGE_HEADER_SIZE];
+    ASSERT_TRUE(client->receive(bytes, sizeof(bytes)));
+    const auto header = gfx::backend::remote::protocol::Reader(bytes, sizeof(bytes)).value<gfx::backend::remote::protocol::MessageHeader>();
+    EXPECT_EQ(header.kind, gfx::backend::remote::protocol::MessageKind::Log);
 
-    std::vector<uint8_t> payload(size);
-    ASSERT_GT(size, sizeof(GfxLogLevel));
-    ASSERT_TRUE(client->receive(payload.data(), size));
-    GfxLogLevel level{};
-    std::memcpy(&level, payload.data(), sizeof(level));
-    const std::string message(payload.begin() + sizeof(level), payload.end());
-    EXPECT_EQ(level, GFX_LOG_LEVEL_ERROR);
+    std::vector<uint8_t> payload(header.size);
+    ASSERT_GT(header.size, sizeof(GfxLogLevel));
+    ASSERT_TRUE(client->receive(payload.data(), header.size));
+    gfx::backend::remote::protocol::Reader reader(payload.data(), payload.size());
+    const auto log = reader.value<gfx::backend::remote::protocol::LogHeader>();
+    const size_t length = reader.remaining();
+    const std::string message(reinterpret_cast<const char*>(reader.view(length)), length);
+    EXPECT_EQ(log.level, GFX_LOG_LEVEL_ERROR);
     EXPECT_NE(message.find("loading the backend failed"), std::string::npos);
 
     client->close();
