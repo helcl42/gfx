@@ -2,7 +2,7 @@
 
 #include "backend/remote/client/Calls.h"
 #include "backend/remote/client/Presenter.h"
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "validator/Validations.h"
 
 #include "common/Logger.h"
@@ -143,9 +143,9 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
         return GFX_RESULT_ERROR_UNKNOWN;
     }
 
-    const codec::FrameEncoding encoding = object->connection.frameEncoding();
-    const codec::FrameLayout layout = codec::swapchainLayout(descriptor->extent, descriptor->format);
-    swapchain->decoder = codec::createFrameDecoder(encoding, layout);
+    const codec::Encoding encoding = object->connection.frameEncoding();
+    const codec::Layout layout = codec::swapchainLayout(descriptor->extent, descriptor->format);
+    swapchain->decoder = codec::createDecoder(encoding, layout);
     if (!swapchain->decoder) {
         common::Logger::instance().logError("remote: the frame encoding cannot carry the swapchain's format");
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;

@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_CODEC_JPEG_H
 #define GFX_BACKEND_REMOTE_CODEC_JPEG_H
 
-#include "FrameCodec.h"
+#include "Codec.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,30 +12,30 @@
 namespace gfx::backend::remote::codec {
 
 // JPEG carries 8-bit RGBA and BGRA images whose rows fit in the layout's bytes; alpha stays behind and decodes opaque
-bool isJpegImage(const FrameLayout& layout);
+bool isJpegImage(const Layout& layout);
 
-// Each frame compressed on its own, losing some detail: a fraction of delta-LZ4's bandwidth once the picture moves
-class JpegEncoder : public FrameEncoder {
+// Each image compressed on its own, losing some detail: a fraction of delta-LZ4's bandwidth once the picture moves
+class JpegEncoder : public Encoder {
 public:
-    explicit JpegEncoder(const FrameLayout& layout);
+    explicit JpegEncoder(const Layout& layout);
 
-    std::span<const uint8_t> encode(const uint8_t* pixels) override;
+    std::span<const uint8_t> encode(const uint8_t* data) override;
 
 private:
-    FrameLayout m_layout;
+    Layout m_layout;
     int m_pixelFormat;
     std::unique_ptr<void, void (*)(void*)> m_handle;
     std::vector<uint8_t> m_jpeg;
 };
 
-class JpegDecoder : public FrameDecoder {
+class JpegDecoder : public Decoder {
 public:
-    explicit JpegDecoder(const FrameLayout& layout);
+    explicit JpegDecoder(const Layout& layout);
 
-    bool decode(const uint8_t* bytes, size_t size, uint8_t* pixels) override;
+    bool decode(const uint8_t* encoded, size_t size, uint8_t* data) override;
 
 private:
-    FrameLayout m_layout;
+    Layout m_layout;
     int m_pixelFormat;
     std::unique_ptr<void, void (*)(void*)> m_handle;
 };

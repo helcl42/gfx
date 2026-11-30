@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_CODEC_RAW_H
 #define GFX_BACKEND_REMOTE_CODEC_RAW_H
 
-#include "FrameCodec.h"
+#include "Codec.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -9,22 +9,22 @@
 
 namespace gfx::backend::remote::codec {
 
-// The frame as it is: the reference the other encodings are measured against
-class RawEncoder : public FrameEncoder {
+// The bytes as they are: the reference the other encodings are measured against
+class RawEncoder : public Encoder {
 public:
-    explicit RawEncoder(const FrameLayout& layout);
+    explicit RawEncoder(const Layout& layout);
 
-    std::span<const uint8_t> encode(const uint8_t* pixels) override;
+    std::span<const uint8_t> encode(const uint8_t* data) override;
 
 private:
     size_t m_size;
 };
 
-class RawDecoder : public FrameDecoder {
+class RawDecoder : public Decoder {
 public:
-    explicit RawDecoder(const FrameLayout& layout);
+    explicit RawDecoder(const Layout& layout);
 
-    bool decode(const uint8_t* bytes, size_t size, uint8_t* pixels) override;
+    bool decode(const uint8_t* encoded, size_t size, uint8_t* data) override;
 
 private:
     size_t m_size;

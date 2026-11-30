@@ -25,14 +25,14 @@ namespace {
 
 } // namespace
 
-bool isJpegImage(const FrameLayout& layout)
+bool isJpegImage(const Layout& layout)
 {
     const uint64_t rowBytes = uint64_t{ layout.width } * 4;
     return pixelFormat(layout.format) != TJPF_UNKNOWN && layout.width != 0 && layout.height != 0 && rowBytes <= layout.bytesPerRow
         && uint64_t{ layout.bytesPerRow } * (layout.height - 1) + rowBytes <= layout.size;
 }
 
-JpegEncoder::JpegEncoder(const FrameLayout& layout)
+JpegEncoder::JpegEncoder(const Layout& layout)
     : m_layout(layout)
     , m_pixelFormat(pixelFormat(layout.format))
     , m_handle(tj3Init(TJINIT_COMPRESS), tj3Destroy)
@@ -40,35 +40,35 @@ JpegEncoder::JpegEncoder(const FrameLayout& layout)
 {
     tj3Set(m_handle.get(), TJPARAM_QUALITY, QUALITY);
     tj3Set(m_handle.get(), TJPARAM_SUBSAMP, SUBSAMPLING);
-    // m_jpeg fits the largest JPEG of a frame, so it is written in place
+    // m_jpeg fits the largest JPEG of an image, so it is written in place
     tj3Set(m_handle.get(), TJPARAM_NOREALLOC, 1);
 }
 
-std::span<const uint8_t> JpegEncoder::encode(const uint8_t* pixels)
+std::span<const uint8_t> JpegEncoder::encode(const uint8_t* data)
 {
     unsigned char* jpeg = m_jpeg.data();
     size_t size = m_jpeg.size();
-    if (tj3Compress8(m_handle.get(), pixels, static_cast<int>(m_layout.width), static_cast<int>(m_layout.bytesPerRow), static_cast<int>(m_layout.height), m_pixelFormat, &jpeg, &size) != 0) {
+    if (tj3Compress8(m_handle.get(), data, static_cast<int>(m_layout.width), static_cast<int>(m_layout.bytesPerRow), static_cast<int>(m_layout.height), m_pixelFormat, &jpeg, &size) != 0) {
         return {};
     }
     return { m_jpeg.data(), size };
 }
 
-JpegDecoder::JpegDecoder(const FrameLayout& layout)
+JpegDecoder::JpegDecoder(const Layout& layout)
     : m_layout(layout)
     , m_pixelFormat(pixelFormat(layout.format))
     , m_handle(tj3Init(TJINIT_DECOMPRESS), tj3Destroy)
 {
 }
 
-bool JpegDecoder::decode(const uint8_t* bytes, size_t size, uint8_t* pixels)
+bool JpegDecoder::decode(const uint8_t* encoded, size_t size, uint8_t* data)
 {
     void* handle = m_handle.get();
-    if (tj3DecompressHeader(handle, bytes, size) != 0 || tj3Get(handle, TJPARAM_JPEGWIDTH) != static_cast<int>(m_layout.width)
+    if (tj3DecompressHeader(handle, encoded, size) != 0 || tj3Get(handle, TJPARAM_JPEGWIDTH) != static_cast<int>(m_layout.width)
         || tj3Get(handle, TJPARAM_JPEGHEIGHT) != static_cast<int>(m_layout.height)) {
         return false;
     }
-    return tj3Decompress8(handle, bytes, size, pixels, static_cast<int>(m_layout.bytesPerRow), m_pixelFormat) == 0;
+    return tj3Decompress8(handle, encoded, size, data, static_cast<int>(m_layout.bytesPerRow), m_pixelFormat) == 0;
 }
 
 } // namespace gfx::backend::remote::codec
