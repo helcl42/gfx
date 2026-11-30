@@ -114,6 +114,9 @@ typedef struct {
     GfxBackend backend; // Graphics backend selection
     GfxSampleCount msaaSampleCount; // MSAA sample count
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
+    const char* remoteAddress; // The remote backend's server; NULL serves in this process
+    const char* remoteToken; // The remote server's token; NULL for a server without one
+    GfxFrameEncoding frameEncoding; // How the remote backend's frames travel
 } Settings;
 
 // Per-frame-in-flight resources
@@ -376,11 +379,18 @@ static bool createGraphics(CubeApp* app)
     }
     LOG_INFO("Graphics backend loaded successfully!");
 
-    // Create graphics instance
+    // Create graphics instance; only the remote backend reads remoteDesc
     const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE, GFX_INSTANCE_EXTENSION_DEBUG };
+    GfxRemoteInstanceDescriptor remoteDesc = {
+        .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+        .pNext = NULL,
+        .address = app->settings.remoteAddress,
+        .token = app->settings.remoteToken,
+        .frameEncoding = app->settings.frameEncoding
+    };
     GfxInstanceDescriptor instanceDesc = {
         .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,
-        .pNext = NULL,
+        .pNext = &remoteDesc,
         .backend = app->settings.backend,
         .applicationName = "Cube Example (C)",
         .applicationVersion = 1,
@@ -2597,6 +2607,24 @@ static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
     }
 }
 
+static bool parseFrameEncoding(const char* encodingStr, GfxFrameEncoding* outEncoding)
+{
+    if (strcmp(encodingStr, "raw") == 0) {
+        *outEncoding = GFX_FRAME_ENCODING_RAW;
+        return true;
+    } else if (strcmp(encodingStr, "delta-lz4") == 0) {
+        *outEncoding = GFX_FRAME_ENCODING_DELTA_LZ4;
+        return true;
+    } else if (strcmp(encodingStr, "jpeg") == 0) {
+        *outEncoding = GFX_FRAME_ENCODING_JPEG;
+        return true;
+    } else {
+        LOG_ERROR("Unknown frame encoding: %s", encodingStr);
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
+        return false;
+    }
+}
+
 static bool parseMsaa(const char* msaaStr, GfxSampleCount* outSampleCount)
 {
     int samples = atoi(msaaStr);
@@ -2651,6 +2679,9 @@ static void printHelp(const char* programName)
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
     LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
+    LOG_INFO("  --remote <address>          The remote backend's server: host:port, tcp://host:port or ws://host:port");
+    LOG_INFO("  --token <token>             The remote server's token");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the remote backend's frames travel");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
@@ -2666,11 +2697,25 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
 #endif
     settings->msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings->vsync = true; // VSync on by default
+    settings->remoteAddress = NULL;
+    settings->remoteToken = NULL;
+    settings->frameEncoding = GFX_FRAME_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
             i++;
             if (!parseBackend(argv[i], &settings->backend)) {
+                return false;
+            }
+        } else if (strcmp(argv[i], "--remote") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteAddress = argv[i];
+        } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteToken = argv[i];
+        } else if (strcmp(argv[i], "--encoding") == 0 && i + 1 < argc) {
+            i++;
+            if (!parseFrameEncoding(argv[i], &settings->frameEncoding)) {
                 return false;
             }
         } else if (strcmp(argv[i], "--msaa") == 0 && i + 1 < argc) {

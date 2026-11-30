@@ -249,7 +249,16 @@ elseif(ANDROID)
         ${ANDROID_LIBRARY}
         ${LOG_LIBRARY}
     )
-    
+
+    # Reads the launch extras that pick the remote backend
+    add_library(android_launch_extras STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/platform/android/LaunchExtras.c"
+    )
+    target_include_directories(android_launch_extras
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/platform/android"
+        PRIVATE "${NATIVE_APP_GLUE_DIR}"
+    )
+
     # Note: Shaders are compiled in desktop builds and copied by Gradle APK projects.
     # Android native libraries don't bundle shaders - they're packaged in the APK.
     
@@ -263,6 +272,7 @@ elseif(ANDROID)
     target_link_libraries(cube_example_android_c
         gfx
         stb_image
+        android_launch_extras
         -Wl,--whole-archive
         native_app_glue
         -Wl,--no-whole-archive
@@ -282,6 +292,7 @@ elseif(ANDROID)
     )
     target_link_libraries(compute_example_android_c
         gfx
+        android_launch_extras
         -Wl,--whole-archive
         native_app_glue
         -Wl,--no-whole-archive
@@ -304,6 +315,7 @@ elseif(ANDROID)
         target_link_libraries(cube_example_android_cpp
             gfx_cpp
             gfx
+            android_launch_extras
             -Wl,--whole-archive
             native_app_glue
             -Wl,--no-whole-archive
@@ -324,6 +336,7 @@ elseif(ANDROID)
         target_link_libraries(compute_example_android_cpp
             gfx_cpp
             gfx
+            android_launch_extras
             -Wl,--whole-archive
             native_app_glue
             -Wl,--no-whole-archive

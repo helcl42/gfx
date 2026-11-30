@@ -26,6 +26,19 @@ cd examples/platform/android/cpp/cube  # or: cpp/compute
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Render on Another Machine's GPU
+
+Launch extras pick the remote backend and its server, such as a `gfx_remote_server` on a desktop on the same network:
+
+```bash
+adb shell am start -n com.example.gfx.cube.cpp/android.app.NativeActivity \
+    -e backend remote -e remote 192.168.1.20:7380 -e token secret -e encoding jpeg
+```
+
+`backend` is `vulkan` (default) or `remote`; `remote` is the server's address; `token` is the server's token;
+`encoding` is `delta-lz4` (default), `jpeg` or `raw`. The packages are `com.example.gfx.cube`,
+`com.example.gfx.compute`, `com.example.gfx.cube.cpp` and `com.example.gfx.compute.cpp`.
+
 ## View Logs
 
 ```bash

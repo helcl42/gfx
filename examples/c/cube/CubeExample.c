@@ -10,6 +10,7 @@
 
 // Platform-specific includes and macros
 #if defined(__ANDROID__)
+#include "LaunchExtras.h"
 #include <android/log.h>
 #include <android_native_app_glue.h>
 #include <time.h>
@@ -126,6 +127,9 @@ typedef struct {
     GfxSampleCount msaaSampleCount; // MSAA sample count
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
     bool prerecord; // Prerecord draw commands into render bundles
+    const char* remoteAddress; // The remote backend's server; NULL serves in this process
+    const char* remoteToken; // The remote server's token; NULL for a server without one
+    GfxFrameEncoding frameEncoding; // How the remote backend's frames travel
 } Settings;
 
 // Per-frame-in-flight resources
@@ -323,6 +327,42 @@ static const char* backendName(GfxBackend backend)
     }
 }
 
+static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
+{
+    if (strcmp(backendStr, "vulkan") == 0) {
+        *outBackend = GFX_BACKEND_VULKAN;
+        return true;
+    } else if (strcmp(backendStr, "webgpu") == 0) {
+        *outBackend = GFX_BACKEND_WEBGPU;
+        return true;
+    } else if (strcmp(backendStr, "remote") == 0) {
+        *outBackend = GFX_BACKEND_REMOTE;
+        return true;
+    } else {
+        LOG_ERROR("Unknown backend: %s", backendStr);
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
+        return false;
+    }
+}
+
+static bool parseFrameEncoding(const char* encodingStr, GfxFrameEncoding* outEncoding)
+{
+    if (strcmp(encodingStr, "raw") == 0) {
+        *outEncoding = GFX_FRAME_ENCODING_RAW;
+        return true;
+    } else if (strcmp(encodingStr, "delta-lz4") == 0) {
+        *outEncoding = GFX_FRAME_ENCODING_DELTA_LZ4;
+        return true;
+    } else if (strcmp(encodingStr, "jpeg") == 0) {
+        *outEncoding = GFX_FRAME_ENCODING_JPEG;
+        return true;
+    } else {
+        LOG_ERROR("Unknown frame encoding: %s", encodingStr);
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
+        return false;
+    }
+}
+
 static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
 {
 #if defined(__ANDROID__) || TARGET_OS_IOS
@@ -398,11 +438,18 @@ static bool createGraphics(CubeApp* app)
     }
     LOG_INFO("Graphics backend loaded successfully!");
 
-    // Create graphics instance
+    // Create graphics instance; only the remote backend reads remoteDesc
     const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE, GFX_INSTANCE_EXTENSION_DEBUG };
+    GfxRemoteInstanceDescriptor remoteDesc = {
+        .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+        .pNext = NULL,
+        .address = app->settings.remoteAddress,
+        .token = app->settings.remoteToken,
+        .frameEncoding = app->settings.frameEncoding
+    };
     GfxInstanceDescriptor instanceDesc = {
         .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,
-        .pNext = NULL,
+        .pNext = &remoteDesc,
         .backend = app->settings.backend,
         .applicationName = "Cube Example (C)",
         .applicationVersion = 1,
@@ -2725,6 +2772,20 @@ void android_main(struct android_app* state)
     app.settings.vsync = true;
     app.animating = false;
 
+    // Launch extras pick the remote backend (see examples/platform/android/README.md); a bad value keeps the default
+    char* backend = launchExtra(state, "backend");
+    char* remote = launchExtra(state, "remote");
+    char* token = launchExtra(state, "token");
+    char* encoding = launchExtra(state, "encoding");
+    if (backend) {
+        parseBackend(backend, &app.settings.backend);
+    }
+    if (encoding) {
+        parseFrameEncoding(encoding, &app.settings.frameEncoding);
+    }
+    app.settings.remoteAddress = remote;
+    app.settings.remoteToken = token;
+
     state->userData = &app;
     state->onAppCmd = handleAppCommand;
     state->onInputEvent = handleInput;
@@ -2735,6 +2796,11 @@ void android_main(struct android_app* state)
     while (mainLoopIteration(&app, state)) {
         // Loop continues until mainLoopIteration returns false
     }
+
+    free(backend);
+    free(encoding);
+    free(remote);
+    free(token);
 }
 
 #elif TARGET_OS_IOS
@@ -2871,24 +2937,6 @@ static void emscriptenMainLoop(void* userData)
 }
 #endif
 
-static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
-{
-    if (strcmp(backendStr, "vulkan") == 0) {
-        *outBackend = GFX_BACKEND_VULKAN;
-        return true;
-    } else if (strcmp(backendStr, "webgpu") == 0) {
-        *outBackend = GFX_BACKEND_WEBGPU;
-        return true;
-    } else if (strcmp(backendStr, "remote") == 0) {
-        *outBackend = GFX_BACKEND_REMOTE;
-        return true;
-    } else {
-        LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu, remote");
-        return false;
-    }
-}
-
 static bool parseMsaa(const char* msaaStr, GfxSampleCount* outSampleCount)
 {
     int samples = atoi(msaaStr);
@@ -2943,6 +2991,9 @@ static void printHelp(const char* programName)
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
     LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
+    LOG_INFO("  --remote <address>          The remote backend's server: host:port, tcp://host:port or ws://host:port");
+    LOG_INFO("  --token <token>             The remote server's token");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the remote backend's frames travel");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --prerecord [0|1]           Prerecord draw commands into render bundles");
@@ -2959,11 +3010,25 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
     settings->msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings->vsync = true; // VSync on by default
     settings->prerecord = false;
+    settings->remoteAddress = NULL;
+    settings->remoteToken = NULL;
+    settings->frameEncoding = GFX_FRAME_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
             i++;
             if (!parseBackend(argv[i], &settings->backend)) {
+                return false;
+            }
+        } else if (strcmp(argv[i], "--remote") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteAddress = argv[i];
+        } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteToken = argv[i];
+        } else if (strcmp(argv[i], "--encoding") == 0 && i + 1 < argc) {
+            i++;
+            if (!parseFrameEncoding(argv[i], &settings->frameEncoding)) {
                 return false;
             }
         } else if (strcmp(argv[i], "--msaa") == 0 && i + 1 < argc) {
