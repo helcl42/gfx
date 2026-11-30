@@ -3,10 +3,12 @@
 
 #include "ObjectTable.h"
 #include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/protocol/Signatures.h"
 #include "backend/remote/protocol/Wire.h"
 #include "backend/remote/transport/Transport.h"
 #include "link/Destination.h"
 #include "link/Link.h"
+#include "link/Plan.h"
 #include "link/Source.h"
 
 #include <gfx/gfx.h>
@@ -94,46 +96,50 @@ private:
     };
 
     bool dispatch(protocol::Command command, protocol::Reader& reader);
-    // Each runs the commands of its area, as vulkan/component splits the API; false for a command of another area
-    bool dispatchSystem(protocol::Command command, protocol::Reader& reader);
-    bool dispatchPresentation(protocol::Command command, protocol::Reader& reader);
-    bool dispatchResource(protocol::Command command, protocol::Reader& reader);
-    bool dispatchRender(protocol::Command command, protocol::Reader& reader);
-    bool dispatchCompute(protocol::Command command, protocol::Reader& reader);
-    bool dispatchCommand(protocol::Command command, protocol::Reader& reader);
-    bool dispatchSync(protocol::Command command, protocol::Reader& reader);
-    bool dispatchQuery(protocol::Command command, protocol::Reader& reader);
-    bool dispatchLink(protocol::Command command, protocol::Reader& reader);
-
-    // False when the call must not run; decoded stays null when the client passed no descriptor
-    template <typename D>
-    bool decode(protocol::Reader& reader, D& descriptor, const D*& decoded);
-    template <typename Parent, typename D, typename H>
-    void create(protocol::Reader& reader, GfxResult (*function)(Parent, const D*, H*));
+    // Runs the command if its Signature says how: an API call, a create or a destroy; false otherwise
+    bool runBySignature(protocol::Command command, protocol::Reader& reader);
+    template <protocol::Command C>
+    bool runBySignature(protocol::Reader& reader);
+    // Runs handler with command C's arguments, unless the command was cut short or names an object the client does
+    // not have; a GfxResult the handler returns is replied with the outputs, or reported
+    template <protocol::Command C, typename Handler>
+    void serve(protocol::Reader& reader, Handler handler);
     template <typename H>
     void destroy(uint64_t id);
-    template <typename D>
-    void record(protocol::Reader& reader, GfxResult (*function)(GfxCommandEncoder, const D*));
-    template <typename H>
-    H object(protocol::Reader& reader) const;
-    // A link side's copy, its staging buffer null
-    template <typename D>
-    bool decodeStep(protocol::Reader& reader, gfx::link::Step& step);
 
-    void createInstance(protocol::Reader& reader);
-    void createDevice(protocol::Reader& reader);
-    void enumerateAdapters(protocol::Reader& reader);
-    void createSwapchain(protocol::Reader& reader);
+    GfxResult createInstance(uint64_t id, const GfxInstanceDescriptor* descriptor);
+    GfxResult requestAdapter(uint64_t instanceId, uint64_t id, const GfxAdapterDescriptor* descriptor, protocol::AdapterDescription* outDescription);
+    GfxResult enumerateAdapters(uint64_t instanceId, protocol::List<uint64_t> ids, uint32_t* outCount, std::vector<protocol::AdapterDescription>* outDescriptions);
+    GfxResult createDevice(uint64_t adapterId, uint64_t id, const GfxDeviceDescriptor* descriptor, protocol::DeviceTraits* outTraits);
+    GfxResult getQueue(uint64_t deviceId, uint64_t id, GfxQueueInfo* outInfo);
+    GfxResult getQueueByIndex(uint64_t deviceId, uint64_t id, uint32_t queueFamilyIndex, uint32_t queueIndex, GfxQueueInfo* outInfo);
+    GfxResult keepQueue(uint64_t deviceId, uint64_t id, GfxQueue queue, GfxQueueInfo* outInfo);
+
+    void createSwapchain(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxFormat format, GfxTextureUsageFlags usage, codec::FrameEncoding encoding, protocol::List<uint64_t> viewIds);
+    void destroySwapchain(uint64_t id);
     void releaseSwapchain(uint64_t id);
-    void acquire(protocol::Reader& reader);
-    void present(protocol::Reader& reader);
+    void acquire(uint64_t id, GfxSemaphore semaphore, GfxFence fence);
+    void present(uint64_t id, uint32_t imageIndex, protocol::List<GfxSemaphore> waits);
     // Sends the frame of the swapchain's oldest present, whose readback ended with result
     void finishPresent(Swapchain& swapchain, GfxResult result);
-    void createLink(protocol::Reader& reader);
+
+    void destroyBuffer(uint64_t id);
+    GfxResult mapBuffer(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange);
+    GfxResult unmapBuffer(uint64_t id, protocol::Bytes contents);
+    GfxResult flushMappedRange(uint64_t id, uint64_t offset, protocol::Bytes contents);
+    GfxResult invalidateMappedRange(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange);
+
+    void waitFence(GfxFence fence, uint64_t timeoutNs);
+    void waitSemaphore(GfxSemaphore semaphore, uint64_t value, uint64_t timeoutNs);
+
+    void createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, uint64_t size, uint32_t count, gfx::link::Step step);
+    void destroyLink(uint64_t id);
     void releaseLink(uint64_t id);
-    void transferLink(protocol::Reader& reader);
+    void download(uint64_t id, gfx::link::Semaphores waits);
+    GfxResult upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded);
     // Replies to the link's oldest read
     void finishRead(LinkSide& link, GfxResult result);
+
     // poll is the wait with a zero timeout
     void wait(std::function<GfxResult()> poll, uint64_t timeoutNs);
     // Whether a wait or a present is still to be answered

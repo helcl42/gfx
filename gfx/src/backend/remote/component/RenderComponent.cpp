@@ -13,7 +13,7 @@ GfxResult RenderComponent::deviceCreateRenderPipeline(GfxDevice device, const Gf
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateRenderPipeline, device, descriptor, outPipeline);
+    return client::create<protocol::Command::DeviceCreateRenderPipeline>(device, descriptor, outPipeline);
 }
 
 GfxResult RenderComponent::renderPipelineDestroy(GfxRenderPipeline renderPipeline) const
@@ -23,7 +23,7 @@ GfxResult RenderComponent::renderPipelineDestroy(GfxRenderPipeline renderPipelin
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::RenderPipelineDestroy, renderPipeline);
+    return client::destroy<protocol::Command::RenderPipelineDestroy>(renderPipeline);
 }
 
 // RenderPass functions
@@ -34,7 +34,7 @@ GfxResult RenderComponent::deviceCreateRenderPass(GfxDevice device, const GfxRen
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateRenderPass, device, descriptor, outRenderPass);
+    return client::create<protocol::Command::DeviceCreateRenderPass>(device, descriptor, outRenderPass);
 }
 
 GfxResult RenderComponent::renderPassDestroy(GfxRenderPass renderPass) const
@@ -44,7 +44,7 @@ GfxResult RenderComponent::renderPassDestroy(GfxRenderPass renderPass) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::RenderPassDestroy, renderPass);
+    return client::destroy<protocol::Command::RenderPassDestroy>(renderPass);
 }
 
 // Framebuffer functions
@@ -55,7 +55,7 @@ GfxResult RenderComponent::deviceCreateFramebuffer(GfxDevice device, const GfxFr
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateFramebuffer, device, descriptor, outFramebuffer);
+    return client::create<protocol::Command::DeviceCreateFramebuffer>(device, descriptor, outFramebuffer);
 }
 
 GfxResult RenderComponent::framebufferDestroy(GfxFramebuffer framebuffer) const
@@ -65,7 +65,7 @@ GfxResult RenderComponent::framebufferDestroy(GfxFramebuffer framebuffer) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::FramebufferDestroy, framebuffer);
+    return client::destroy<protocol::Command::FramebufferDestroy>(framebuffer);
 }
 
 } // namespace gfx::backend::remote::component

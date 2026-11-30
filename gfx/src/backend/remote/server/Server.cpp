@@ -7,7 +7,9 @@
 #include "common/Logger.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -203,11 +205,87 @@ void Server::releaseLeftovers()
     }
 }
 
+// The commands whose Signature Carries their arguments, each to its handler; the rest run by their Signature
 bool Server::dispatch(protocol::Command command, protocol::Reader& reader)
 {
-    return dispatchSystem(command, reader) || dispatchPresentation(command, reader) || dispatchResource(command, reader)
-        || dispatchRender(command, reader) || dispatchCompute(command, reader) || dispatchCommand(command, reader)
-        || dispatchSync(command, reader) || dispatchQuery(command, reader) || dispatchLink(command, reader);
+    switch (command) {
+    case protocol::Command::CreateInstance:
+        serve<protocol::Command::CreateInstance>(reader, &Server::createInstance);
+        return true;
+    case protocol::Command::InstanceRequestAdapter:
+        serve<protocol::Command::InstanceRequestAdapter>(reader, &Server::requestAdapter);
+        return true;
+    case protocol::Command::InstanceEnumerateAdapters:
+        serve<protocol::Command::InstanceEnumerateAdapters>(reader, &Server::enumerateAdapters);
+        return true;
+    case protocol::Command::AdapterCreateDevice:
+        serve<protocol::Command::AdapterCreateDevice>(reader, &Server::createDevice);
+        return true;
+    case protocol::Command::DeviceGetQueue:
+        serve<protocol::Command::DeviceGetQueue>(reader, &Server::getQueue);
+        return true;
+    case protocol::Command::DeviceGetQueueByIndex:
+        serve<protocol::Command::DeviceGetQueueByIndex>(reader, &Server::getQueueByIndex);
+        return true;
+    case protocol::Command::DeviceCreateSwapchain:
+        serve<protocol::Command::DeviceCreateSwapchain>(reader, &Server::createSwapchain);
+        return true;
+    case protocol::Command::SwapchainDestroy:
+        serve<protocol::Command::SwapchainDestroy>(reader, &Server::destroySwapchain);
+        return true;
+    case protocol::Command::SwapchainAcquireNextImage:
+        serve<protocol::Command::SwapchainAcquireNextImage>(reader, &Server::acquire);
+        return true;
+    case protocol::Command::SwapchainPresent:
+        serve<protocol::Command::SwapchainPresent>(reader, &Server::present);
+        return true;
+    case protocol::Command::BufferDestroy:
+        serve<protocol::Command::BufferDestroy>(reader, &Server::destroyBuffer);
+        return true;
+    case protocol::Command::BufferMap:
+        serve<protocol::Command::BufferMap>(reader, &Server::mapBuffer);
+        return true;
+    case protocol::Command::BufferUnmap:
+        serve<protocol::Command::BufferUnmap>(reader, &Server::unmapBuffer);
+        return true;
+    case protocol::Command::BufferFlushMappedRange:
+        serve<protocol::Command::BufferFlushMappedRange>(reader, &Server::flushMappedRange);
+        return true;
+    case protocol::Command::BufferInvalidateMappedRange:
+        serve<protocol::Command::BufferInvalidateMappedRange>(reader, &Server::invalidateMappedRange);
+        return true;
+    case protocol::Command::FenceWait:
+        serve<protocol::Command::FenceWait>(reader, &Server::waitFence);
+        return true;
+    case protocol::Command::SemaphoreWait:
+        serve<protocol::Command::SemaphoreWait>(reader, &Server::waitSemaphore);
+        return true;
+    case protocol::Command::DeviceCreateLink:
+        serve<protocol::Command::DeviceCreateLink>(reader, &Server::createLink);
+        return true;
+    case protocol::Command::DeviceLinkDestroy:
+        serve<protocol::Command::DeviceLinkDestroy>(reader, &Server::destroyLink);
+        return true;
+    case protocol::Command::DeviceLinkDownload:
+        serve<protocol::Command::DeviceLinkDownload>(reader, &Server::download);
+        return true;
+    case protocol::Command::DeviceLinkUpload:
+        serve<protocol::Command::DeviceLinkUpload>(reader, &Server::upload);
+        return true;
+    default:
+        return runBySignature(command, reader);
+    }
+}
+
+bool Server::runBySignature(protocol::Command command, protocol::Reader& reader)
+{
+    // runBySignature<C> of every command, at the command's value
+    static constexpr auto RUNNERS = []<size_t... I>(std::index_sequence<I...>) {
+        return std::array{ &Server::runBySignature<static_cast<protocol::Command>(I)>... };
+    }(std::make_index_sequence<static_cast<size_t>(protocol::Command::Count)>());
+
+    const auto index = static_cast<size_t>(command);
+    return index < RUNNERS.size() && (this->*RUNNERS[index])(reader);
 }
 
 } // namespace gfx::backend::remote::server

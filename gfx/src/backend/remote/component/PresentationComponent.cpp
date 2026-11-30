@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <memory>
+#include <vector>
 
 namespace gfx::backend::remote::component {
 
@@ -169,21 +170,13 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
     };
     swapchain->imageIndex = imageCount - 1;
     swapchain->statistics = { std::chrono::steady_clock::now(), object->connection.traffic() };
+    std::vector<uint64_t> viewIds;
     for (uint32_t i = 0; i < imageCount; ++i) {
         swapchain->views.push_back(std::make_unique<client::Object>(object->connection));
+        viewIds.push_back(swapchain->views.back()->id);
     }
-    const GfxResult result = object->connection.post(protocol::Command::DeviceCreateSwapchain, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(swapchain->id);
-        writer.value(descriptor->extent);
-        writer.value(descriptor->format);
-        writer.value(descriptor->usage);
-        writer.value(encoding);
-        writer.value(imageCount);
-        for (const auto& view : swapchain->views) {
-            writer.value(view->id);
-        }
-    });
+    const GfxResult result = client::send<protocol::Command::DeviceCreateSwapchain>(object->connection, object->id, swapchain->id, descriptor->extent, descriptor->format, descriptor->usage,
+        encoding, protocol::List<uint64_t>{ viewIds.data(), imageCount });
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -203,7 +196,7 @@ GfxResult PresentationComponent::swapchainDestroy(GfxSwapchain swapchain) const
         object->connection.forget(request);
     }
     object->display.reset();
-    return client::destroy(protocol::Command::SwapchainDestroy, swapchain);
+    return client::destroy<protocol::Command::SwapchainDestroy>(swapchain);
 }
 
 GfxResult PresentationComponent::swapchainGetInfo(GfxSwapchain swapchain, GfxSwapchainInfo* outInfo) const
@@ -225,7 +218,7 @@ GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchai
     }
 
     auto* object = client::toObject<client::Swapchain>(swapchain);
-    const GfxResult result = client::send(protocol::Command::SwapchainAcquireNextImage, swapchain, client::objectId(imageAvailableSemaphore), client::objectId(fence));
+    const GfxResult result = client::send<protocol::Command::SwapchainAcquireNextImage>(object->connection, object->id, imageAvailableSemaphore, fence);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -282,11 +275,8 @@ GfxResult PresentationComponent::swapchainPresent(GfxSwapchain swapchain, const 
     }
     const auto blocked = std::chrono::steady_clock::now() - start;
 
-    object->presents.push_back(object->connection.request(protocol::Command::SwapchainPresent, [&](protocol::Writer& writer) {
-        writer.value(object->id);
-        writer.value(object->imageIndex);
-        client::writeHandles(writer, presentDescriptor ? presentDescriptor->waitSemaphores : nullptr, presentDescriptor ? presentDescriptor->waitSemaphoreCount : 0);
-    }));
+    const protocol::List<GfxSemaphore> waits{ presentDescriptor ? presentDescriptor->waitSemaphores : nullptr, presentDescriptor ? presentDescriptor->waitSemaphoreCount : 0 };
+    object->presents.push_back(client::request<protocol::Command::SwapchainPresent>(object->connection, object->id, object->imageIndex, waits));
     const bool waitForOwn = object->connection.synchronous();
     while (result == GFX_RESULT_SUCCESS && !object->presents.empty() && (waitForOwn || object->connection.arrived(object->presents.front()))) {
         result = receiveFrame(*object, encodedBytes);

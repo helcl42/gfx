@@ -5,7 +5,12 @@
 #include "backend/remote/protocol/Serialization.h"
 #include "backend/remote/protocol/Wire.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <utility>
+#include <variant>
 
 namespace gfx::backend::remote::server {
 
@@ -41,18 +46,13 @@ public:
 
     void string(const char*& text)
     {
-        const auto length = m_reader.value<uint32_t>();
-        if (length == protocol::NULL_STRING) {
+        const auto view = m_reader.string();
+        if (!view) {
             text = nullptr;
             return;
         }
-        const uint8_t* bytes = m_reader.view(length);
-        if (!m_reader.ok()) {
-            text = nullptr;
-            return;
-        }
-        char* copy = m_arena.make<char>(length + 1);
-        std::memcpy(copy, bytes, length);
+        char* copy = m_arena.make<char>(view->size() + 1);
+        std::copy(view->begin(), view->end(), copy);
         text = copy;
     }
 
@@ -72,6 +72,14 @@ public:
         std::memcpy(copy, bytes, length);
         data = copy;
         size = length;
+    }
+
+    // Left in the message, which outlives the command
+    void bytes(const void*& data, uint64_t size)
+    {
+        if (present(data)) {
+            data = m_reader.view(static_cast<size_t>(size));
+        }
     }
 
     template <typename T>
@@ -160,6 +168,20 @@ public:
     void optional(const T*& item)
     {
         optional(item, [this](T& value) { this->value(value); });
+    }
+
+    template <typename... T>
+    void alternative(std::variant<T...>& value)
+    {
+        const auto index = m_reader.value<uint8_t>();
+        const bool known = [&]<size_t... I>(std::index_sequence<I...>) {
+            return ((index == I && (value.template emplace<I>(), true)) || ...);
+        }(std::index_sequence_for<T...>());
+        if (!known) {
+            m_reader.fail();
+            return;
+        }
+        std::visit([this](auto& item) { protocol::argument(*this, item); }, value);
     }
 
     void chain(const void*& next)

@@ -13,7 +13,7 @@ GfxResult ComputeComponent::deviceCreateComputePipeline(GfxDevice device, const 
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateComputePipeline, device, descriptor, outPipeline);
+    return client::create<protocol::Command::DeviceCreateComputePipeline>(device, descriptor, outPipeline);
 }
 
 GfxResult ComputeComponent::computePipelineDestroy(GfxComputePipeline computePipeline) const
@@ -23,7 +23,7 @@ GfxResult ComputeComponent::computePipelineDestroy(GfxComputePipeline computePip
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::ComputePipelineDestroy, computePipeline);
+    return client::destroy<protocol::Command::ComputePipelineDestroy>(computePipeline);
 }
 
 } // namespace gfx::backend::remote::component

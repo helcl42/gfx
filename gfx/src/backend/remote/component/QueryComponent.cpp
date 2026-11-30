@@ -13,7 +13,7 @@ GfxResult QueryComponent::deviceCreateQuerySet(GfxDevice device, const GfxQueryS
         return validationResult;
     }
 
-    return client::create(protocol::Command::DeviceCreateQuerySet, device, descriptor, outQuerySet);
+    return client::create<protocol::Command::DeviceCreateQuerySet>(device, descriptor, outQuerySet);
 }
 
 GfxResult QueryComponent::querySetDestroy(GfxQuerySet querySet) const
@@ -23,7 +23,7 @@ GfxResult QueryComponent::querySetDestroy(GfxQuerySet querySet) const
         return validationResult;
     }
 
-    return client::destroy(protocol::Command::QuerySetDestroy, querySet);
+    return client::destroy<protocol::Command::QuerySetDestroy>(querySet);
 }
 
 } // namespace gfx::backend::remote::component
