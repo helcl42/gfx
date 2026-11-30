@@ -1,6 +1,7 @@
 #include <gfx_cpp/gfx.hpp>
 
 #ifdef __ANDROID__
+#include "LaunchExtras.h"
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android_native_app_glue.h>
@@ -65,8 +66,11 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #ifndef M_PI
@@ -117,6 +121,9 @@ struct Settings {
     gfx::Backend backend;
     bool vsync;
     bool validation = true; // Validation layers (INSTANCE_EXTENSION_DEBUG)
+    std::string remoteAddress; // The remote backend's server; empty serves in this process
+    std::string remoteToken; // The remote server's token; empty for a server without one
+    gfx::FrameEncoding frameEncoding = gfx::FrameEncoding::Default; // How the remote backend's frames travel
 };
 
 // Per-frame resources
@@ -345,6 +352,42 @@ static const char* backendName(gfx::Backend backend)
     }
 }
 
+static bool parseBackend(const char* backendStr, gfx::Backend& outBackend)
+{
+    if (std::strcmp(backendStr, "vulkan") == 0) {
+        outBackend = gfx::Backend::Vulkan;
+        return true;
+    } else if (std::strcmp(backendStr, "webgpu") == 0) {
+        outBackend = gfx::Backend::WebGPU;
+        return true;
+    } else if (std::strcmp(backendStr, "remote") == 0) {
+        outBackend = gfx::Backend::Remote;
+        return true;
+    } else {
+        LOG_ERROR("Unknown backend: %s", backendStr);
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
+        return false;
+    }
+}
+
+static bool parseFrameEncoding(const char* encodingStr, gfx::FrameEncoding& outEncoding)
+{
+    if (std::strcmp(encodingStr, "raw") == 0) {
+        outEncoding = gfx::FrameEncoding::Raw;
+        return true;
+    } else if (std::strcmp(encodingStr, "delta-lz4") == 0) {
+        outEncoding = gfx::FrameEncoding::DeltaLz4;
+        return true;
+    } else if (std::strcmp(encodingStr, "jpeg") == 0) {
+        outEncoding = gfx::FrameEncoding::Jpeg;
+        return true;
+    } else {
+        LOG_ERROR("Unknown frame encoding: %s", encodingStr);
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
+        return false;
+    }
+}
+
 bool ComputeApp::createWindow(uint32_t width, uint32_t height)
 {
 #ifdef __ANDROID__
@@ -418,7 +461,13 @@ bool ComputeApp::createGraphics()
     }
 
     try {
+        // Only the remote backend reads remoteDesc
+        gfx::RemoteInstanceDescriptor remoteDesc;
+        remoteDesc.address = settings.remoteAddress;
+        remoteDesc.token = settings.remoteToken;
+        remoteDesc.frameEncoding = settings.frameEncoding;
         gfx::InstanceDescriptor instanceDesc{
+            .next = &remoteDesc,
             .backend = settings.backend,
             .applicationName = "Compute & Postprocess Example (C++)",
             .applicationVersion = 1,
@@ -1865,6 +1914,22 @@ void android_main(struct android_app* state)
     settings.backend = gfx::Backend::Vulkan;
     settings.vsync = true;
 
+    // Launch extras pick the remote backend (see examples/platform/android/README.md); a bad value keeps the default
+    const auto extra = [state](const char* name) {
+        char* value = launchExtra(state, name);
+        std::string text = value ? value : "";
+        std::free(value);
+        return text;
+    };
+    if (const std::string backend = extra("backend"); !backend.empty()) {
+        parseBackend(backend.c_str(), settings.backend);
+    }
+    if (const std::string encoding = extra("encoding"); !encoding.empty()) {
+        parseFrameEncoding(encoding.c_str(), settings.frameEncoding);
+    }
+    settings.remoteAddress = extra("remote");
+    settings.remoteToken = extra("token");
+
     ComputeApp app(settings);
     app.setAndroidApp(state);
     app.setAnimating(false);
@@ -1921,24 +1986,6 @@ void ComputeApp::emscriptenMainLoop(void* userData)
 }
 #endif
 
-static bool parseBackend(const char* backendStr, gfx::Backend& outBackend)
-{
-    if (std::strcmp(backendStr, "vulkan") == 0) {
-        outBackend = gfx::Backend::Vulkan;
-        return true;
-    } else if (std::strcmp(backendStr, "webgpu") == 0) {
-        outBackend = gfx::Backend::WebGPU;
-        return true;
-    } else if (std::strcmp(backendStr, "remote") == 0) {
-        outBackend = gfx::Backend::Remote;
-        return true;
-    } else {
-        LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu, remote");
-        return false;
-    }
-}
-
 static bool parseVsync(const char* vsyncStr, bool& outVsync)
 {
     int vsync = std::atoi(vsyncStr);
@@ -1960,6 +2007,9 @@ static void printHelp(const char* programName)
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
     LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
+    LOG_INFO("  --remote <address>          The remote backend's server: host:port, tcp://host:port or ws://host:port");
+    LOG_INFO("  --token <token>             The remote server's token");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the remote backend's frames travel");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
@@ -1978,6 +2028,17 @@ static bool parseArguments(int argc, char** argv, Settings& settings)
         if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
             i++;
             if (!parseBackend(argv[i], settings.backend)) {
+                return false;
+            }
+        } else if (std::strcmp(argv[i], "--remote") == 0 && i + 1 < argc) {
+            i++;
+            settings.remoteAddress = argv[i];
+        } else if (std::strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
+            i++;
+            settings.remoteToken = argv[i];
+        } else if (std::strcmp(argv[i], "--encoding") == 0 && i + 1 < argc) {
+            i++;
+            if (!parseFrameEncoding(argv[i], settings.frameEncoding)) {
                 return false;
             }
         } else if (std::strcmp(argv[i], "--vsync") == 0 && i + 1 < argc) {

@@ -416,14 +416,14 @@ See [gfx/include/gfx/gfx.h](gfx/include/gfx/gfx.h) documentation for complete th
 `GFX_BACKEND_REMOTE` runs an app against another machine's GPU. Every call travels to a server, which replays it on
 its own Vulkan or WebGPU device; each presented frame comes back and is shown in the app's local window. The app
 picks the backend and chains a `GfxRemoteInstanceDescriptor` to its instance descriptor: the server's address, its
-token, and how frames travel.
+token, and how frames travel. The examples take them as options.
 
 ```bash
 # On the machine with the GPU (serves this machine only unless told otherwise)
 ./gfx_remote_server --backend vulkan --listen 0.0.0.0:7380 --token secret
 
 # On the machine with the window
-GFX_REMOTE=gpu-host:7380 GFX_REMOTE_TOKEN=secret ./cube_example_c --backend remote
+./cube_example_c --backend remote --remote gpu-host:7380 --token secret --encoding jpeg
 ```
 
 ```c
@@ -458,11 +458,13 @@ The environment variables override what the app chose, so a developer can point 
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
 | `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
 
-Browsers connect over WebSocket: run the server with `--listen ws://0.0.0.0:7381` and open a web example with
-`?backend=remote&remote=ws://gpu-host:7381`, adding `&encoding=jpeg` to pick the frame encoding. A page served over
-HTTPS from another host needs `wss://`, so a TLS proxy in front of the server. Any page can reach a WebSocket on
-localhost, so serve `ws://` only while you need it. A Vulkan server needs SPIR-V: the web examples carry it when the
-web build finds a native `tint` (`build/dawn/tint`, or `-DGFX_TINT=/path/to/tint`).
+An Android example takes the same options as launch extras, `-e backend remote -e remote gpu-host:7380`; see
+[examples/platform/android](examples/platform/android/README.md). Browsers connect over WebSocket: run the server
+with `--listen ws://0.0.0.0:7381` and open a web example with `?backend=remote&remote=ws://gpu-host:7381`, adding
+`&token=` and `&encoding=` as needed. A page served over HTTPS from another host needs `wss://`, so a TLS proxy in
+front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need it. A Vulkan
+server needs SPIR-V: the web examples carry it when the web build finds a native `tint` (`build/dawn/tint`, or
+`-DGFX_TINT=/path/to/tint`).
 
 `gfxCreateRemoteServer` (`gfx::createRemoteServer` in C++) serves in the background, as `gfx_remote_server` does,
 until `gfxRemoteServerDestroy` ends every client's session; an app's desktop build can serve its phone build this
