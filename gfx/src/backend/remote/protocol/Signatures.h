@@ -4,7 +4,7 @@
 #include "Serialization.h"
 #include "Wire.h"
 
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "link/Link.h"
 #include "link/Plan.h"
 
@@ -175,7 +175,7 @@ struct Signature<Command::QueueWaitIdle> : Runs<gfxQueueWaitIdle> {};
 
 // The ids of the views the client hands out for the swapchain's images
 template <>
-struct Signature<Command::DeviceCreateSwapchain> : Carries<uint64_t, uint64_t, GfxExtent2D, GfxFormat, GfxTextureUsageFlags, codec::FrameEncoding, List<uint64_t>> {};
+struct Signature<Command::DeviceCreateSwapchain> : Carries<uint64_t, uint64_t, GfxExtent2D, GfxFormat, GfxTextureUsageFlags, codec::Encoding, List<uint64_t>> {};
 template <>
 struct Signature<Command::SwapchainDestroy> : Carries<uint64_t> {};
 template <>
@@ -354,7 +354,7 @@ struct Signature<Command::QuerySetDestroy> : Destroys<GfxQuerySet> {};
 
 // Whether it downloads, the server's queue, the encoding, the size, the transfers in flight and the server's step
 template <>
-struct Signature<Command::DeviceCreateLink> : Carries<uint64_t, uint64_t, bool, GfxQueue, codec::FrameEncoding, codec::FrameLayout, uint32_t, gfx::link::Step> {};
+struct Signature<Command::DeviceCreateLink> : Carries<uint64_t, uint64_t, bool, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::Step> {};
 template <>
 struct Signature<Command::DeviceLinkDestroy> : Carries<uint64_t> {};
 // The semaphores the read waits for; the reply carries the encoded bytes

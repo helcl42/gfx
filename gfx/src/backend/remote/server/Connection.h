@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_SERVER_CONNECTION_H
 #define GFX_BACKEND_REMOTE_SERVER_CONNECTION_H
 
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "backend/remote/protocol/Wire.h"
 #include "backend/remote/transport/Transport.h"
 
@@ -39,7 +39,7 @@ public:
     }
 
     // Replies to request with the bytes encoded, which stay readable until it returns: an encoding may send them as they are
-    void sendEncoded(uint32_t request, GfxResult result, codec::FrameEncoder& encoder, const uint8_t* bytes);
+    void sendEncoded(uint32_t request, GfxResult result, codec::Encoder& encoder, const uint8_t* bytes);
     // The failure of a command nobody awaits
     void sendError(protocol::Command command, GfxResult result);
     void sendLog(GfxLogLevel level, const char* message);

@@ -7,7 +7,7 @@
 
 namespace gfx::backend::remote::client {
 
-Connection::Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::FrameEncoding frameEncoding, std::thread serverThread, bool synchronous)
+Connection::Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, std::thread serverThread, bool synchronous)
     : m_transport(std::move(stream))
     , m_serverBackend(serverBackend)
     , m_frameEncoding(frameEncoding)
@@ -36,7 +36,7 @@ GfxBackend Connection::serverBackend() const
     return m_serverBackend;
 }
 
-codec::FrameEncoding Connection::frameEncoding() const
+codec::Encoding Connection::frameEncoding() const
 {
     return m_frameEncoding;
 }
@@ -47,7 +47,7 @@ uint64_t Connection::newId()
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-GfxResult Connection::receiveEncoded(uint32_t request, codec::FrameDecoder& decoder, uint8_t* bytes)
+GfxResult Connection::receiveEncoded(uint32_t request, codec::Decoder& decoder, uint8_t* bytes)
 {
     return collect(request, [&](protocol::Reader& reader) {
         const size_t size = reader.remaining();

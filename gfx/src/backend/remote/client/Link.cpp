@@ -18,25 +18,25 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
 {
     const gfx::link::Side& remote = download ? info.source : info.destination;
     const gfx::link::Side& local = download ? info.destination : info.source;
-    codec::FrameEncoding encoding{};
-    if (!codec::toFrameEncoding(info.encoding, encoding) || info.plan.size > std::numeric_limits<uint32_t>::max()) {
+    codec::Encoding encoding{};
+    if (!codec::toEncoding(info.encoding, encoding) || info.plan.size > std::numeric_limits<uint32_t>::max()) {
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
     const auto size = static_cast<uint32_t>(info.plan.size);
     const gfx::link::Image& image = info.plan.image;
-    const codec::FrameLayout layout{ size, image.width, image.height, image.bytesPerRow, image.format };
+    const codec::Layout layout{ size, image.width, image.height, image.bytesPerRow, image.format };
 
     auto* device = toObject<Device>(remote.device);
     std::unique_ptr<Link> link(new Link(device->connection));
     GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     if (download) {
-        link->m_decoder = codec::createFrameDecoder(encoding, layout);
+        link->m_decoder = codec::createDecoder(encoding, layout);
         link->m_bytes.resize(size);
         if (link->m_decoder) {
             result = gfx::link::Destination::create(local, info.plan.write, size, info.transfersInFlight, link->m_destination);
         }
     } else {
-        link->m_encoder = codec::createFrameEncoder(encoding, layout);
+        link->m_encoder = codec::createEncoder(encoding, layout);
         // One readback buffer: each upload waits for its read
         if (link->m_encoder) {
             result = gfx::link::Source::create(local, info.plan.read, size, 1, link->m_source);

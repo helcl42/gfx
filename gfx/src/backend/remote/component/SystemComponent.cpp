@@ -1,7 +1,7 @@
 #include "SystemComponent.h"
 
 #include "backend/remote/client/Calls.h"
-#include "backend/remote/codec/FrameCodec.h"
+#include "backend/remote/codec/Codec.h"
 #include "backend/remote/protocol/Handshake.h"
 #include "backend/remote/transport/Transport.h"
 #include "validator/Validations.h"
@@ -38,7 +38,7 @@ namespace {
     struct Settings {
         const char* address;
         std::string token;
-        codec::FrameEncoding frameEncoding;
+        codec::Encoding frameEncoding;
     };
 
     GfxResult readSettings(const GfxInstanceDescriptor* descriptor, Settings& settings)
@@ -57,7 +57,7 @@ namespace {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
         if (const char* name = std::getenv("GFX_REMOTE_ENCODING")) {
-            if (!codec::toFrameEncoding(name, settings.frameEncoding)) {
+            if (!codec::toEncoding(name, settings.frameEncoding)) {
                 common::Logger::instance().logError("remote: this build has no frame encoding called {}", name);
                 return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
             }
@@ -68,7 +68,7 @@ namespace {
             common::Logger::instance().logError("remote: there is no frame encoding {}", static_cast<int>(frameEncoding));
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        if (!codec::toFrameEncoding(frameEncoding, settings.frameEncoding)) {
+        if (!codec::toEncoding(frameEncoding, settings.frameEncoding)) {
             common::Logger::instance().logError("remote: this build lacks frame encoding {}", static_cast<int>(frameEncoding));
             return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
         }
