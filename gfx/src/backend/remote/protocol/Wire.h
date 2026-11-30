@@ -12,13 +12,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <vector>
 
 namespace gfx::backend::remote::protocol {
 
-// Client to server: [uint32 payload size][uint16 command][uint32 request][arguments]; request is 0 when no reply is awaited.
-// Signatures.h gives each command's arguments
+// What the client asks of the server, each after a CommandHeader; Signatures.h gives each command's arguments
 enum class Command : uint16_t {
     CreateInstance = 1,
     InstanceDestroy,
@@ -141,12 +141,45 @@ enum class Command : uint16_t {
     Count,
 };
 
-// Server to client: [uint32 payload size][uint8 kind][payload]
+// What the server tells the client, each after a MessageHeader
 enum class MessageKind : uint8_t {
-    Reply = 1, // The command's request, GfxResult, then its outputs when it succeeded; replies may come out of order
-    Error = 2, // Command, GfxResult of a command whose reply nobody awaits
-    Log = 3, // GfxLogLevel, then the message the server logged while running the client's commands
+    Reply = 1, // A ReplyHeader, then the command's outputs when it succeeded; replies may come out of order
+    Error = 2, // A CommandError
+    Log = 3, // A LogHeader, then the text the server logged while running the client's commands
 };
+
+// Every message starts with the size of what follows its header
+struct CommandHeader {
+    uint32_t size;
+    Command command;
+    uint32_t request; // 0 when no reply is awaited
+};
+
+struct MessageHeader {
+    uint32_t size;
+    MessageKind kind;
+};
+
+struct ReplyHeader {
+    uint32_t request;
+    GfxResult result;
+};
+
+// A command whose reply nobody awaits failed
+struct CommandError {
+    Command command;
+    GfxResult result;
+};
+
+struct LogHeader {
+    GfxLogLevel level;
+};
+
+inline auto fields(CommandHeader& v) { return std::tie(v.size, v.command, v.request); }
+inline auto fields(MessageHeader& v) { return std::tie(v.size, v.kind); }
+inline auto fields(ReplyHeader& v) { return std::tie(v.request, v.result); }
+inline auto fields(CommandError& v) { return std::tie(v.command, v.result); }
+inline auto fields(LogHeader& v) { return std::tie(v.level); }
 
 // Presents of one swapchain that may be on their way at once; the server keeps a readback for each
 inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
@@ -154,6 +187,7 @@ inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
 // Raised when the protocol changes in a way the struct fields do not show
 inline constexpr uint32_t PROTOCOL_VERSION = 7;
 
+// CommandHeader and MessageHeader on the wire
 inline constexpr size_t COMMAND_HEADER_SIZE = sizeof(uint32_t) + sizeof(Command) + sizeof(uint32_t);
 inline constexpr size_t MESSAGE_HEADER_SIZE = sizeof(uint32_t) + sizeof(MessageKind);
 

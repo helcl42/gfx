@@ -16,19 +16,18 @@ bool Connection::readable(std::chrono::milliseconds timeout)
 
 bool Connection::receive(protocol::Command& command, uint32_t& request, std::span<const uint8_t>& arguments)
 {
-    uint8_t header[protocol::COMMAND_HEADER_SIZE];
-    if (!m_transport.receive(header, sizeof(header))) {
+    uint8_t bytes[protocol::COMMAND_HEADER_SIZE];
+    if (!m_transport.receive(bytes, sizeof(bytes))) {
         return false;
     }
-    uint32_t size = 0;
-    std::memcpy(&size, header, sizeof(size));
-    std::memcpy(&command, header + sizeof(size), sizeof(command));
-    std::memcpy(&request, header + sizeof(size) + sizeof(command), sizeof(request));
-    m_input.resize(size);
-    if (size > 0 && !m_transport.receive(m_input.data(), size)) {
+    const auto header = protocol::Reader(bytes, sizeof(bytes)).value<protocol::CommandHeader>();
+    command = header.command;
+    request = header.request;
+    m_input.resize(header.size);
+    if (header.size > 0 && !m_transport.receive(m_input.data(), header.size)) {
         return false;
     }
-    arguments = { m_input.data(), size };
+    arguments = { m_input.data(), header.size };
     return true;
 }
 
@@ -45,19 +44,16 @@ void Connection::sendEncoded(uint32_t request, GfxResult result, codec::FrameEnc
 void Connection::sendError(protocol::Command command, GfxResult result)
 {
     m_output.clear();
-    m_output.value(uint32_t{});
-    m_output.value(protocol::MessageKind::Error);
-    m_output.value(command);
-    m_output.value(result);
+    m_output.value(protocol::MessageHeader{ 0, protocol::MessageKind::Error });
+    m_output.value(protocol::CommandError{ command, result });
     send(m_output);
 }
 
 void Connection::sendLog(GfxLogLevel level, const char* message)
 {
     m_log.clear();
-    m_log.value(uint32_t{});
-    m_log.value(protocol::MessageKind::Log);
-    m_log.value(level);
+    m_log.value(protocol::MessageHeader{ 0, protocol::MessageKind::Log });
+    m_log.value(protocol::LogHeader{ level });
     m_log.bytes(message, std::strlen(message));
     send(m_log);
 }

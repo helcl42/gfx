@@ -92,11 +92,11 @@ public:
             return GFX_RESULT_ERROR_DEVICE_LOST;
         }
         protocol::Reader reader(reply.data(), reply.size());
-        const auto result = reader.value<GfxResult>();
-        if (result == GFX_RESULT_SUCCESS) {
+        const auto header = reader.value<protocol::ReplyHeader>();
+        if (header.result == GFX_RESULT_SUCCESS) {
             read(reader);
         }
-        return reader.ok() ? result : GFX_RESULT_ERROR_DEVICE_LOST;
+        return reader.ok() ? header.result : GFX_RESULT_ERROR_DEVICE_LOST;
     }
 
     // Awaits the reply to request and decodes its bytes
