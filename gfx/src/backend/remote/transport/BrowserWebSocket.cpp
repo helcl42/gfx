@@ -31,7 +31,7 @@ namespace {
         }
 
         // Yields until the socket opens or fails
-        bool open()
+        bool open() override
         {
             while (!m_open && !m_closed) {
                 emscripten_sleep(1);

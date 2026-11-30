@@ -50,6 +50,9 @@
 // No queue-family ownership transfer, for barrier src/dstQueueFamilyIndex. Matches VK_QUEUE_FAMILY_IGNORED.
 #define GFX_QUEUE_FAMILY_IGNORED 0xFFFFFFFFu
 
+// The longest token a remote server and its clients take, in bytes.
+#define GFX_REMOTE_MAX_TOKEN_SIZE 1024u
+
 // ============================================================================
 // ERROR HANDLING
 // ============================================================================
@@ -73,6 +76,7 @@
 //   GFX_RESULT_ERROR_BACKEND_NOT_LOADED = -7      → Backend DLL not available
 //   GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED = -8   → Feature not available
 //   GFX_RESULT_ERROR_UNKNOWN = -9                 → Internal error
+//   GFX_RESULT_ERROR_ACCESS_DENIED = -10          → A remote server refused the token
 //
 // CHECKING ERRORS:
 //
@@ -861,6 +865,9 @@ typedef enum GfxResult {
 
     // Unknown/generic
     GFX_RESULT_ERROR_UNKNOWN = -9,
+
+    // Remote errors
+    GFX_RESULT_ERROR_ACCESS_DENIED = -10, // A remote server refused the token
     GFX_RESULT_MAX_ENUM = 0x7FFFFFFF
 } GfxResult;
 
@@ -982,6 +989,8 @@ typedef enum {
     GFX_STRUCTURE_TYPE_TEXTURE_TO_BUFFER_LINK_DESCRIPTOR = 35,
     GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR = 36,
     GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR = 37,
+    GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR = 38,
+    GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR = 39,
     GFX_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } GfxStructureType;
 
@@ -1042,6 +1051,7 @@ typedef struct GfxRenderPass_T* GfxRenderPass;
 typedef struct GfxFramebuffer_T* GfxFramebuffer;
 typedef struct GfxQuerySet_T* GfxQuerySet;
 typedef struct GfxDeviceLink_T* GfxDeviceLink;
+typedef struct GfxRemoteServer_T* GfxRemoteServer;
 
 // ============================================================================
 // Callback Function Types
@@ -1985,6 +1995,40 @@ typedef struct {
 } GfxDeviceLinkTransferDescriptor;
 
 // ============================================================================
+// Remote Rendering
+// ============================================================================
+
+// How a remote swapchain's frames travel from the server
+typedef enum {
+    GFX_FRAME_ENCODING_DEFAULT = 0, // DELTA_LZ4 where it is built, RAW otherwise
+    GFX_FRAME_ENCODING_RAW = 1, // Uncompressed
+    GFX_FRAME_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous frame
+    GFX_FRAME_ENCODING_JPEG = 3, // Lossy, per frame, far smaller once the picture moves; 8-bit RGBA and BGRA only
+    GFX_FRAME_ENCODING_MAX_ENUM = 0x7FFFFFFF
+} GfxFrameEncoding;
+
+// Where a GFX_BACKEND_REMOTE instance renders; chain to GfxInstanceDescriptor.pNext. Without an address the server
+// runs in this process, which a browser cannot do. GFX_REMOTE, GFX_REMOTE_TOKEN and GFX_REMOTE_ENCODING override the
+// fields. gfxCreateInstance fails with GFX_RESULT_ERROR_NOT_FOUND when no server answers,
+// GFX_RESULT_ERROR_ACCESS_DENIED when it refuses the token and GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED when it was
+// built from another gfx. Calls fail with GFX_RESULT_ERROR_DEVICE_LOST once the connection ends.
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR
+    const void* pNext;
+    const char* address; // "host:port", "tcp://host:port" or "ws://host:port"
+    const char* token; // The server's token; NULL or empty for a server without one
+    GfxFrameEncoding frameEncoding;
+} GfxRemoteInstanceDescriptor;
+
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR
+    const void* pNext;
+    GfxBackend backend; // Runs the clients' calls: VULKAN, WEBGPU, or AUTO for Vulkan where it is built, WebGPU otherwise
+    const char* address; // "host:port", "tcp://host:port" or "ws://host:port"; host 127.0.0.1 serves this machine only
+    const char* token; // Clients must present it; NULL or empty takes any client
+} GfxRemoteServerDescriptor;
+
+// ============================================================================
 // Platform Specific
 // ============================================================================
 
@@ -2095,12 +2139,12 @@ GFX_API GfxResult gfxUnloadBackend(GfxBackend backend);
 GFX_API GfxResult gfxLoadAllBackends(void);
 GFX_API GfxResult gfxUnloadAllBackends(void);
 
-// Serves GFX_BACKEND_REMOTE clients at address, running their calls on backend (VULKAN or WEBGPU).
-// address is "host:port" or "tcp://host:port": "127.0.0.1:7380" serves this machine only, "0.0.0.0:7380" every
-// network. A client reaches it with the environment variable GFX_REMOTE set to the same address, its host made
-// reachable. Each client gets its own thread. Returns only when listening fails; GFX_RESULT_ERROR_BACKEND_NOT_LOADED
-// when built without the remote backend.
-GFX_API GfxResult gfxServeRemote(GfxBackend backend, const char* address);
+// Serves GFX_BACKEND_REMOTE clients in the background, each on its own thread, until destroyed. Fails with
+// GFX_RESULT_ERROR_UNKNOWN when it cannot listen at the address and GFX_RESULT_ERROR_BACKEND_NOT_LOADED when this
+// build lacks the remote backend or the one asked for. The token travels unencrypted: serve only trusted networks.
+GFX_API GfxResult gfxCreateRemoteServer(const GfxRemoteServerDescriptor* descriptor, GfxRemoteServer* outServer);
+// Stops listening and ends every client's session, waiting for each
+GFX_API GfxResult gfxRemoteServerDestroy(GfxRemoteServer server);
 
 // Extension enumeration functions
 // Vulkan-style enumeration: call with extensionNames=NULL to get count, then call again with allocated array

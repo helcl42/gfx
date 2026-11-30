@@ -406,6 +406,11 @@ const GfxRenderPassMultiviewDescriptor* findRenderPassMultiview(const GfxRenderP
     return static_cast<const GfxRenderPassMultiviewDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_RENDER_PASS_MULTIVIEW_DESCRIPTOR));
 }
 
+const GfxRemoteInstanceDescriptor* findRemoteInstance(const GfxInstanceDescriptor* descriptor)
+{
+    return descriptor ? static_cast<const GfxRemoteInstanceDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR)) : nullptr;
+}
+
 const char* resultToString(GfxResult result)
 {
     switch (result) {
@@ -433,6 +438,8 @@ const char* resultToString(GfxResult result)
         return "GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED";
     case GFX_RESULT_ERROR_UNKNOWN:
         return "GFX_RESULT_ERROR_UNKNOWN";
+    case GFX_RESULT_ERROR_ACCESS_DENIED:
+        return "GFX_RESULT_ERROR_ACCESS_DENIED";
     default:
         return "GFX_RESULT_UNKNOWN";
     }

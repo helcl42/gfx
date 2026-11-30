@@ -43,6 +43,9 @@
 // Link implementations
 #include "core/link/DeviceLink.h"
 
+// Remote implementations
+#include "core/remote/RemoteServer.h"
+
 // System implementations
 #include "core/system/Adapter.h"
 #include "core/system/Device.h"
@@ -73,8 +76,9 @@ std::shared_ptr<Instance> createInstance(const InstanceDescriptor& descriptor)
     std::vector<const char*> nativeLayerStorage;
     GfxNativeExtensionsDescriptor cNativeExt = {};
     GfxNativeLayersDescriptor cNativeLayers = {};
+    GfxRemoteInstanceDescriptor cRemote = {};
     GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(
-        descriptor, cBackend, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers);
+        descriptor, cBackend, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers, cRemote);
 
     GfxInstance instance = nullptr;
     GfxResult result = gfxCreateInstance(&cDesc, &instance);
@@ -127,6 +131,17 @@ std::shared_ptr<DeviceLink> createTextureToTextureLink(const TextureToTextureLin
         throw std::runtime_error("Failed to create texture-to-texture link");
     }
     return std::make_shared<DeviceLinkImpl>(link);
+}
+
+std::shared_ptr<RemoteServer> createRemoteServer(const RemoteServerDescriptor& descriptor)
+{
+    GfxRemoteServerDescriptor cDesc;
+    convertRemoteServerDescriptor(descriptor, cDesc);
+    GfxRemoteServer server = nullptr;
+    if (gfxCreateRemoteServer(&cDesc, &server) != GFX_RESULT_SUCCESS || !server) {
+        throw std::runtime_error("Failed to create remote server");
+    }
+    return std::make_shared<RemoteServerImpl>(server);
 }
 
 Result loadBackend(Backend backend)

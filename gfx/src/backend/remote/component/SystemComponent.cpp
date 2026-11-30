@@ -1,6 +1,7 @@
 #include "SystemComponent.h"
 
 #include "backend/remote/client/Calls.h"
+#include "backend/remote/codec/FrameCodec.h"
 #include "backend/remote/protocol/Handshake.h"
 #include "backend/remote/transport/Transport.h"
 #include "validator/Validations.h"
@@ -10,11 +11,13 @@
 #endif
 
 #include "common/Logger.h"
+#include "util/Utils.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -30,19 +33,63 @@ namespace {
     }
 #endif
 
-    bool greeted(transport::Transport& stream, const char* serverName, GfxBackend& serverBackend)
+    // What an instance connects to: its GfxRemoteInstanceDescriptor, each field overridden by its environment variable
+    struct Settings {
+        const char* address;
+        std::string token;
+        codec::FrameEncoding frameEncoding;
+    };
+
+    GfxResult readSettings(const GfxInstanceDescriptor* descriptor, Settings& settings)
     {
-        switch (protocol::greetServer(stream, serverBackend)) {
+        const GfxRemoteInstanceDescriptor* remote = util::findRemoteInstance(descriptor);
+        settings.address = remote ? remote->address : nullptr;
+        if (const char* address = std::getenv("GFX_REMOTE")) {
+            settings.address = address;
+        }
+        settings.token = remote && remote->token ? remote->token : "";
+        if (const char* token = std::getenv("GFX_REMOTE_TOKEN")) {
+            settings.token = token;
+        }
+        if (settings.token.size() > GFX_REMOTE_MAX_TOKEN_SIZE) {
+            common::Logger::instance().logError("remote: the token is longer than {} bytes", GFX_REMOTE_MAX_TOKEN_SIZE);
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        if (const char* name = std::getenv("GFX_REMOTE_ENCODING")) {
+            if (!codec::parseFrameEncoding(name, settings.frameEncoding)) {
+                common::Logger::instance().logError("remote: this build has no frame encoding called {}", name);
+                return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
+            }
+            return GFX_RESULT_SUCCESS;
+        }
+        const GfxFrameEncoding frameEncoding = remote ? remote->frameEncoding : GFX_FRAME_ENCODING_DEFAULT;
+        if (frameEncoding < GFX_FRAME_ENCODING_DEFAULT || frameEncoding > GFX_FRAME_ENCODING_JPEG) {
+            common::Logger::instance().logError("remote: there is no frame encoding {}", static_cast<int>(frameEncoding));
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        if (!codec::swapchainFrameEncoding(frameEncoding, settings.frameEncoding)) {
+            common::Logger::instance().logError("remote: this build lacks frame encoding {}", static_cast<int>(frameEncoding));
+            return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
+        }
+        return GFX_RESULT_SUCCESS;
+    }
+
+    GfxResult greet(transport::Transport& stream, const char* serverName, const std::string& token, GfxBackend& serverBackend)
+    {
+        switch (protocol::greetServer(stream, token, serverBackend)) {
         case protocol::Greeting::Accepted:
-            return true;
+            return GFX_RESULT_SUCCESS;
         case protocol::Greeting::Refused:
             common::Logger::instance().logError("remote: {} runs another protocol version or struct layout", serverName);
-            return false;
+            return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
+        case protocol::Greeting::Unauthorized:
+            common::Logger::instance().logError("remote: {} refused the token", serverName);
+            return GFX_RESULT_ERROR_ACCESS_DENIED;
         case protocol::Greeting::Lost:
             break;
         }
         common::Logger::instance().logError("remote: {} closed the connection before the handshake", serverName);
-        return false;
+        return GFX_RESULT_ERROR_DEVICE_LOST;
     }
 
     bool isSynchronous(bool loopback)
@@ -51,42 +98,43 @@ namespace {
         return value ? std::strcmp(value, "0") != 0 : loopback;
     }
 
-    // The connection a new instance talks over; null when no server answers.
-    // GFX_REMOTE is the server's address (see transport::openTransport); unset or "loopback" serves in this process on
-    // GFX_REMOTE_BACKEND (vulkan, webgpu). GFX_REMOTE_SYNC=1 makes every call wait for the server's result, =0 batches;
-    // loopback defaults to 1, TCP to 0; a browser needs GFX_REMOTE
-    std::unique_ptr<client::Connection> openConnection()
+    // The connection a new instance talks over. Without an address, or with "loopback", the server runs in this process
+    // on GFX_REMOTE_BACKEND (vulkan, webgpu). GFX_REMOTE_SYNC=1 makes every call wait for the server's result, =0
+    // batches; in-process defaults to 1, a remote server to 0
+    GfxResult openConnection(const Settings& settings, std::unique_ptr<client::Connection>& outConnection)
     {
-        const char* address = std::getenv("GFX_REMOTE");
-        if (address && std::strcmp(address, "loopback") != 0) {
-            auto stream = transport::openTransport(address);
+        GfxBackend serverBackend{};
+        if (settings.address && std::strcmp(settings.address, "loopback") != 0) {
+            auto stream = transport::openTransport(settings.address);
             if (!stream) {
-                common::Logger::instance().logError("remote: cannot connect to {}", address);
-                return nullptr;
+                common::Logger::instance().logError("remote: cannot connect to {}", settings.address);
+                return GFX_RESULT_ERROR_NOT_FOUND;
             }
-            GfxBackend serverBackend{};
-            if (!greeted(*stream, address, serverBackend)) {
-                return nullptr;
+            const GfxResult greeted = greet(*stream, settings.address, settings.token, serverBackend);
+            if (greeted != GFX_RESULT_SUCCESS) {
+                return greeted;
             }
-            common::Logger::instance().logInfo("remote: connected to {}", address);
-            return std::make_unique<client::Connection>(std::move(stream), serverBackend, std::thread(), isSynchronous(false));
+            common::Logger::instance().logInfo("remote: connected to {}", settings.address);
+            outConnection = std::make_unique<client::Connection>(std::move(stream), serverBackend, settings.frameEncoding, std::thread(), isSynchronous(false));
+            return GFX_RESULT_SUCCESS;
         }
 
 #ifdef GFX_REMOTE_SERVER
         auto [clientEnd, serverEnd] = transport::createLoopback();
         std::thread thread([stream = std::move(serverEnd), backend = loopbackBackend()]() mutable {
-            server::Server(std::move(stream), backend).run();
+            server::Server(std::move(stream), backend, {}).run();
         });
-        GfxBackend serverBackend{};
-        if (!greeted(*clientEnd, "the loopback server", serverBackend)) {
+        const GfxResult greeted = greet(*clientEnd, "the loopback server", {}, serverBackend);
+        if (greeted != GFX_RESULT_SUCCESS) {
             clientEnd->close();
             thread.join();
-            return nullptr;
+            return greeted;
         }
-        return std::make_unique<client::Connection>(std::move(clientEnd), serverBackend, std::move(thread), isSynchronous(true));
+        outConnection = std::make_unique<client::Connection>(std::move(clientEnd), serverBackend, settings.frameEncoding, std::move(thread), isSynchronous(true));
+        return GFX_RESULT_SUCCESS;
 #else
-        common::Logger::instance().logError("remote: set GFX_REMOTE to the server's address");
-        return nullptr;
+        common::Logger::instance().logError("remote: a browser needs the server's address, from GfxRemoteInstanceDescriptor or GFX_REMOTE");
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
 #endif
     }
 
@@ -141,9 +189,15 @@ GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descripto
         return validationResult;
     }
 
-    auto connection = openConnection();
-    if (!connection) {
-        return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
+    Settings settings{};
+    const GfxResult read = readSettings(descriptor, settings);
+    if (read != GFX_RESULT_SUCCESS) {
+        return read;
+    }
+    std::unique_ptr<client::Connection> connection;
+    const GfxResult connected = openConnection(settings, connection);
+    if (connected != GFX_RESULT_SUCCESS) {
+        return connected;
     }
     auto instance = std::make_unique<client::Instance>(std::move(connection));
     const GfxResult result = instance->connection.call(protocol::Command::CreateInstance, [&](protocol::Writer& writer) {

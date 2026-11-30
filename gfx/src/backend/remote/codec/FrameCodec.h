@@ -56,6 +56,7 @@ bool parseFrameEncoding(const char* name, FrameEncoding& encoding);
 
 // False for an encoding this build lacks
 bool linkFrameEncoding(GfxLinkEncoding linkEncoding, FrameEncoding& encoding);
+bool swapchainFrameEncoding(GfxFrameEncoding frameEncoding, FrameEncoding& encoding);
 
 } // namespace gfx::backend::remote::codec
 

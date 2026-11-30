@@ -15,7 +15,7 @@ Backend cBackendToCppBackend(GfxBackend backend);
 std::vector<std::string> cStringArrayToCppStringVector(const char** strings, uint32_t count);
 
 // Instance type conversions
-GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescriptor& descriptor, GfxBackend backend, std::vector<const char*>& extensionsStorage, std::vector<const char*>& nativeExtStorage, GfxNativeExtensionsDescriptor& outNativeExt, std::vector<const char*>& nativeLayerStorage, GfxNativeLayersDescriptor& outNativeLayers);
+GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescriptor& descriptor, GfxBackend backend, std::vector<const char*>& extensionsStorage, std::vector<const char*>& nativeExtStorage, GfxNativeExtensionsDescriptor& outNativeExt, std::vector<const char*>& nativeLayerStorage, GfxNativeLayersDescriptor& outNativeLayers, GfxRemoteInstanceDescriptor& outRemote);
 
 // Adapter type conversions
 AdapterType cAdapterTypeToCppAdapterType(GfxAdapterType adapterType);
@@ -129,6 +129,9 @@ void convertTextureToBufferLinkDescriptor(const TextureToBufferLinkDescriptor& i
 void convertTextureToTextureLinkDescriptor(const TextureToTextureLinkDescriptor& input, GfxTextureToTextureLinkDescriptor& output);
 void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores);
 void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor& input, GfxBlitTextureToTextureDescriptor& output);
+
+// Remote server conversion: output points at input's strings
+void convertRemoteServerDescriptor(const RemoteServerDescriptor& input, GfxRemoteServerDescriptor& output);
 
 // Pipeline barrier descriptor conversion
 void convertPipelineBarrierDescriptor(const PipelineBarrierDescriptor& input, GfxPipelineBarrierDescriptor& output, std::vector<GfxMemoryBarrier>& memBarriers, std::vector<GfxBufferBarrier>& bufBarriers, std::vector<GfxTextureBarrier>& texBarriers);

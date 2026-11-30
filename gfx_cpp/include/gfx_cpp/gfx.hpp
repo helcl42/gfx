@@ -557,6 +557,14 @@ enum class LinkEncoding : int32_t {
     DeltaLz4 = 2 // Lossless, compresses the change since the previous transfer
 };
 
+// Mirrors GfxFrameEncoding
+enum class FrameEncoding : int32_t {
+    Default = 0, // DeltaLz4 where it is built, Raw otherwise
+    Raw = 1, // Uncompressed
+    DeltaLz4 = 2, // Lossless, compresses the change since the previous frame
+    Jpeg = 3 // Lossy, per frame, far smaller once the picture moves; 8-bit RGBA and BGRA only
+};
+
 // Extension name constants (matching C API)
 constexpr const char* INSTANCE_EXTENSION_SURFACE = "gfx_surface";
 constexpr const char* INSTANCE_EXTENSION_DEBUG = "gfx_debug";
@@ -591,7 +599,8 @@ enum class Result {
     ErrorOutOfDate = -6,
     ErrorBackendNotLoaded = -7,
     ErrorFeatureNotSupported = -8,
-    ErrorUnknown = -9
+    ErrorUnknown = -9,
+    ErrorAccessDenied = -10 // A remote server refused the token
 };
 
 // Helper functions for Result
@@ -966,6 +975,7 @@ class Fence;
 class Semaphore;
 class QuerySet;
 class DeviceLink;
+class RemoteServer;
 
 // ============================================================================
 // Logging
@@ -1014,6 +1024,21 @@ struct NativeExtensionsDescriptor : public ChainedStruct {
 // WebGPU backend. Mirrors GfxNativeLayersDescriptor.
 struct NativeLayersDescriptor : public ChainedStruct {
     std::vector<std::string> nativeLayers;
+};
+
+// Where a Backend::Remote instance renders; chain to InstanceDescriptor::next. Mirrors GfxRemoteInstanceDescriptor,
+// with an empty string for NULL.
+struct RemoteInstanceDescriptor : public ChainedStruct {
+    std::string address;
+    std::string token;
+    FrameEncoding frameEncoding = FrameEncoding::Default;
+};
+
+// An empty token takes any client. Mirrors GfxRemoteServerDescriptor.
+struct RemoteServerDescriptor {
+    Backend backend = Backend::Auto;
+    std::string address;
+    std::string token;
 };
 
 // ============================================================================
@@ -1967,6 +1992,12 @@ public:
     virtual Result transfer(const DeviceLinkTransferDescriptor& descriptor = {}) = 0;
 };
 
+// Serves Backend::Remote clients in the background; releasing the last reference ends every client's session
+class GFX_CPP_API RemoteServer {
+public:
+    virtual ~RemoteServer() = default;
+};
+
 class GFX_CPP_API Queue {
 public:
     virtual ~Queue() = default;
@@ -2054,6 +2085,9 @@ GFX_CPP_API std::shared_ptr<DeviceLink> createBufferToBufferLink(const BufferToB
 GFX_CPP_API std::shared_ptr<DeviceLink> createBufferToTextureLink(const BufferToTextureLinkDescriptor& descriptor);
 GFX_CPP_API std::shared_ptr<DeviceLink> createTextureToBufferLink(const TextureToBufferLinkDescriptor& descriptor);
 GFX_CPP_API std::shared_ptr<DeviceLink> createTextureToTextureLink(const TextureToTextureLinkDescriptor& descriptor);
+
+// Throws when gfxCreateRemoteServer fails
+GFX_CPP_API std::shared_ptr<RemoteServer> createRemoteServer(const RemoteServerDescriptor& descriptor);
 
 // ============================================================================
 // Backend Management Functions

@@ -174,6 +174,7 @@ if(BUILD_REMOTE_BACKEND AND NOT BUILD_FOR_WEB)
         internal/backend/remote/protocol/WireTest.cpp
         internal/backend/remote/server/ObjectTableTest.cpp
         internal/backend/remote/server/ServerTest.cpp
+        internal/backend/remote/server/ServiceTest.cpp
         internal/backend/remote/transport/TransportTest.cpp
     )
 
