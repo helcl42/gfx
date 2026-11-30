@@ -129,8 +129,8 @@ private:
     GfxResult flushMappedRange(uint64_t id, uint64_t offset, protocol::Bytes contents);
     GfxResult invalidateMappedRange(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange);
 
-    void waitFence(GfxFence fence, uint64_t timeoutNs);
-    void waitSemaphore(GfxSemaphore semaphore, uint64_t value, uint64_t timeoutNs);
+    void waitFence(uint64_t id, uint64_t timeoutNs);
+    void waitSemaphore(uint64_t id, uint64_t value, uint64_t timeoutNs);
 
     void createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::FrameEncoding encoding, codec::FrameLayout layout, uint32_t count, gfx::link::Step step);
     void destroyLink(uint64_t id);

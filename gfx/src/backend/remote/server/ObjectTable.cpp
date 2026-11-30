@@ -9,12 +9,22 @@ namespace gfx::backend::remote::server {
 
 void ObjectTable::put(uint64_t id, uint64_t parent, void* object, std::function<void()> release)
 {
-    m_objects[id] = { object, parent, std::move(release) };
+    m_objects[id] = { object, parent, std::move(release), 0 };
+    if (const auto it = m_objects.find(parent); it != m_objects.end()) {
+        ++it->second.children;
+    }
 }
 
 void ObjectTable::erase(uint64_t id)
 {
-    m_objects.erase(id);
+    const auto it = m_objects.find(id);
+    if (it == m_objects.end()) {
+        return;
+    }
+    if (const auto parent = m_objects.find(it->second.parent); parent != m_objects.end()) {
+        --parent->second.children;
+    }
+    m_objects.erase(it);
 }
 
 bool ObjectTable::attached(uint64_t id) const
@@ -27,6 +37,19 @@ bool ObjectTable::attached(uint64_t id) const
         at = it->second.parent;
     }
     return true;
+}
+
+bool ObjectTable::hasDescendants(uint64_t id) const
+{
+    if (const auto it = m_objects.find(id); it == m_objects.end() || it->second.children == 0) {
+        return false;
+    }
+    for (const auto& [other, entry] : m_objects) {
+        if (entry.release && descendsFrom(other, id)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 size_t ObjectTable::releaseAll()
@@ -43,6 +66,16 @@ size_t ObjectTable::releaseAll()
         entries.at(id).release();
     }
     return ids.size();
+}
+
+bool ObjectTable::descendsFrom(uint64_t id, uint64_t ancestor) const
+{
+    for (auto it = m_objects.find(id); it != m_objects.end(); it = m_objects.find(it->second.parent)) {
+        if (it->second.parent == ancestor) {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace gfx::backend::remote::server

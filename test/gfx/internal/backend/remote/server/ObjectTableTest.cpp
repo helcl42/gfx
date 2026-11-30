@@ -57,6 +57,17 @@ TEST_F(RemoteObjectTableTest, AttachedFollowsTheParentsUpToTheInstance)
     EXPECT_FALSE(objects.attached(2));
 }
 
+TEST_F(RemoteObjectTableTest, TellsWhetherAnObjectHasDescendants)
+{
+    EXPECT_TRUE(objects.hasDescendants(1));
+    EXPECT_TRUE(objects.hasDescendants(3));
+    EXPECT_FALSE(objects.hasDescendants(4));
+    objects.erase(4);
+    EXPECT_FALSE(objects.hasDescendants(3));
+    objects.erase(3);
+    EXPECT_FALSE(objects.hasDescendants(1));
+}
+
 TEST_F(RemoteObjectTableTest, IsEmptyAfterReleasing)
 {
     objects.releaseAll();

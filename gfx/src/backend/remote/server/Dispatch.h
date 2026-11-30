@@ -8,6 +8,8 @@
 #include "backend/remote/protocol/Signatures.h"
 #include "backend/remote/protocol/Wire.h"
 
+#include "common/Logger.h"
+
 #include <gfx/gfx.h>
 
 #include <cstdint>
@@ -159,6 +161,11 @@ bool Server::runBySignature(protocol::Reader& reader)
 template <typename H>
 void Server::destroy(uint64_t id)
 {
+    if (m_objects.hasDescendants(id)) {
+        common::Logger::instance().logError("remote server: cannot destroy an object while objects made from it exist; it stays until the client disconnects");
+        check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
+        return;
+    }
     const auto handle = m_objects.get<H>(id);
     m_objects.erase(id);
     check(destroyObject(handle));
