@@ -593,6 +593,7 @@ if(BUILD_REMOTE_BACKEND)
             gfx/src/backend/remote/server/SyncDispatch.cpp
             gfx/src/backend/remote/server/SystemDispatch.cpp
             gfx/src/backend/remote/transport/Loopback.cpp
+            gfx/src/backend/remote/transport/Socket.cpp
             gfx/src/backend/remote/transport/Tcp.cpp
             gfx/src/backend/remote/transport/WebSocket.cpp
         )
