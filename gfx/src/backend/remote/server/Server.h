@@ -144,9 +144,11 @@ private:
 
     // poll is the wait with a zero timeout
     void wait(std::function<GfxResult()> poll, uint64_t timeoutNs);
-    // Whether a wait or a present is still to be answered
+    // Whether a wait, a present or a link read is still to be answered
     bool pending() const;
     void pollPending();
+    // Up to timeout; a link read's client waits for its image, sending nothing, so the read's GPU work ends the wait
+    void waitForReadOrClient(std::chrono::milliseconds timeout);
     // Releases what a client that disconnected left behind
     void releaseLeftovers();
 
