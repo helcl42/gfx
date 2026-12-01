@@ -1,9 +1,9 @@
 #ifndef GFX_BACKEND_REMOTE_CLIENT_CONNECTION_H
 #define GFX_BACKEND_REMOTE_CLIENT_CONNECTION_H
 
-#include "backend/remote/codec/Codec.h"
-#include "backend/remote/protocol/Wire.h"
-#include "backend/remote/transport/Transport.h"
+#include "../codec/Codec.h"
+#include "../protocol/Wire.h"
+#include "../transport/Transport.h"
 
 #include <gfx/gfx.h>
 

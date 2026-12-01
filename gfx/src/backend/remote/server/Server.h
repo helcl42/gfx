@@ -3,14 +3,16 @@
 
 #include "Connection.h"
 #include "ObjectTable.h"
-#include "backend/remote/codec/Codec.h"
-#include "backend/remote/protocol/Signatures.h"
-#include "backend/remote/protocol/Wire.h"
-#include "backend/remote/transport/Transport.h"
+
 #include "link/Destination.h"
 #include "link/Link.h"
 #include "link/Plan.h"
 #include "link/Source.h"
+
+#include "../codec/Codec.h"
+#include "../protocol/Signatures.h"
+#include "../protocol/Wire.h"
+#include "../transport/Transport.h"
 
 #include <gfx/gfx.h>
 

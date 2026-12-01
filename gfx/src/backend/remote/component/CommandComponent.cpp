@@ -1,7 +1,8 @@
 #include "CommandComponent.h"
 
-#include "backend/remote/client/Calls.h"
 #include "validator/Validations.h"
+
+#include "../client/Calls.h"
 
 namespace gfx::backend::remote::component {
 

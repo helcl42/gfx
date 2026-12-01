@@ -2,9 +2,9 @@
 
 #include "Dispatch.h"
 
-#include "backend/remote/codec/Codec.h"
-
 #include "common/Logger.h"
+
+#include "../codec/Codec.h"
 
 #include <vector>
 

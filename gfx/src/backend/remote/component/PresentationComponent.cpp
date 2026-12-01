@@ -1,11 +1,11 @@
 #include "PresentationComponent.h"
 
-#include "backend/remote/client/Calls.h"
-#include "backend/remote/client/Presenter.h"
-#include "backend/remote/codec/Codec.h"
+#include "common/Logger.h"
 #include "validator/Validations.h"
 
-#include "common/Logger.h"
+#include "../client/Calls.h"
+#include "../client/Presenter.h"
+#include "../codec/Codec.h"
 
 #include <chrono>
 #include <cstdlib>
