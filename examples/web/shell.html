@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>GFX - Example</title>
     <style>
         body {
@@ -178,6 +178,22 @@
                 }
             }
         };
+
+        function screenMatchesViewport() {
+            return (screen.width > screen.height) == (innerWidth > innerHeight);
+        }
+
+        function fitFullscreenCanvasToScreen() {
+            if (!document.fullscreenElement) {
+                return;
+            }
+            if (!screenMatchesViewport()) {
+                requestAnimationFrame(fitFullscreenCanvasToScreen);
+                return;
+            }
+            Module.setCanvasSize(screen.width, screen.height);
+        }
+        window.addEventListener('resize', fitFullscreenCanvasToScreen);
 
         // Pointer lock functionality
         var canvas = document.getElementById('canvas');

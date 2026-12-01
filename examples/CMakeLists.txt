@@ -111,7 +111,7 @@ if(BUILD_FOR_WEB)
         -sSTACK_OVERFLOW_CHECK=2
         -sSAFE_HEAP=1
         -sDISABLE_EXCEPTION_CATCHING=0
-        -sEXPORTED_RUNTIME_METHODS=requestFullscreen
+        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders@shaders
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/cube/textures@textures
         -g
@@ -142,7 +142,7 @@ if(BUILD_FOR_WEB)
         -sSTACK_OVERFLOW_CHECK=2
         -sSAFE_HEAP=1
         -sDISABLE_EXCEPTION_CATCHING=0
-        -sEXPORTED_RUNTIME_METHODS=requestFullscreen
+        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders@shaders
         -g
         -O0
@@ -173,7 +173,7 @@ if(BUILD_FOR_WEB)
         -sSTACK_OVERFLOW_CHECK=2
         -sSAFE_HEAP=1
         -sDISABLE_EXCEPTION_CATCHING=0
-        -sEXPORTED_RUNTIME_METHODS=requestFullscreen
+        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/cpp/cube/shaders@shaders
         -g
         -O0
@@ -203,7 +203,7 @@ if(BUILD_FOR_WEB)
             -sALLOW_MEMORY_GROWTH=1
             -sASSERTIONS=0
             -sDISABLE_EXCEPTION_CATCHING=0
-            -sEXPORTED_RUNTIME_METHODS=requestFullscreen
+            -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
             --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders@shaders
             -g
             -O0
