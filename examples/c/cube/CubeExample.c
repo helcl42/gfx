@@ -329,6 +329,9 @@ static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
     // Don't create OpenGL context
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+#if defined(__EMSCRIPTEN__)
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+#endif
 
     const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
     char windowTitle[128];
@@ -342,8 +345,11 @@ static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
         return false;
     }
 
-    app->windowWidth = width;
-    app->windowHeight = height;
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    glfwGetFramebufferSize(app->window, &framebufferWidth, &framebufferHeight);
+    app->windowWidth = (uint32_t)framebufferWidth;
+    app->windowHeight = (uint32_t)framebufferHeight;
 
     glfwSetWindowUserPointer(app->window, app);
     glfwSetFramebufferSizeCallback(app->window, framebufferSizeCallback);

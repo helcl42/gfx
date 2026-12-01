@@ -26,19 +26,18 @@
             color: #4fc3f7;
         }
 
+        #stage {
+            width: 100%;
+        }
+
         #canvas {
+            display: block;
             border: 2px solid #404040;
             border-radius: 8px;
             box-shadow: 0 4px 6px rgba(0, 0, 0, 0.5);
-            margin: 20px 0;
-            /* The surface is sized from this CSS box x DPR, so an unconstrained canvas would
-               render at its attribute size even on a smaller display. */
-            max-width: 100%;
-            max-height: 90vh;
+            margin: 20px auto;
         }
 
-        /* Emscripten fullscreens a wrapper div it creates around the canvas, so the canvas is only
-           a descendant of the fullscreen element - the caps above have to be lifted here. */
         :fullscreen #canvas,
         #canvas:fullscreen {
             max-width: 100vw;
@@ -133,7 +132,9 @@
         </button>
     </div>
 
-    <canvas id="canvas" width="800" height="600"></canvas>
+    <div id="stage">
+        <canvas id="canvas" width="800" height="600"></canvas>
+    </div>
     <div class="info">WebGPU rendering with Emscripten</div>
     <div id="output"></div>
 
@@ -179,22 +180,6 @@
             }
         };
 
-        function screenMatchesViewport() {
-            return (screen.width > screen.height) == (innerWidth > innerHeight);
-        }
-
-        function fitFullscreenCanvasToScreen() {
-            if (!document.fullscreenElement) {
-                return;
-            }
-            if (!screenMatchesViewport()) {
-                requestAnimationFrame(fitFullscreenCanvasToScreen);
-                return;
-            }
-            Module.setCanvasSize(screen.width, screen.height);
-        }
-        window.addEventListener('resize', fitFullscreenCanvasToScreen);
-
         // Pointer lock functionality
         var canvas = document.getElementById('canvas');
         var pointerLockCheckbox = document.getElementById('pointerLock');
@@ -238,6 +223,31 @@
                 canvas.requestPointerLock();
             }
         });
+
+        var stage = document.getElementById('stage');
+
+        function screenMatchesViewport() {
+            return (screen.width > screen.height) == (innerWidth > innerHeight);
+        }
+
+        function windowedCanvasSize() {
+            var frame = canvas.offsetWidth - canvas.clientWidth;
+            var width = Math.min(800, stage.clientWidth - frame, Math.floor(innerHeight * 0.9 * 4 / 3));
+            return [width, Math.floor(width * 3 / 4)];
+        }
+
+        function fitCanvas() {
+            if (document.fullscreenElement && !screenMatchesViewport()) {
+                requestAnimationFrame(fitCanvas);
+                return;
+            }
+            var size = document.fullscreenElement ? [screen.width, screen.height] : windowedCanvasSize();
+            if (canvas.style.width != size[0] + 'px' || canvas.style.height != size[1] + 'px') {
+                Module.setCanvasSize(size[0], size[1]);
+            }
+        }
+        window.addEventListener('resize', fitCanvas);
+        new MutationObserver(fitCanvas).observe(canvas, { attributeFilter: ['style'] });
     </script>
 
     {{{ SCRIPT }}}

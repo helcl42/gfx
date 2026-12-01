@@ -352,6 +352,9 @@ bool ComputeApp::createWindow(uint32_t width, uint32_t height)
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+#if defined(__EMSCRIPTEN__)
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+#endif
 
     const char* backendName = (settings.backend == gfx::Backend::Vulkan) ? "Vulkan" : "WebGPU";
     std::string windowTitle = std::string("Compute & Postprocess Example (C++) - ") + backendName;
@@ -365,6 +368,12 @@ bool ComputeApp::createWindow(uint32_t width, uint32_t height)
     glfwSetWindowUserPointer(window, this);
     glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
     glfwSetKeyCallback(window, keyCallback);
+
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+    windowWidth = static_cast<uint32_t>(framebufferWidth);
+    windowHeight = static_cast<uint32_t>(framebufferHeight);
 
     return true;
 #endif

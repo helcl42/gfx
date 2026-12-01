@@ -386,6 +386,9 @@ bool CubeApp::createWindow(uint32_t width, uint32_t height)
     // Create window
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API); // No OpenGL context
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+#if defined(__EMSCRIPTEN__)
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+#endif
 
     std::string backendName = (settings.backend == gfx::Backend::Vulkan) ? "Vulkan" : "WebGPU";
     std::string title = "Cube Example (C++ API) - " + backendName;
@@ -401,8 +404,11 @@ bool CubeApp::createWindow(uint32_t width, uint32_t height)
     glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
     glfwSetKeyCallback(window, keyCallback);
 
-    this->windowWidth = width;
-    this->windowHeight = height;
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+    this->windowWidth = static_cast<uint32_t>(framebufferWidth);
+    this->windowHeight = static_cast<uint32_t>(framebufferHeight);
 
     return true;
 #endif
