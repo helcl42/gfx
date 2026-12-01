@@ -1381,4 +1381,54 @@ TEST(VulkanConversionsTest, GfxDescriptorToQuerySetCreateInfo_NoChain_IsNotPreci
     EXPECT_FALSE(result.precise);
 }
 
+TEST(VulkanConversionsTest, GfxDescriptorToInstanceCreateInfo_NativeChain_CarriesExtensionsAndLayers)
+{
+    const char* layerNames[] = { "VK_LAYER_one" };
+    GfxNativeLayersDescriptor layers{};
+    layers.sType = GFX_STRUCTURE_TYPE_NATIVE_LAYERS_DESCRIPTOR;
+    layers.nativeLayers = layerNames;
+    layers.nativeLayerCount = 1;
+
+    const char* extensionNames[] = { "VK_EXT_one", "VK_EXT_two" };
+    GfxNativeExtensionsDescriptor extensions{};
+    extensions.sType = GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR;
+    extensions.pNext = &layers;
+    extensions.nativeExtensions = extensionNames;
+    extensions.nativeExtensionCount = 2;
+
+    GfxInstanceDescriptor descriptor{};
+    descriptor.pNext = &extensions;
+
+    auto result = gfx::backend::vulkan::converter::gfxDescriptorToInstanceCreateInfo(&descriptor);
+
+    EXPECT_EQ(result.nativeExtensions, (std::vector<std::string>{ "VK_EXT_one", "VK_EXT_two" }));
+    EXPECT_EQ(result.nativeLayers, std::vector<std::string>{ "VK_LAYER_one" });
+}
+
+TEST(VulkanConversionsTest, GfxDescriptorToDeviceCreateInfo_NativeChain_CarriesExtensions)
+{
+    const char* extensionNames[] = { "VK_EXT_one" };
+    GfxNativeExtensionsDescriptor extensions{};
+    extensions.sType = GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR;
+    extensions.nativeExtensions = extensionNames;
+    extensions.nativeExtensionCount = 1;
+
+    GfxDeviceDescriptor descriptor{};
+    descriptor.pNext = &extensions;
+
+    auto result = gfx::backend::vulkan::converter::gfxDescriptorToDeviceCreateInfo(&descriptor);
+
+    EXPECT_EQ(result.nativeExtensions, std::vector<std::string>{ "VK_EXT_one" });
+}
+
+TEST(VulkanConversionsTest, GfxDescriptorToInstanceCreateInfo_NoChain_HasNoNativeNames)
+{
+    GfxInstanceDescriptor descriptor{};
+
+    auto result = gfx::backend::vulkan::converter::gfxDescriptorToInstanceCreateInfo(&descriptor);
+
+    EXPECT_TRUE(result.nativeExtensions.empty());
+    EXPECT_TRUE(result.nativeLayers.empty());
+}
+
 } // namespace

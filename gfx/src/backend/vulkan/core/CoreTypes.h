@@ -272,7 +272,8 @@ struct InstanceCreateInfo {
     const char* applicationName = "Gfx Application";
     uint32_t applicationVersion = 1;
     std::vector<std::string> enabledExtensions;
-    const void* pNext = nullptr;
+    std::vector<std::string> nativeExtensions;
+    std::vector<std::string> nativeLayers;
 };
 
 struct AdapterCreateInfo {
@@ -289,7 +290,7 @@ struct DeviceCreateInfo {
 
     std::vector<std::string> enabledExtensions;
     std::vector<QueueRequest> queueRequests;
-    const void* pNext = nullptr;
+    std::vector<std::string> nativeExtensions;
 };
 
 struct PlatformWindowHandle {

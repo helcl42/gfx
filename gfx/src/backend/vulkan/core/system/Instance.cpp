@@ -8,8 +8,6 @@
 #include "../../../../common/Logger.h"
 #include "../../../../common/Strings.h"
 
-#include <gfx/gfx.h>
-
 #include <cstring>
 #include <set>
 #include <stdexcept>
@@ -89,9 +87,6 @@ namespace {
         }
     }
 
-    // Collects the instance extension names to request: surface/platform extensions,
-    // portability enumeration, debug utils, and native pNext passthrough extensions.
-    // Throws if any required extension is unavailable.
     std::vector<const char*> collectInstanceExtensions(uint64_t enabledExtensions, const InstanceCreateInfo& createInfo, const std::vector<VkExtensionProperties>& availableExtensions)
     {
         std::vector<const char*> extensions = {};
@@ -134,20 +129,10 @@ namespace {
             }
         }
 
-        // Add native (raw Vulkan) extensions from pNext chain
-        const GfxChainHeader* header = static_cast<const GfxChainHeader*>(createInfo.pNext);
-        while (header) {
-            if (header->sType == GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR) {
-                const auto* nativeDesc = reinterpret_cast<const GfxNativeExtensionsDescriptor*>(header);
-                if (nativeDesc->nativeExtensions && nativeDesc->nativeExtensionCount > 0) {
-                    for (uint32_t i = 0; i < nativeDesc->nativeExtensionCount; ++i) {
-                        if (isExtensionAvailable(availableExtensions, nativeDesc->nativeExtensions[i])) {
-                            extensions.push_back(nativeDesc->nativeExtensions[i]);
-                        }
-                    }
-                }
+        for (const std::string& extension : createInfo.nativeExtensions) {
+            if (isExtensionAvailable(availableExtensions, extension.c_str())) {
+                extensions.push_back(extension.c_str());
             }
-            header = static_cast<const GfxChainHeader*>(header->pNext);
         }
 
         for (const char* requestedExt : extensions) {
@@ -161,9 +146,6 @@ namespace {
         return extensions;
     }
 
-    // Collects the instance layers to request: the validation layer when requested, plus any
-    // native pNext passthrough layers. Layers are only added if available (unknown layers are
-    // skipped rather than failing instance creation).
     std::vector<const char*> collectInstanceLayers(uint64_t enabledExtensions, const InstanceCreateInfo& createInfo, const std::vector<VkLayerProperties>& availableLayers)
     {
         std::vector<const char*> layers;
@@ -174,20 +156,10 @@ namespace {
             }
         }
 
-        // Add native (raw Vulkan) instance layers from pNext chain
-        const GfxChainHeader* header = static_cast<const GfxChainHeader*>(createInfo.pNext);
-        while (header) {
-            if (header->sType == GFX_STRUCTURE_TYPE_NATIVE_LAYERS_DESCRIPTOR) {
-                const auto* nativeDesc = reinterpret_cast<const GfxNativeLayersDescriptor*>(header);
-                if (nativeDesc->nativeLayers && nativeDesc->nativeLayerCount > 0) {
-                    for (uint32_t i = 0; i < nativeDesc->nativeLayerCount; ++i) {
-                        if (isLayerAvailable(availableLayers, nativeDesc->nativeLayers[i])) {
-                            layers.push_back(nativeDesc->nativeLayers[i]);
-                        }
-                    }
-                }
+        for (const std::string& layer : createInfo.nativeLayers) {
+            if (isLayerAvailable(availableLayers, layer.c_str())) {
+                layers.push_back(layer.c_str());
             }
-            header = static_cast<const GfxChainHeader*>(header->pNext);
         }
 
         return layers;

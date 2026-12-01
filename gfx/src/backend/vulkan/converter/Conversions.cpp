@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace gfx::backend::vulkan::converter {
@@ -1615,6 +1616,36 @@ core::SamplerCreateInfo gfxDescriptorToSamplerCreateInfo(const GfxSamplerDescrip
     return createInfo;
 }
 
+namespace {
+    std::vector<std::string> nativeExtensionsInChain(const void* pNext)
+    {
+        std::vector<std::string> extensions;
+        for (const auto* header = static_cast<const GfxChainHeader*>(pNext); header; header = static_cast<const GfxChainHeader*>(header->pNext)) {
+            if (header->sType == GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR) {
+                const auto* descriptor = reinterpret_cast<const GfxNativeExtensionsDescriptor*>(header);
+                if (descriptor->nativeExtensions) {
+                    extensions.insert(extensions.end(), descriptor->nativeExtensions, descriptor->nativeExtensions + descriptor->nativeExtensionCount);
+                }
+            }
+        }
+        return extensions;
+    }
+
+    std::vector<std::string> nativeLayersInChain(const void* pNext)
+    {
+        std::vector<std::string> layers;
+        for (const auto* header = static_cast<const GfxChainHeader*>(pNext); header; header = static_cast<const GfxChainHeader*>(header->pNext)) {
+            if (header->sType == GFX_STRUCTURE_TYPE_NATIVE_LAYERS_DESCRIPTOR) {
+                const auto* descriptor = reinterpret_cast<const GfxNativeLayersDescriptor*>(header);
+                if (descriptor->nativeLayers) {
+                    layers.insert(layers.end(), descriptor->nativeLayers, descriptor->nativeLayers + descriptor->nativeLayerCount);
+                }
+            }
+        }
+        return layers;
+    }
+} // anonymous namespace
+
 core::InstanceCreateInfo gfxDescriptorToInstanceCreateInfo(const GfxInstanceDescriptor* descriptor)
 {
     core::InstanceCreateInfo createInfo{};
@@ -1623,7 +1654,6 @@ core::InstanceCreateInfo gfxDescriptorToInstanceCreateInfo(const GfxInstanceDesc
         createInfo.applicationName = descriptor->applicationName ? descriptor->applicationName : "Gfx Application";
         createInfo.applicationVersion = descriptor->applicationVersion;
 
-        // Convert enabled extensions from const char** to std::vector<std::string>
         if (descriptor->enabledExtensions && descriptor->enabledExtensionCount > 0) {
             createInfo.enabledExtensions.reserve(descriptor->enabledExtensionCount);
             for (uint32_t i = 0; i < descriptor->enabledExtensionCount; ++i) {
@@ -1631,7 +1661,8 @@ core::InstanceCreateInfo gfxDescriptorToInstanceCreateInfo(const GfxInstanceDesc
             }
         }
 
-        createInfo.pNext = descriptor->pNext;
+        createInfo.nativeExtensions = nativeExtensionsInChain(descriptor->pNext);
+        createInfo.nativeLayers = nativeLayersInChain(descriptor->pNext);
     } else {
         createInfo.applicationName = "Gfx Application";
         createInfo.applicationVersion = 1;
@@ -1668,7 +1699,6 @@ core::DeviceCreateInfo gfxDescriptorToDeviceCreateInfo(const GfxDeviceDescriptor
     core::DeviceCreateInfo createInfo{};
 
     if (descriptor) {
-        // Convert enabled extensions from const char** to std::vector<std::string>
         if (descriptor->enabledExtensions && descriptor->enabledExtensionCount > 0) {
             createInfo.enabledExtensions.reserve(descriptor->enabledExtensionCount);
             for (uint32_t i = 0; i < descriptor->enabledExtensionCount; ++i) {
@@ -1676,7 +1706,6 @@ core::DeviceCreateInfo gfxDescriptorToDeviceCreateInfo(const GfxDeviceDescriptor
             }
         }
 
-        // Convert queue requests
         if (descriptor->queueRequests && descriptor->queueRequestCount > 0) {
             createInfo.queueRequests.reserve(descriptor->queueRequestCount);
             for (uint32_t i = 0; i < descriptor->queueRequestCount; ++i) {
@@ -1686,7 +1715,7 @@ core::DeviceCreateInfo gfxDescriptorToDeviceCreateInfo(const GfxDeviceDescriptor
             }
         }
 
-        createInfo.pNext = descriptor->pNext;
+        createInfo.nativeExtensions = nativeExtensionsInChain(descriptor->pNext);
     }
 
     return createInfo;

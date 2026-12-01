@@ -10,8 +10,6 @@
 #include "common/Extensions.h"
 #include "common/Strings.h"
 
-#include <gfx/gfx.h>
-
 #include <cstring>
 #include <stdexcept>
 
@@ -72,8 +70,6 @@ namespace {
         return deviceFeatures;
     }
 
-    // Collects the Vulkan device extension names to request: extension-mapped GFX
-    // extensions, native pNext passthrough extensions, and the portability subset
     std::vector<const char*> collectRequestedExtensions(uint64_t enabledExtensions, const DeviceCreateInfo& createInfo, const std::vector<VkExtensionProperties>& availableExtensions)
     {
         std::vector<const char*> requestedExtensions;
@@ -93,20 +89,10 @@ namespace {
             requestedExtensions.push_back(VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME);
         }
 
-        // Add native (raw Vulkan) device extensions from the pNext chain
-        const GfxChainHeader* header = static_cast<const GfxChainHeader*>(createInfo.pNext);
-        while (header) {
-            if (header->sType == GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR) {
-                const auto* nativeDesc = reinterpret_cast<const GfxNativeExtensionsDescriptor*>(header);
-                if (nativeDesc->nativeExtensions && nativeDesc->nativeExtensionCount > 0) {
-                    for (uint32_t i = 0; i < nativeDesc->nativeExtensionCount; ++i) {
-                        if (isExtensionAvailable(availableExtensions, nativeDesc->nativeExtensions[i])) {
-                            requestedExtensions.push_back(nativeDesc->nativeExtensions[i]);
-                        }
-                    }
-                }
+        for (const std::string& extension : createInfo.nativeExtensions) {
+            if (isExtensionAvailable(availableExtensions, extension.c_str())) {
+                requestedExtensions.push_back(extension.c_str());
             }
-            header = static_cast<const GfxChainHeader*>(header->pNext);
         }
 
         constexpr const char* portabilitySubsetExtension = "VK_KHR_portability_subset";
