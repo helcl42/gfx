@@ -69,7 +69,9 @@ void Server::run()
             if (std::chrono::steady_clock::now() - m_polled >= POLL_INTERVAL) {
                 pollPending();
             }
-            if (pending() && !m_connection.readable(POLL_INTERVAL)) {
+            if (pending() && !m_connection.readable(std::chrono::milliseconds(0))) {
+                waitForReadOrClient(POLL_INTERVAL);
+                pollPending();
                 continue;
             }
         }
@@ -169,6 +171,17 @@ void Server::pollPending()
             finishRead(link, result);
         }
     }
+}
+
+void Server::waitForReadOrClient(std::chrono::milliseconds timeout)
+{
+    for (auto& [id, link] : m_links) {
+        if (!link.reads.empty()) {
+            gfxFenceWait(link.source->fence(link.reads.front().readback), static_cast<uint64_t>(std::chrono::nanoseconds(timeout).count()));
+            return;
+        }
+    }
+    m_connection.readable(timeout);
 }
 
 void Server::releaseLeftovers()
