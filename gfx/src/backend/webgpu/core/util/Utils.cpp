@@ -10,6 +10,14 @@ WGPUStringView toStringView(const char* str)
     return WGPUStringView{ str, WGPU_STRLEN };
 }
 
+std::string toString(WGPUStringView view)
+{
+    if (!view.data) {
+        return {};
+    }
+    return view.length == WGPU_STRLEN ? std::string(view.data) : std::string(view.data, view.length);
+}
+
 bool hasDepth(WGPUTextureFormat format)
 {
     return format == WGPUTextureFormat_Depth16Unorm || format == WGPUTextureFormat_Depth24Plus || format == WGPUTextureFormat_Depth24PlusStencil8 || format == WGPUTextureFormat_Depth32Float || format == WGPUTextureFormat_Depth32FloatStencil8;
