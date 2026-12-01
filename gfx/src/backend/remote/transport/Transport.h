@@ -11,6 +11,9 @@ namespace gfx::backend::remote::transport {
 using Deadline = std::chrono::steady_clock::time_point;
 inline constexpr Deadline NO_DEADLINE = Deadline::max();
 
+// For a timed wait: rounded up, -1 for no deadline
+int millisecondsUntil(Deadline deadline);
+
 // A reliable, ordered byte stream between the client and the server
 class Transport {
 public:
