@@ -222,6 +222,26 @@ if(BUILD_FOR_WEB)
         message(STATUS "Web C++ compute example will be built to: ${CMAKE_CURRENT_BINARY_DIR}/web/compute_example_cpp_web.html")
     endif()  # BUILD_CPP_WRAPPER
 
+    # Web Split Example (Emscripten): draws on a remote GPU, composes on the browser's
+    if(BUILD_REMOTE_BACKEND)
+        add_executable(split_example_web ${CMAKE_CURRENT_SOURCE_DIR}/c/split/SplitExample.c)
+        target_link_libraries(split_example_web gfx)
+        add_example_assets(split_example_web
+            SHADERS
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders/cube.vert.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders/cube.frag.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/split/shaders/composite.vert.wgsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/c/split/shaders/composite.frag.wgsl
+        )
+        target_compile_options(split_example_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
+        target_link_options(split_example_web PRIVATE ${WEB_EXAMPLE_LINK_OPTIONS})
+        set_target_properties(split_example_web PROPERTIES
+            SUFFIX ".html"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/web"
+        )
+        message(STATUS "Web split example will be built to: ${CMAKE_CURRENT_BINARY_DIR}/web/split_example_web.html")
+    endif()  # BUILD_REMOTE_BACKEND
+
 # =============================================================================
 # Android Examples (NativeActivity)
 # =============================================================================
