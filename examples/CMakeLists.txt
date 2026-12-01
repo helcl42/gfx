@@ -96,6 +96,17 @@ endfunction()
 # Web Examples (Emscripten)
 # =============================================================================
 if(BUILD_FOR_WEB)
+    set(WEB_EXAMPLE_LINK_OPTIONS
+        --use-port=emdawnwebgpu
+        -sUSE_GLFW=3
+        -sASYNCIFY=1
+        -sALLOW_MEMORY_GROWTH=1
+        -sDISABLE_EXCEPTION_CATCHING=0
+        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
+        --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
+        "$<$<CONFIG:Debug>:-sASSERTIONS=2;-sSTACK_OVERFLOW_CHECK=2;-sSAFE_HEAP=1>"
+    )
+
     # Web Cube Example (Emscripten)
     add_executable(cube_example_web ${CMAKE_CURRENT_SOURCE_DIR}/c/cube/CubeExample.c)
     target_link_libraries(cube_example_web gfx stb_image)
@@ -103,20 +114,9 @@ if(BUILD_FOR_WEB)
     # Emscripten-specific flags for web cube example
     target_compile_options(cube_example_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
     target_link_options(cube_example_web PRIVATE
-        --use-port=emdawnwebgpu
-        -sUSE_GLFW=3
-        -sASYNCIFY=1
-        -sALLOW_MEMORY_GROWTH=1
-        -sASSERTIONS=2
-        -sSTACK_OVERFLOW_CHECK=2
-        -sSAFE_HEAP=1
-        -sDISABLE_EXCEPTION_CATCHING=0
-        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
+        ${WEB_EXAMPLE_LINK_OPTIONS}
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/cube/shaders@shaders
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/cube/textures@textures
-        -g
-        -O0
-        --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
     )
     
     # Set output to create HTML, JS, and WASM
@@ -134,19 +134,8 @@ if(BUILD_FOR_WEB)
     # Emscripten-specific flags for web compute example
     target_compile_options(compute_example_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
     target_link_options(compute_example_web PRIVATE
-        --use-port=emdawnwebgpu
-        -sUSE_GLFW=3
-        -sASYNCIFY=1
-        -sALLOW_MEMORY_GROWTH=1
-        -sASSERTIONS=2
-        -sSTACK_OVERFLOW_CHECK=2
-        -sSAFE_HEAP=1
-        -sDISABLE_EXCEPTION_CATCHING=0
-        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
+        ${WEB_EXAMPLE_LINK_OPTIONS}
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders@shaders
-        -g
-        -O0
-        --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
     )
     
     # Set output to create HTML, JS, and WASM
@@ -165,19 +154,8 @@ if(BUILD_FOR_WEB)
     # Emscripten-specific flags for web C++ cube example
     target_compile_options(cube_example_cpp_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
     target_link_options(cube_example_cpp_web PRIVATE
-        --use-port=emdawnwebgpu
-        -sUSE_GLFW=3
-        -sASYNCIFY=1
-        -sALLOW_MEMORY_GROWTH=1
-        -sASSERTIONS=2
-        -sSTACK_OVERFLOW_CHECK=2
-        -sSAFE_HEAP=1
-        -sDISABLE_EXCEPTION_CATCHING=0
-        -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
+        ${WEB_EXAMPLE_LINK_OPTIONS}
         --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/cpp/cube/shaders@shaders
-        -g
-        -O0
-        --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
     )
     
     # Set output to create HTML, JS, and WASM
@@ -197,17 +175,8 @@ if(BUILD_FOR_WEB)
         # Emscripten-specific flags for web C++ compute example
         target_compile_options(compute_example_cpp_web PRIVATE -DEMSCRIPTEN -sDISABLE_EXCEPTION_CATCHING=0)
         target_link_options(compute_example_cpp_web PRIVATE
-            --use-port=emdawnwebgpu
-            -sUSE_GLFW=3
-            -sASYNCIFY=1
-            -sALLOW_MEMORY_GROWTH=1
-            -sASSERTIONS=0
-            -sDISABLE_EXCEPTION_CATCHING=0
-            -sEXPORTED_RUNTIME_METHODS=requestFullscreen,setCanvasSize
+            ${WEB_EXAMPLE_LINK_OPTIONS}
             --preload-file=${CMAKE_CURRENT_SOURCE_DIR}/c/compute/shaders@shaders
-            -g
-            -O0
-            --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
         )
         
         # Set output to create HTML, JS, and WASM
