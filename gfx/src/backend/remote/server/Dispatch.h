@@ -15,9 +15,9 @@
 #include <cstdint>
 #include <tuple>
 #include <type_traits>
-#include <utility>
 
-// What the server's source files share: the member templates that read a command's arguments and run it
+// What the server's source files share: destroying the client's objects, and the member templates that read a
+// command's arguments and run it
 namespace gfx::backend::remote::server {
 
 // Offscreen textures are never presented, so whatever the client meant for its window is left ready to copy
@@ -74,6 +74,19 @@ inline GfxResult destroyObject(GfxFence object) { return gfxFenceDestroy(object)
 inline GfxResult destroyObject(GfxSemaphore object) { return gfxSemaphoreDestroy(object); }
 inline GfxResult destroyObject(GfxQuerySet object) { return gfxQuerySetDestroy(object); }
 
+// Refused while objects made from it exist: it then stays until the client disconnects
+template <typename H>
+GfxResult destroy(ObjectTable& objects, uint64_t id)
+{
+    if (objects.hasDescendants(id)) {
+        common::Logger::instance().logError("remote server: cannot destroy an object while objects made from it exist; it stays until the client disconnects");
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    const auto handle = objects.get<H>(id);
+    objects.erase(id);
+    return destroyObject(handle);
+}
+
 // A command's argument as the server holds it while the command runs
 template <typename P>
 struct Slot {
@@ -113,7 +126,7 @@ void Server::serve(protocol::Reader& reader, Handler handler)
         return;
     }
     if (decoder.unknown()) {
-        check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
+        m_answer.check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
     std::apply([](auto&... slot) { (adapt(slot.value), ...); }, slots);
@@ -130,10 +143,10 @@ void Server::serve(protocol::Reader& reader, Handler handler)
     };
     if constexpr (std::is_void_v<decltype(run())>) {
         run();
-    } else if (m_request != 0) {
-        reply(run(), [&](protocol::Writer& writer) { std::apply([&](auto&... slot) { (slot.write(writer), ...); }, slots); });
+    } else if (m_answer.awaited()) {
+        m_answer.reply(run(), [&](protocol::Writer& writer) { std::apply([&](auto&... slot) { (slot.write(writer), ...); }, slots); });
     } else {
-        check(run());
+        m_answer.check(run());
     }
 }
 
@@ -146,36 +159,16 @@ bool Server::runBySignature(protocol::Reader& reader)
     } else if constexpr (requires { Signature::create; }) {
         serve<C>(reader, [this](uint64_t parentId, uint64_t id, typename Signature::Descriptor descriptor) {
             typename Signature::Created object = nullptr;
-            if (check(Signature::create(m_objects.get<typename Signature::Parent>(parentId), descriptor, &object))) {
+            if (m_answer.check(Signature::create(m_objects.get<typename Signature::Parent>(parentId), descriptor, &object))) {
                 m_objects.put(id, parentId, object, [object] { destroyObject(object); });
             }
         });
     } else if constexpr (requires { typename Signature::Destroyed; }) {
-        serve<C>(reader, [this](uint64_t id) { destroy<typename Signature::Destroyed>(id); });
+        serve<C>(reader, [this](uint64_t id) { return destroy<typename Signature::Destroyed>(m_objects, id); });
     } else {
         return false;
     }
     return true;
-}
-
-template <typename H>
-void Server::destroy(uint64_t id)
-{
-    if (m_objects.hasDescendants(id)) {
-        common::Logger::instance().logError("remote server: cannot destroy an object while objects made from it exist; it stays until the client disconnects");
-        check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
-        return;
-    }
-    const auto handle = m_objects.get<H>(id);
-    m_objects.erase(id);
-    check(destroyObject(handle));
-}
-
-template <typename F>
-void Server::reply(GfxResult result, F&& write)
-{
-    m_connection.sendReply(m_request, result, std::forward<F>(write));
-    m_request = 0;
 }
 
 } // namespace gfx::backend::remote::server

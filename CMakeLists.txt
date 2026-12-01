@@ -583,15 +583,16 @@ if(BUILD_REMOTE_BACKEND)
         list(APPEND GFX_C_SOURCES gfx/src/backend/remote/transport/BrowserWebSocket.cpp)
     else()
         list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/server/Answer.cpp
             gfx/src/backend/remote/server/Connection.cpp
-            gfx/src/backend/remote/server/LinkDispatch.cpp
+            gfx/src/backend/remote/server/Links.cpp
+            gfx/src/backend/remote/server/Mappings.cpp
             gfx/src/backend/remote/server/ObjectTable.cpp
-            gfx/src/backend/remote/server/PresentationDispatch.cpp
-            gfx/src/backend/remote/server/ResourceDispatch.cpp
             gfx/src/backend/remote/server/Server.cpp
             gfx/src/backend/remote/server/Service.cpp
-            gfx/src/backend/remote/server/SyncDispatch.cpp
+            gfx/src/backend/remote/server/Swapchains.cpp
             gfx/src/backend/remote/server/SystemDispatch.cpp
+            gfx/src/backend/remote/server/Waits.cpp
             gfx/src/backend/remote/transport/Loopback.cpp
             gfx/src/backend/remote/transport/Socket.cpp
             gfx/src/backend/remote/transport/Tcp.cpp

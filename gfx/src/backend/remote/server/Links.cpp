@@ -1,21 +1,26 @@
-#include "Server.h"
+#include "Links.h"
 
-#include "Dispatch.h"
-
-#include <cstdint>
+#include <algorithm>
 
 namespace gfx::backend::remote::server {
 
-void Server::createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step)
+Links::Links(ObjectTable& objects, Connection& connection, Answer& answer)
+    : m_objects(objects)
+    , m_connection(connection)
+    , m_answer(answer)
+{
+}
+
+void Links::create(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!device || !queue || count == 0 || layout.size == 0) {
-        check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
+        m_answer.check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
 
     LinkSide& link = m_links[id];
-    m_objects.put(id, deviceId, &link, [this, id] { releaseLink(id); });
+    m_objects.put(id, deviceId, &link, [this, id] { release(id); });
     const gfx::link::Side side{ device, queue };
     GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     if (download) {
@@ -31,13 +36,13 @@ void Server::createLink(uint64_t deviceId, uint64_t id, bool download, GfxQueue 
             result = gfx::link::Destination::create(side, step, layout.size, count, link.destination);
         }
     }
-    if (!check(result)) {
+    if (!m_answer.check(result)) {
         m_objects.erase(id);
-        releaseLink(id);
+        release(id);
     }
 }
 
-void Server::releaseLink(uint64_t id)
+void Links::release(uint64_t id)
 {
     const auto it = m_links.find(id);
     if (it == m_links.end()) {
@@ -49,17 +54,17 @@ void Server::releaseLink(uint64_t id)
     m_links.erase(it);
 }
 
-void Server::destroyLink(uint64_t id)
+void Links::destroy(uint64_t id)
 {
     m_objects.erase(id);
-    releaseLink(id);
+    release(id);
 }
 
-void Server::download(uint64_t id, gfx::link::Semaphores waits)
+void Links::download(uint64_t id, gfx::link::Semaphores waits)
 {
     const auto it = m_links.find(id);
     if (it == m_links.end() || !it->second.source) {
-        reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
+        m_answer.reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
     LinkSide& link = it->second;
@@ -70,14 +75,13 @@ void Server::download(uint64_t id, gfx::link::Semaphores waits)
     uint32_t readback = 0;
     const GfxResult result = link.source->read(waits, readback);
     if (result != GFX_RESULT_SUCCESS) {
-        reply(result);
+        m_answer.reply(result);
         return;
     }
-    link.reads.push_back({ m_request, readback });
-    m_request = 0;
+    link.reads.push_back({ m_answer.defer(), readback });
 }
 
-GfxResult Server::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded)
+GfxResult Links::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded)
 {
     const auto it = m_links.find(id);
     if (it == m_links.end() || !it->second.destination || !encoded.data) {
@@ -90,7 +94,35 @@ GfxResult Server::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Se
     return link.destination->write(link.bytes.data(), waits, signals, fence);
 }
 
-void Server::finishRead(LinkSide& link, GfxResult result)
+bool Links::pending() const
+{
+    return std::any_of(m_links.begin(), m_links.end(), [](const auto& entry) { return !entry.second.reads.empty(); });
+}
+
+void Links::poll()
+{
+    for (auto& [id, link] : m_links) {
+        while (!link.reads.empty()) {
+            const GfxResult result = gfxFenceWait(link.source->fence(link.reads.front().readback), 0);
+            if (result == GFX_RESULT_TIMEOUT) {
+                break;
+            }
+            finishRead(link, result);
+        }
+    }
+}
+
+GfxFence Links::pendingReadFence() const
+{
+    for (const auto& [id, link] : m_links) {
+        if (!link.reads.empty()) {
+            return link.source->fence(link.reads.front().readback);
+        }
+    }
+    return nullptr;
+}
+
+void Links::finishRead(LinkSide& link, GfxResult result)
 {
     const PendingRead read = link.reads.front();
     link.reads.pop_front();
