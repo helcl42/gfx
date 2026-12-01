@@ -56,7 +56,12 @@ private:
 
     explicit Socket(Handle handle);
 
+    // Calls then wait in poll, which shutdown ends
+    bool stopBlocking();
+
     Handle m_handle = NO_HANDLE;
+    // Only on Windows, where shutdown alone does not end a wait
+    Handle m_wake = NO_HANDLE;
 };
 
 } // namespace gfx::backend::remote::transport

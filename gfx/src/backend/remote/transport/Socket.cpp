@@ -30,6 +30,7 @@ namespace {
 
     enum class Readiness {
         Readable,
+        Writable,
         Connected,
     };
 
@@ -52,12 +53,6 @@ namespace {
         closesocket(socket);
     }
 
-    // Shutdown waits for a send blocked on another thread, which a peer that stopped reading never ends
-    void cancelBlockedCalls(Native socket)
-    {
-        CancelIoEx(reinterpret_cast<HANDLE>(socket), nullptr);
-    }
-
     // Nothing to do: only processes started to inherit handles get them
     void prepare(Native)
     {
@@ -73,18 +68,47 @@ namespace {
         return WSAGetLastError() == WSAEWOULDBLOCK;
     }
 
-    void setBlocking(Native socket, bool blocking)
+    bool wouldBlock()
     {
-        u_long nonBlocking = blocking ? 0 : 1;
+        return WSAGetLastError() == WSAEWOULDBLOCK;
+    }
+
+    void setNonBlocking(Native socket)
+    {
+        u_long nonBlocking = 1;
         ioctlsocket(socket, FIONBIO, &nonBlocking);
     }
 
-    // Returns as poll does; connecting uses select, as WSAPoll misses refusals before Windows 10 2004
-    int waitFor(Native socket, Readiness readiness, int milliseconds)
+    // Nothing documented ends a WSAPoll from another thread, so waits also watch this loopback socket
+    bool openWake(Native& outWake)
     {
-        if (readiness == Readiness::Readable) {
-            WSAPOLLFD entry{ socket, POLLRDNORM, 0 };
-            return WSAPoll(&entry, 1, milliseconds);
+        outWake = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (outWake == INVALID_SOCKET) {
+            return false;
+        }
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        auto* name = reinterpret_cast<sockaddr*>(&address);
+        auto size = static_cast<int>(sizeof(address));
+        return ::bind(outWake, name, size) == 0 && getsockname(outWake, name, &size) == 0 && ::connect(outWake, name, size) == 0;
+    }
+
+    void signalWake(Native wake)
+    {
+        const char byte = 0;
+        ::send(wake, &byte, 1, 0);
+    }
+
+    // Returns as poll does; connecting uses select, as WSAPoll misses refusals before Windows 10 2004
+    int waitFor(Native socket, Native wake, Readiness readiness, int milliseconds)
+    {
+        if (readiness != Readiness::Connected) {
+            WSAPOLLFD entries[] = {
+                { socket, static_cast<SHORT>(readiness == Readiness::Readable ? POLLRDNORM : POLLWRNORM), 0 },
+                { wake, POLLRDNORM, 0 },
+            };
+            return WSAPoll(entries, wake == INVALID_SOCKET ? 1 : 2, milliseconds);
         }
         fd_set connected;
         FD_ZERO(&connected);
@@ -112,11 +136,6 @@ namespace {
         ::close(socket);
     }
 
-    // Shutdown wakes them
-    void cancelBlockedCalls(Native)
-    {
-    }
-
     // Not inherited by child processes; no SIGPIPE on Apple, which lacks MSG_NOSIGNAL
     void prepare(Native socket)
     {
@@ -137,13 +156,28 @@ namespace {
         return errno == EINPROGRESS;
     }
 
-    void setBlocking(Native socket, bool blocking)
+    bool wouldBlock()
     {
-        const int flags = fcntl(socket, F_GETFL, 0);
-        fcntl(socket, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK);
+        return errno == EAGAIN || errno == EWOULDBLOCK;
     }
 
-    int waitFor(Native socket, Readiness readiness, int milliseconds)
+    void setNonBlocking(Native socket)
+    {
+        fcntl(socket, F_SETFL, fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
+    }
+
+    // None: shutdown ends a poll on another thread
+    bool openWake(Native& outWake)
+    {
+        outWake = -1;
+        return true;
+    }
+
+    void signalWake(Native)
+    {
+    }
+
+    int waitFor(Native socket, Native, Readiness readiness, int milliseconds)
     {
         pollfd entry{ socket, static_cast<short>(readiness == Readiness::Readable ? POLLIN : POLLOUT), 0 };
         return ::poll(&entry, 1, milliseconds);
@@ -159,26 +193,30 @@ namespace {
     }
 
     // Retries interrupted waits; false once the deadline passes
-    bool readyBy(Native socket, Readiness readiness, Deadline deadline)
+    bool readyBy(Native socket, Native wake, Readiness readiness, Deadline deadline)
     {
         int ready = 0;
         do {
-            ready = waitFor(socket, readiness, millisecondsUntil(deadline));
+            ready = waitFor(socket, wake, readiness, millisecondsUntil(deadline));
         } while (ready < 0 && interrupted());
         return ready > 0;
     }
 
-    // Non-blocking, so the deadline bounds it
-    bool connectBy(Native socket, const addrinfo& address, Deadline deadline)
+    // Right after a failed send or recv, as it reads that call's error
+    bool readyToRetry(Native socket, Native wake, Readiness readiness, Deadline deadline)
     {
-        setBlocking(socket, false);
+        return interrupted() || (wouldBlock() && readyBy(socket, wake, readiness, deadline));
+    }
+
+    // Non-blocking, so the deadline bounds it
+    bool connectBy(Native socket, Native wake, const addrinfo& address, Deadline deadline)
+    {
         bool connected = ::connect(socket, address.ai_addr, static_cast<int>(address.ai_addrlen)) == 0;
-        if (!connected && connecting() && readyBy(socket, Readiness::Connected, deadline)) {
+        if (!connected && connecting() && readyBy(socket, wake, Readiness::Connected, deadline)) {
             int error = 0;
             auto size = static_cast<socklen_t>(sizeof(error));
             connected = getsockopt(socket, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &size) == 0 && error == 0;
         }
-        setBlocking(socket, true);
         return connected;
     }
 
@@ -212,16 +250,21 @@ Socket::~Socket()
     if (valid()) {
         closeHandle(m_handle);
     }
+    if (m_wake != NO_HANDLE) {
+        closeHandle(m_wake);
+    }
 }
 
 Socket::Socket(Socket&& other) noexcept
     : m_handle(std::exchange(other.m_handle, NO_HANDLE))
+    , m_wake(std::exchange(other.m_wake, NO_HANDLE))
 {
 }
 
 Socket& Socket::operator=(Socket&& other) noexcept
 {
     std::swap(m_handle, other.m_handle);
+    std::swap(m_wake, other.m_wake);
     return *this;
 }
 
@@ -231,7 +274,7 @@ Socket Socket::connect(const std::string& host, const std::string& port, Deadlin
     Socket connected;
     for (const addrinfo* candidate = found; candidate && !connected.valid(); candidate = candidate->ai_next) {
         Socket socket(::socket(candidate->ai_family, candidate->ai_socktype, candidate->ai_protocol));
-        if (socket.valid() && connectBy(socket.m_handle, *candidate, deadline)) {
+        if (socket.valid() && socket.stopBlocking() && connectBy(socket.m_handle, socket.m_wake, *candidate, deadline)) {
             connected = std::move(socket);
         }
     }
@@ -268,7 +311,7 @@ bool Socket::valid() const
 
 bool Socket::readable(std::chrono::milliseconds timeout) const
 {
-    return waitFor(m_handle, Readiness::Readable, static_cast<int>(timeout.count())) > 0;
+    return waitFor(m_handle, m_wake, Readiness::Readable, static_cast<int>(timeout.count())) > 0;
 }
 
 Socket Socket::accept() const
@@ -277,7 +320,11 @@ Socket Socket::accept() const
     do {
         client = ::accept(m_handle, nullptr, nullptr);
     } while (client == NO_HANDLE && interrupted());
-    return Socket(client);
+    Socket accepted(client);
+    if (accepted.valid() && !accepted.stopBlocking()) {
+        return Socket();
+    }
+    return accepted;
 }
 
 bool Socket::send(const void* data, size_t size)
@@ -286,7 +333,7 @@ bool Socket::send(const void* data, size_t size)
     while (size > 0) {
         const auto sent = ::send(m_handle, bytes, static_cast<int>(std::min(size, MAX_CHUNK)), SEND_FLAGS);
         if (sent <= 0) {
-            if (sent < 0 && interrupted()) {
+            if (sent < 0 && readyToRetry(m_handle, m_wake, Readiness::Writable, NO_DEADLINE)) {
                 continue;
             }
             return false;
@@ -301,12 +348,9 @@ bool Socket::receive(void* data, size_t size, Deadline deadline)
 {
     auto* bytes = static_cast<char*>(data);
     while (size > 0) {
-        if (deadline != NO_DEADLINE && !readyBy(m_handle, Readiness::Readable, deadline)) {
-            return false;
-        }
         const auto received = ::recv(m_handle, bytes, static_cast<int>(std::min(size, MAX_CHUNK)), 0);
         if (received <= 0) {
-            if (received < 0 && interrupted()) {
+            if (received < 0 && readyToRetry(m_handle, m_wake, Readiness::Readable, deadline)) {
                 continue;
             }
             return false;
@@ -317,10 +361,11 @@ bool Socket::receive(void* data, size_t size, Deadline deadline)
     return true;
 }
 
+// Wakes last, so a woken call fails at once
 void Socket::shutdown()
 {
-    cancelBlockedCalls(m_handle);
     ::shutdown(m_handle, SHUTDOWN_BOTH);
+    signalWake(m_wake);
 }
 
 void Socket::setNoDelay()
@@ -357,6 +402,12 @@ void Socket::limitRetransmission(std::chrono::seconds timeout)
 #else
     setOption(m_handle, IPPROTO_TCP, TCP_USER_TIMEOUT, static_cast<int>(std::chrono::milliseconds(timeout).count()));
 #endif
+}
+
+bool Socket::stopBlocking()
+{
+    setNonBlocking(m_handle);
+    return openWake(m_wake);
 }
 
 } // namespace gfx::backend::remote::transport
