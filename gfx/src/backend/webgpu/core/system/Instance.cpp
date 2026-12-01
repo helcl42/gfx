@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace gfx::backend::webgpu::core {
@@ -37,12 +38,34 @@ namespace {
         return (enabledExtensions & static_cast<uint64_t>(extension)) != 0;
     }
 
+    struct DeviceIdentity {
+        WGPUBackendType backendType;
+        WGPUAdapterType adapterType;
+        uint32_t vendorID;
+        uint32_t deviceID;
+        std::string vendor;
+        std::string architecture;
+        std::string device;
+        std::string description;
+
+        bool operator==(const DeviceIdentity&) const = default;
+    };
+
+    DeviceIdentity identifyDevice(WGPUAdapter adapter)
+    {
+        WGPUAdapterInfo info = WGPU_ADAPTER_INFO_INIT;
+        wgpuAdapterGetInfo(adapter, &info);
+        DeviceIdentity identity{ info.backendType, info.adapterType, info.vendorID, info.deviceID, toString(info.vendor), toString(info.architecture), toString(info.device), toString(info.description) };
+        wgpuAdapterInfoFreeMembers(info);
+        return identity;
+    }
+
     std::vector<WGPUAdapter> discoverAdapters(WGPUInstance instance, bool xrCompatible)
     {
         std::vector<WGPUAdapter> adapters;
 
         // WebGPU doesn't have a true enumerate API, so we request with different preferences
-        // and deduplicate based on adapter handle
+        // and deduplicate by device
         const WGPUPowerPreference preferences[] = {
             WGPUPowerPreference_HighPerformance,
             WGPUPowerPreference_LowPower,
@@ -78,9 +101,9 @@ namespace {
 
                 WGPUFuture future = wgpuInstanceRequestAdapter(instance, &options, callbackInfo);
                 if (waitForFuture(instance, future, UINT64_MAX) && adapter) {
-                    // Check if we already have this adapter (deduplicate)
+                    // Each request returns a new adapter, even for a device found already
                     auto isDuplicate = std::any_of(adapters.begin(), adapters.end(),
-                        [adapter](WGPUAdapter existing) { return existing == adapter; });
+                        [adapter](WGPUAdapter existing) { return identifyDevice(existing) == identifyDevice(adapter); });
 
                     if (!isDuplicate) {
                         adapters.push_back(adapter);

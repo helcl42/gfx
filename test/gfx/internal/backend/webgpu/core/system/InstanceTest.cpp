@@ -96,6 +96,27 @@ TEST_F(WebGPUInstanceTest, GetAdapters_ReturnsAtLeastOne)
     }
 }
 
+TEST_F(WebGPUInstanceTest, GetAdapters_ListsEachDeviceOnce)
+{
+    try {
+        gfx::backend::webgpu::core::InstanceCreateInfo createInfo{};
+        auto instance = std::make_unique<gfx::backend::webgpu::core::Instance>(createInfo);
+
+        const auto& adapters = instance->getAdapters();
+        for (size_t i = 0; i < adapters.size(); ++i) {
+            for (size_t j = i + 1; j < adapters.size(); ++j) {
+                const auto& first = adapters[i]->getInfo();
+                const auto& second = adapters[j]->getInfo();
+                const bool sameDevice = first.name == second.name && first.vendorID == second.vendorID && first.deviceID == second.deviceID
+                    && first.adapterType == second.adapterType;
+                EXPECT_FALSE(sameDevice) << first.name;
+            }
+        }
+    } catch (const std::exception& e) {
+        GTEST_SKIP() << "WebGPU not available: " << e.what();
+    }
+}
+
 TEST_F(WebGPUInstanceTest, RequestAdapter_WithDefaultSettings)
 {
     try {

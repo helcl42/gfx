@@ -3,9 +3,12 @@
 
 #include "../../common/Common.h"
 
+#include <string>
+
 namespace gfx::backend::webgpu::core {
 
 WGPUStringView toStringView(const char* str);
+std::string toString(WGPUStringView view);
 
 bool hasDepth(WGPUTextureFormat format);
 bool hasStencil(WGPUTextureFormat format);
