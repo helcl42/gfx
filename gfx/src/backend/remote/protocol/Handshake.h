@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_PROTOCOL_HANDSHAKE_H
 #define GFX_BACKEND_REMOTE_PROTOCOL_HANDSHAKE_H
 
-#include "backend/remote/transport/Transport.h"
+#include "../transport/Transport.h"
 
 #include <gfx/gfx.h>
 

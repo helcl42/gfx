@@ -2,8 +2,9 @@
 #define GFX_BACKEND_REMOTE_CLIENT_ENCODER_H
 
 #include "Objects.h"
-#include "backend/remote/protocol/Serialization.h"
-#include "backend/remote/protocol/Wire.h"
+
+#include "../protocol/Serialization.h"
+#include "../protocol/Wire.h"
 
 #include <cstdint>
 #include <cstring>

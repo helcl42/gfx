@@ -5,9 +5,9 @@
 #include "Encoder.h"
 #include "Objects.h"
 
-#include "backend/remote/protocol/Serialization.h"
-#include "backend/remote/protocol/Signatures.h"
-#include "backend/remote/protocol/Wire.h"
+#include "../protocol/Serialization.h"
+#include "../protocol/Signatures.h"
+#include "../protocol/Wire.h"
 
 #include <gfx/gfx.h>
 

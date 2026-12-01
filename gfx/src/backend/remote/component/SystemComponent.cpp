@@ -1,17 +1,17 @@
 #include "SystemComponent.h"
 
-#include "backend/remote/client/Calls.h"
-#include "backend/remote/codec/Codec.h"
-#include "backend/remote/protocol/Handshake.h"
-#include "backend/remote/transport/Transport.h"
-#include "validator/Validations.h"
-#ifdef GFX_REMOTE_SERVER
-#include "backend/remote/server/Server.h"
-#include "backend/remote/transport/Loopback.h"
-#endif
-
 #include "common/Logger.h"
 #include "util/Utils.h"
+#include "validator/Validations.h"
+
+#include "../client/Calls.h"
+#include "../codec/Codec.h"
+#include "../protocol/Handshake.h"
+#include "../transport/Transport.h"
+#ifdef GFX_REMOTE_SERVER
+#include "../server/Server.h"
+#include "../transport/Loopback.h"
+#endif
 
 #include <algorithm>
 #include <chrono>

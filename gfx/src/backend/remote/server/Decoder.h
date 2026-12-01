@@ -2,8 +2,9 @@
 #define GFX_BACKEND_REMOTE_SERVER_DECODER_H
 
 #include "ObjectTable.h"
-#include "backend/remote/protocol/Serialization.h"
-#include "backend/remote/protocol/Wire.h"
+
+#include "../protocol/Serialization.h"
+#include "../protocol/Wire.h"
 
 #include <algorithm>
 #include <cstddef>

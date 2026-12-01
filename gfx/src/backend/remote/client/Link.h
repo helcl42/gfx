@@ -2,10 +2,12 @@
 #define GFX_BACKEND_REMOTE_CLIENT_LINK_H
 
 #include "Connection.h"
-#include "backend/remote/codec/Codec.h"
+
 #include "link/Destination.h"
 #include "link/Link.h"
 #include "link/Source.h"
+
+#include "../codec/Codec.h"
 
 #include <gfx/gfx.h>
 

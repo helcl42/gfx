@@ -1,9 +1,9 @@
 #ifndef GFX_BACKEND_REMOTE_PROTOCOL_WIRE_H
 #define GFX_BACKEND_REMOTE_PROTOCOL_WIRE_H
 
-#include <gfx/gfx.h>
-
 #include "Fields.h"
+
+#include <gfx/gfx.h>
 
 #include <array>
 #include <bit>
