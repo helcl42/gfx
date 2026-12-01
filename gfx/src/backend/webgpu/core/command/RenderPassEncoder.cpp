@@ -1,6 +1,9 @@
 #include "RenderPassEncoder.h"
 
-#include "../command/CommandEncoder.h"
+#include "CommandEncoder.h"
+
+#include "common/Logger.h"
+
 #include "../render/Framebuffer.h"
 #include "../render/RenderPass.h"
 #include "../resource/Buffer.h"
@@ -8,8 +11,6 @@
 #include "../resource/TextureView.h"
 #include "../system/Device.h"
 #include "../util/Utils.h"
-
-#include "../../../../common/Logger.h"
 
 #include <optional>
 #include <stdexcept>

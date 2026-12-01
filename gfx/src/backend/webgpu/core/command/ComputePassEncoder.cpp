@@ -1,6 +1,7 @@
 #include "ComputePassEncoder.h"
 
-#include "../command/CommandEncoder.h"
+#include "CommandEncoder.h"
+
 #include "../util/Utils.h"
 
 #include <stdexcept>

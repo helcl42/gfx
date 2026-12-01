@@ -1,4 +1,4 @@
-#include "../sync/Fence.h"
+#include "Fence.h"
 
 #include "../util/Utils.h"
 

@@ -1,4 +1,4 @@
-#include "../resource/Texture.h"
+#include "Texture.h"
 
 #include "../command/CommandEncoder.h"
 #include "../system/Adapter.h"

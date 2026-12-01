@@ -2,11 +2,11 @@
 
 #include "Adapter.h"
 
-#include "../util/Utils.h"
-
 #include "common/Extensions.h"
 #include "common/Logger.h"
 #include "common/Strings.h"
+
+#include "../util/Utils.h"
 
 #include <algorithm>
 #include <cstring>

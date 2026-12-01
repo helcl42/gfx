@@ -1,4 +1,4 @@
-#include "../command/CommandEncoder.h"
+#include "CommandEncoder.h"
 
 #include "../render/RenderPass.h"
 #include "../resource/Buffer.h"

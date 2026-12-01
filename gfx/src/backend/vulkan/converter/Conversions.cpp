@@ -1,5 +1,7 @@
 #include "Conversions.h"
 
+#include "util/Utils.h"
+
 #include "../common/Common.h"
 #include "../core/query/QuerySet.h"
 #include "../core/render/RenderPass.h"
@@ -11,8 +13,6 @@
 #include "../core/resource/Texture.h"
 #include "../core/resource/TextureView.h"
 #include "../core/util/Utils.h"
-
-#include "util/Utils.h"
 
 #include <algorithm>
 #include <cstring>

@@ -1,15 +1,15 @@
-#include "../system/Device.h"
+#include "Device.h"
 
 #include "Adapter.h"
 #include "Instance.h"
 #include "Queue.h"
 
-#include "../util/Blit.h"
-#include "../util/Utils.h"
-
 #include "common/Extensions.h"
 #include "common/Logger.h"
 #include "common/Strings.h"
+
+#include "../util/Blit.h"
+#include "../util/Utils.h"
 
 #include <cstring>
 #include <stdexcept>

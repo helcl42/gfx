@@ -2,6 +2,7 @@
 #define GFX_FACTORY_H
 
 #include <gfx/gfx.h>
+
 #include <memory>
 
 namespace gfx::backend {

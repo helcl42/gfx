@@ -1,7 +1,8 @@
-#include "../resource/TextureView.h"
+#include "TextureView.h"
+
+#include "Texture.h"
 
 #include "../presentation/Swapchain.h"
-#include "../resource/Texture.h"
 
 #include <stdexcept>
 

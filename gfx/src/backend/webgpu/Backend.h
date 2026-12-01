@@ -1,10 +1,7 @@
 #ifndef GFX_BACKEND_WEBGPU_H
 #define GFX_BACKEND_WEBGPU_H
 
-#include <gfx/gfx.h>
-
 #include "../IBackend.h"
-
 #include "component/CommandComponent.h"
 #include "component/ComputeComponent.h"
 #include "component/PresentationComponent.h"
@@ -13,6 +10,8 @@
 #include "component/ResourceComponent.h"
 #include "component/SyncComponent.h"
 #include "component/SystemComponent.h"
+
+#include <gfx/gfx.h>
 
 namespace gfx::backend::webgpu {
 // WebGPU backend implementation

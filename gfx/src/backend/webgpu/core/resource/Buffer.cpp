@@ -1,4 +1,4 @@
-#include "../resource/Buffer.h"
+#include "Buffer.h"
 
 #include "../system/Adapter.h"
 #include "../system/Device.h"

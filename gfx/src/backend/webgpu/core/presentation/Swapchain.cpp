@@ -2,11 +2,11 @@
 
 #include "Surface.h"
 
+#include "common/Logger.h"
+
 #include "../resource/TextureView.h"
 #include "../system/Adapter.h"
 #include "../system/Device.h"
-
-#include "common/Logger.h"
 
 #include <stdexcept>
 

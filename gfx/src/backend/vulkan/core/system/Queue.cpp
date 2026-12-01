@@ -3,6 +3,8 @@
 #include "Adapter.h"
 #include "Device.h"
 
+#include "common/Logger.h"
+
 #include "../command/CommandEncoder.h"
 #include "../resource/Buffer.h"
 #include "../resource/Texture.h"
@@ -11,8 +13,6 @@
 #include "../util/CommandExecutor.h"
 #include "../util/Utils.h"
 #include "../util/VmaAllocator.h"
-
-#include "common/Logger.h"
 
 #include <mutex>
 

@@ -1,9 +1,9 @@
 #ifndef GFX_MANAGER_H
 #define GFX_MANAGER_H
 
-#include <gfx/gfx.h>
-
 #include "IBackend.h"
+
+#include <gfx/gfx.h>
 
 #ifndef GFX_HAS_EMSCRIPTEN
 #include <mutex>

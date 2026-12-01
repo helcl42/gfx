@@ -1,13 +1,14 @@
 #include "Queue.h"
 
+#include "Adapter.h"
+#include "Device.h"
+#include "Instance.h"
+
 #include "../command/CommandEncoder.h"
 #include "../resource/Buffer.h"
 #include "../resource/Texture.h"
 #include "../sync/Fence.h"
 #include "../sync/Semaphore.h"
-#include "../system/Adapter.h"
-#include "../system/Device.h"
-#include "../system/Instance.h"
 #include "../util/Utils.h"
 
 namespace gfx::backend::webgpu::core {

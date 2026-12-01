@@ -4,11 +4,11 @@
 #include "Instance.h"
 #include "Queue.h"
 
-#include "../util/Utils.h"
-#include "../util/VmaAllocator.h"
-
 #include "common/Extensions.h"
 #include "common/Strings.h"
+
+#include "../util/Utils.h"
+#include "../util/VmaAllocator.h"
 
 #include <cstring>
 #include <stdexcept>
