@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -157,16 +156,6 @@ namespace {
     void setOption(Native socket, int level, int name, int value)
     {
         setsockopt(socket, level, name, reinterpret_cast<const char*>(&value), sizeof(value));
-    }
-
-    // For poll: rounded up, -1 for no deadline
-    int millisecondsUntil(Deadline deadline)
-    {
-        if (deadline == NO_DEADLINE) {
-            return -1;
-        }
-        const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-        return static_cast<int>(std::clamp<std::chrono::milliseconds::rep>(left, 0, std::numeric_limits<int>::max()));
     }
 
     // Retries interrupted waits; false once the deadline passes

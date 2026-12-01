@@ -9,6 +9,22 @@
 #include <chrono>
 #include <deque>
 
+// Yields until any socket's event or the timeout, -1 for none
+EM_ASYNC_JS(void, waitForSocketEvent, (int milliseconds), {
+    await new Promise(function(resolve) {
+        Module.socketEventWaiter = resolve;
+        if (milliseconds >= 0) {
+            setTimeout(resolve, milliseconds);
+        }
+    });
+});
+
+EM_JS(void, signalSocketEvent, (), {
+    if (Module.socketEventWaiter) {
+        Module.socketEventWaiter();
+    }
+});
+
 namespace gfx::backend::remote::transport {
 
 namespace {
@@ -34,7 +50,7 @@ namespace {
         bool open() override
         {
             while (!m_open && !m_closed && std::chrono::steady_clock::now() < m_deadline) {
-                emscripten_sleep(1);
+                waitForSocketEvent(millisecondsUntil(m_deadline));
             }
             return m_open && !m_closed;
         }
@@ -47,7 +63,7 @@ namespace {
         bool receive(void* data, size_t size) override
         {
             while (m_bytes.size() < size && !m_closed && std::chrono::steady_clock::now() < m_deadline) {
-                emscripten_sleep(1);
+                waitForSocketEvent(millisecondsUntil(m_deadline));
             }
             if (m_bytes.size() < size) {
                 return false;
@@ -61,7 +77,7 @@ namespace {
         {
             const auto deadline = std::chrono::steady_clock::now() + timeout;
             while (m_bytes.empty() && !m_closed && std::chrono::steady_clock::now() < deadline) {
-                emscripten_sleep(1);
+                waitForSocketEvent(millisecondsUntil(deadline));
             }
             return !m_bytes.empty() || m_closed;
         }
@@ -83,6 +99,7 @@ namespace {
         static EM_BOOL onOpen(int, const EmscriptenWebSocketOpenEvent*, void* userData)
         {
             static_cast<BrowserWebSocket*>(userData)->m_open = true;
+            signalSocketEvent();
             return EM_TRUE;
         }
 
@@ -92,18 +109,21 @@ namespace {
             if (!event->isText) {
                 socket->m_bytes.insert(socket->m_bytes.end(), event->data, event->data + event->numBytes);
             }
+            signalSocketEvent();
             return EM_TRUE;
         }
 
         static EM_BOOL onError(int, const EmscriptenWebSocketErrorEvent*, void* userData)
         {
             static_cast<BrowserWebSocket*>(userData)->m_closed = true;
+            signalSocketEvent();
             return EM_TRUE;
         }
 
         static EM_BOOL onClose(int, const EmscriptenWebSocketCloseEvent*, void* userData)
         {
             static_cast<BrowserWebSocket*>(userData)->m_closed = true;
+            signalSocketEvent();
             return EM_TRUE;
         }
 
