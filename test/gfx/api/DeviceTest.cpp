@@ -389,11 +389,6 @@ TEST_P(GfxDeviceTest, DeviceLimitsMatchAdapterLimits)
 
 TEST_P(GfxDeviceTest, MultipleDevices)
 {
-    // WebGPU backend doesn't support multiple devices from the same adapter
-    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
-        GTEST_SKIP() << "WebGPU doesn't support multiple devices from same adapter";
-    }
-
     GfxDeviceDescriptor desc = {};
 
     GfxDevice device1 = NULL;

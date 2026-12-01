@@ -105,7 +105,8 @@ Instance::Instance(const InstanceCreateInfo& createInfo)
     static const WGPUInstanceFeatureName requiredFeatures[] = {
         WGPUInstanceFeatureName_TimedWaitAny,
 #ifndef __EMSCRIPTEN__
-        WGPUInstanceFeatureName_ShaderSourceSPIRV
+        WGPUInstanceFeatureName_ShaderSourceSPIRV,
+        WGPUInstanceFeatureName_MultipleDevicesPerAdapter
 #endif
     };
 

@@ -129,11 +129,6 @@ TEST_P(GfxCppDeviceTest, MultipleDevices)
 {
     ASSERT_NE(adapter, nullptr);
 
-    // WebGPU backend doesn't support multiple devices from the same adapter
-    if (runningBackend(*adapter) == gfx::Backend::WebGPU) {
-        GTEST_SKIP() << "WebGPU doesn't support multiple devices from same adapter";
-    }
-
     gfx::DeviceDescriptor desc{};
 
     auto device1 = adapter->createDevice(desc);
