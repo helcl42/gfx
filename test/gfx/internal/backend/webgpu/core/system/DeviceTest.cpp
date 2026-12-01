@@ -135,7 +135,6 @@ TEST_F(WebGPUDeviceTest, GetBlit_ReturnsSameBlit)
 
 TEST_F(WebGPUDeviceTest, Destructor_CleansUpResources)
 {
-    // Note: WebGPU/Dawn may not support multiple devices from the same adapter
     // Test device cleanup using a separate instance and adapter
     gfx::backend::webgpu::core::InstanceCreateInfo instInfo{};
     auto tempInstance = std::make_unique<gfx::backend::webgpu::core::Instance>(instInfo);
@@ -155,8 +154,6 @@ TEST_F(WebGPUDeviceTest, Destructor_CleansUpResources)
 
 TEST_F(WebGPUDeviceTest, MultipleDevices_FromDifferentAdapters)
 {
-    // Note: WebGPU/Dawn may not support multiple devices from the same adapter
-    // Test multiple devices by using separate instance/adapter pairs
     gfx::backend::webgpu::core::InstanceCreateInfo instInfo{};
     auto instance2 = std::make_unique<gfx::backend::webgpu::core::Instance>(instInfo);
 
