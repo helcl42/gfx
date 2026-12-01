@@ -3,10 +3,12 @@
 
 #include "Connection.h"
 #include "Presenter.h"
-#include "backend/remote/codec/Codec.h"
-#include "backend/remote/protocol/Signatures.h"
-#include "backend/remote/protocol/Wire.h"
+
 #include "validator/Facts.h"
+
+#include "../codec/Codec.h"
+#include "../protocol/Signatures.h"
+#include "../protocol/Wire.h"
 
 #include <gfx/gfx.h>
 

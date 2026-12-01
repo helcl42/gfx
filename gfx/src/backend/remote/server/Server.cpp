@@ -2,9 +2,9 @@
 
 #include "Dispatch.h"
 
-#include "backend/remote/protocol/Handshake.h"
-
 #include "common/Logger.h"
+
+#include "../protocol/Handshake.h"
 
 #include <algorithm>
 #include <array>

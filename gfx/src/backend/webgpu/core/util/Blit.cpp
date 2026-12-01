@@ -1,6 +1,7 @@
 #include "Blit.h"
 
 #include "Utils.h"
+
 #include "common/Logger.h"
 
 namespace gfx::backend::webgpu::core {
