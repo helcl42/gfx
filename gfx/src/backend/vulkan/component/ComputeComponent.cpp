@@ -3,11 +3,11 @@
 #include "common/Logger.h"
 #include "validator/Validations.h"
 
-#include "backend/vulkan/common/Common.h"
-#include "backend/vulkan/converter/Conversions.h"
+#include "../common/Common.h"
+#include "../converter/Conversions.h"
 
-#include "backend/vulkan/core/compute/ComputePipeline.h"
-#include "backend/vulkan/core/system/Device.h"
+#include "../core/compute/ComputePipeline.h"
+#include "../core/system/Device.h"
 
 #include <stdexcept>
 

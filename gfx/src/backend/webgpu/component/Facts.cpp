@@ -1,17 +1,18 @@
 #include "Facts.h"
 
-#include "backend/webgpu/converter/Conversions.h"
-#include "backend/webgpu/core/command/CommandEncoder.h"
-#include "backend/webgpu/core/command/RenderPassEncoder.h"
-#include "backend/webgpu/core/query/QuerySet.h"
-#include "backend/webgpu/core/resource/BindGroupLayout.h"
-#include "backend/webgpu/core/resource/Buffer.h"
-#include "backend/webgpu/core/resource/Texture.h"
-#include "backend/webgpu/core/system/Adapter.h"
-#include "backend/webgpu/core/system/Device.h"
-#include "backend/webgpu/core/system/Instance.h"
-#include "backend/webgpu/core/system/Queue.h"
 #include "util/Utils.h"
+
+#include "../converter/Conversions.h"
+#include "../core/command/CommandEncoder.h"
+#include "../core/command/RenderPassEncoder.h"
+#include "../core/query/QuerySet.h"
+#include "../core/resource/BindGroupLayout.h"
+#include "../core/resource/Buffer.h"
+#include "../core/resource/Texture.h"
+#include "../core/system/Adapter.h"
+#include "../core/system/Device.h"
+#include "../core/system/Instance.h"
+#include "../core/system/Queue.h"
 
 namespace gfx::backend::webgpu::component {
 

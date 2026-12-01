@@ -3,17 +3,17 @@
 #include "common/Logger.h"
 #include "validator/Validations.h"
 
-#include "backend/vulkan/common/Common.h"
-#include "backend/vulkan/converter/Conversions.h"
+#include "../common/Common.h"
+#include "../converter/Conversions.h"
 
-#include "backend/vulkan/core/resource/BindGroup.h"
-#include "backend/vulkan/core/resource/BindGroupLayout.h"
-#include "backend/vulkan/core/resource/Buffer.h"
-#include "backend/vulkan/core/resource/Sampler.h"
-#include "backend/vulkan/core/resource/Shader.h"
-#include "backend/vulkan/core/resource/Texture.h"
-#include "backend/vulkan/core/resource/TextureView.h"
-#include "backend/vulkan/core/system/Device.h"
+#include "../core/resource/BindGroup.h"
+#include "../core/resource/BindGroupLayout.h"
+#include "../core/resource/Buffer.h"
+#include "../core/resource/Sampler.h"
+#include "../core/resource/Shader.h"
+#include "../core/resource/Texture.h"
+#include "../core/resource/TextureView.h"
+#include "../core/system/Device.h"
 
 #include <stdexcept>
 

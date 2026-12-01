@@ -3,13 +3,13 @@
 #include "common/Logger.h"
 #include "validator/Validations.h"
 
-#include "backend/vulkan/common/Common.h"
-#include "backend/vulkan/converter/Conversions.h"
+#include "../common/Common.h"
+#include "../converter/Conversions.h"
 
-#include "backend/vulkan/core/sync/Fence.h"
-#include "backend/vulkan/core/sync/Semaphore.h"
-#include "backend/vulkan/core/system/Device.h"
-#include "backend/vulkan/core/util/Utils.h"
+#include "../core/sync/Fence.h"
+#include "../core/sync/Semaphore.h"
+#include "../core/system/Device.h"
+#include "../core/util/Utils.h"
 
 #include <stdexcept>
 

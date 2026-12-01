@@ -3,13 +3,13 @@
 #include "common/Logger.h"
 #include "validator/Validations.h"
 
-#include "backend/vulkan/common/Common.h"
-#include "backend/vulkan/converter/Conversions.h"
+#include "../common/Common.h"
+#include "../converter/Conversions.h"
 
-#include "backend/vulkan/core/render/Framebuffer.h"
-#include "backend/vulkan/core/render/RenderPass.h"
-#include "backend/vulkan/core/render/RenderPipeline.h"
-#include "backend/vulkan/core/system/Device.h"
+#include "../core/render/Framebuffer.h"
+#include "../core/render/RenderPass.h"
+#include "../core/render/RenderPipeline.h"
+#include "../core/system/Device.h"
 
 #include <stdexcept>
 

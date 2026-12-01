@@ -1,17 +1,18 @@
 #include "Facts.h"
 
-#include "backend/vulkan/converter/Conversions.h"
-#include "backend/vulkan/core/command/CommandEncoder.h"
-#include "backend/vulkan/core/command/RenderPassEncoder.h"
-#include "backend/vulkan/core/query/QuerySet.h"
-#include "backend/vulkan/core/resource/BindGroupLayout.h"
-#include "backend/vulkan/core/resource/Buffer.h"
-#include "backend/vulkan/core/resource/Texture.h"
-#include "backend/vulkan/core/system/Adapter.h"
-#include "backend/vulkan/core/system/Device.h"
-#include "backend/vulkan/core/system/Instance.h"
-#include "backend/vulkan/core/system/Queue.h"
 #include "util/Utils.h"
+
+#include "../converter/Conversions.h"
+#include "../core/command/CommandEncoder.h"
+#include "../core/command/RenderPassEncoder.h"
+#include "../core/query/QuerySet.h"
+#include "../core/resource/BindGroupLayout.h"
+#include "../core/resource/Buffer.h"
+#include "../core/resource/Texture.h"
+#include "../core/system/Adapter.h"
+#include "../core/system/Device.h"
+#include "../core/system/Instance.h"
+#include "../core/system/Queue.h"
 
 namespace gfx::backend::vulkan::component {
 

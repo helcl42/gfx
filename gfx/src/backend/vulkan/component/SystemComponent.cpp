@@ -3,15 +3,15 @@
 #include "common/Logger.h"
 #include "validator/Validations.h"
 
-#include "backend/vulkan/common/Common.h"
-#include "backend/vulkan/converter/Conversions.h"
+#include "../common/Common.h"
+#include "../converter/Conversions.h"
 
-#include "backend/vulkan/core/presentation/Surface.h"
-#include "backend/vulkan/core/resource/Texture.h"
-#include "backend/vulkan/core/system/Adapter.h"
-#include "backend/vulkan/core/system/Device.h"
-#include "backend/vulkan/core/system/Instance.h"
-#include "backend/vulkan/core/system/Queue.h"
+#include "../core/presentation/Surface.h"
+#include "../core/resource/Texture.h"
+#include "../core/system/Adapter.h"
+#include "../core/system/Device.h"
+#include "../core/system/Instance.h"
+#include "../core/system/Queue.h"
 
 #include <algorithm>
 #include <stdexcept>
