@@ -1,20 +1,18 @@
-#include "Server.h"
+#include "Mappings.h"
 
 #include "Dispatch.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <cstring>
 
 namespace gfx::backend::remote::server {
 
-void Server::destroyBuffer(uint64_t id)
+Mappings::Mappings(ObjectTable& objects)
+    : m_objects(objects)
 {
-    m_mappings.erase(id);
-    destroy<GfxBuffer>(id);
 }
 
-GfxResult Server::mapBuffer(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange)
+GfxResult Mappings::map(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange)
 {
     void* data = nullptr;
     const GfxResult result = gfxBufferMap(m_objects.get<GfxBuffer>(id), offset, size, &data);
@@ -25,8 +23,7 @@ GfxResult Server::mapBuffer(uint64_t id, uint64_t offset, uint64_t size, protoco
     return result;
 }
 
-// The client's copy replaces the mapping's contents
-GfxResult Server::unmapBuffer(uint64_t id, protocol::Bytes contents)
+GfxResult Mappings::unmap(uint64_t id, protocol::Bytes contents)
 {
     const auto it = m_mappings.find(id);
     if (it != m_mappings.end()) {
@@ -38,7 +35,7 @@ GfxResult Server::unmapBuffer(uint64_t id, protocol::Bytes contents)
     return gfxBufferUnmap(m_objects.get<GfxBuffer>(id));
 }
 
-GfxResult Server::flushMappedRange(uint64_t id, uint64_t offset, protocol::Bytes contents)
+GfxResult Mappings::flush(uint64_t id, uint64_t offset, protocol::Bytes contents)
 {
     const auto it = m_mappings.find(id);
     if (it == m_mappings.end() || offset < it->second.offset || offset - it->second.offset + contents.size > it->second.size) {
@@ -50,7 +47,7 @@ GfxResult Server::flushMappedRange(uint64_t id, uint64_t offset, protocol::Bytes
     return gfxBufferFlushMappedRange(m_objects.get<GfxBuffer>(id), offset, contents.size);
 }
 
-GfxResult Server::invalidateMappedRange(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange)
+GfxResult Mappings::invalidate(uint64_t id, uint64_t offset, uint64_t size, protocol::MappedRange* outRange)
 {
     const auto it = m_mappings.find(id);
     if (it == m_mappings.end() || offset < it->second.offset || offset - it->second.offset + size > it->second.size) {
@@ -59,6 +56,12 @@ GfxResult Server::invalidateMappedRange(uint64_t id, uint64_t offset, uint64_t s
     const GfxResult result = gfxBufferInvalidateMappedRange(m_objects.get<GfxBuffer>(id), offset, size);
     *outRange = { it->second.data + (offset - it->second.offset), size };
     return result;
+}
+
+GfxResult Mappings::destroy(uint64_t id)
+{
+    m_mappings.erase(id);
+    return server::destroy<GfxBuffer>(m_objects, id);
 }
 
 } // namespace gfx::backend::remote::server
