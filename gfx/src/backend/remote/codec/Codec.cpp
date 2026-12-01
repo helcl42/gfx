@@ -6,6 +6,9 @@
 #endif
 #ifdef GFX_REMOTE_JPEG
 #include "Jpeg.h"
+#ifdef GFX_HAS_EMSCRIPTEN
+#include "BrowserJpeg.h"
+#endif
 #endif
 
 #include "util/Utils.h"
@@ -59,7 +62,15 @@ std::unique_ptr<Decoder> createDecoder(Encoding encoding, const Layout& layout)
 #endif
 #ifdef GFX_REMOTE_JPEG
     case Encoding::Jpeg:
-        return isJpegImage(layout) ? std::make_unique<JpegDecoder>(layout) : nullptr;
+        if (!isJpegImage(layout)) {
+            return nullptr;
+        }
+#ifdef GFX_HAS_EMSCRIPTEN
+        if (browserDecodesJpeg()) {
+            return std::make_unique<BrowserJpegDecoder>(layout);
+        }
+#endif
+        return std::make_unique<JpegDecoder>(layout);
 #endif
     default:
         return nullptr;

@@ -555,6 +555,9 @@ if(BUILD_REMOTE_BACKEND)
             BUILD_BYPRODUCTS ${GFX_JPEG_LIBRARY}
         )
         list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/Jpeg.cpp)
+        if(EMSCRIPTEN)
+            list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/BrowserJpeg.cpp)
+        endif()
     endif()
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
