@@ -225,7 +225,7 @@ TEST(RemoteWebSocketTest, AnUpgradeThatNeverComesEndsAtTheDeadline)
     EXPECT_FALSE(server->open());
 }
 
-// The client never reads, so the send fills both ends' buffers and waits
+// The client never reads, so the sends fill both ends' buffers until one waits
 TEST(RemoteWebSocketTest, CloseDoesNotWaitForAStuckSend)
 {
     const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47397");
@@ -243,7 +243,11 @@ TEST(RemoteWebSocketTest, CloseDoesNotWaitForAStuckSend)
 
     const std::vector<uint8_t> frame(32 << 20);
     bool sent = true;
-    std::thread sending([&] { sent = server->send(frame.data(), frame.size()); });
+    std::thread sending([&] {
+        for (int frames = 0; frames < 4 && sent; ++frames) {
+            sent = server->send(frame.data(), frame.size());
+        }
+    });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     std::atomic<bool> closed{};
     std::thread closing([&] {
@@ -257,8 +261,8 @@ TEST(RemoteWebSocketTest, CloseDoesNotWaitForAStuckSend)
     EXPECT_TRUE(closed);
 
     // Lets a close that waited finish too
-    char byte = 0;
-    while (client->receive(&byte, 1)) {
+    std::vector<uint8_t> chunk(64 << 10);
+    while (client->receive(chunk.data(), chunk.size())) {
     }
     closing.join();
     sending.join();
