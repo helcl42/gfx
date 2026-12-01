@@ -10,6 +10,9 @@
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+#else
 #if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32
 #elif defined(__linux__)
@@ -18,6 +21,7 @@
 #define GLFW_EXPOSE_NATIVE_COCOA
 #endif
 #include <GLFW/glfw3native.h>
+#endif
 
 // Split rendering: a remote GPU draws the scene into an image, a device link brings the image over each frame, and
 // the local GPU composes it with a vignette and presents it. Each transfer waits for the remote frame, so the window
@@ -467,6 +471,9 @@ static bool createWindow(SplitApp* app)
     }
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+#if defined(__EMSCRIPTEN__)
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+#endif
 
     char title[128];
     snprintf(title, sizeof(title), "Split Example - Remote + %s", backendName(app->settings.backend));
@@ -498,7 +505,9 @@ static void destroyWindow(SplitApp* app)
 static GfxPlatformWindowHandle getPlatformWindowHandle(SplitApp* app)
 {
     GfxPlatformWindowHandle handle = { 0 };
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+    handle = gfxPlatformWindowHandleFromEmscripten("#canvas");
+#elif defined(_WIN32)
     handle = gfxPlatformWindowHandleFromWin32(GetModuleHandle(NULL), glfwGetWin32Window(app->window));
 #elif defined(__linux__)
     handle = gfxPlatformWindowHandleFromWayland(glfwGetWaylandDisplay(), glfwGetWaylandWindow(app->window));
@@ -1249,13 +1258,6 @@ static bool render(SplitApp* app)
     Frame* frame = &local->frames[local->currentFrame];
     gfxFenceWait(frame->inFlight, GFX_TIMEOUT_INFINITE);
 
-    uint32_t imageIndex = 0;
-    if (gfxSwapchainAcquireNextImage(local->swapchain, GFX_TIMEOUT_INFINITE, frame->imageAvailable, NULL, &imageIndex) != GFX_RESULT_SUCCESS) {
-        LOG_ERROR("Failed to acquire a swapchain image");
-        return false;
-    }
-    gfxFenceReset(frame->inFlight);
-
     if (!renderScene(app)) {
         return false;
     }
@@ -1272,6 +1274,14 @@ static bool render(SplitApp* app)
         LOG_ERROR("Failed to bring the remote image over: %s", gfxResultToString(transferred));
         return false;
     }
+
+    // Only now: a browser takes the swapchain image back while the transfer waits
+    uint32_t imageIndex = 0;
+    if (gfxSwapchainAcquireNextImage(local->swapchain, GFX_TIMEOUT_INFINITE, frame->imageAvailable, NULL, &imageIndex) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to acquire a swapchain image");
+        return false;
+    }
+    gfxFenceReset(frame->inFlight);
 
     const CompositeUniforms uniforms = {
         .targetSize = { (float)local->swapchainInfo.extent.width, (float)local->swapchainInfo.extent.height },
@@ -1437,7 +1447,11 @@ static void printHelp(const char* programName)
 
 static bool parseArguments(int argc, char** argv, Settings* settings)
 {
+#if defined(__EMSCRIPTEN__)
+    settings->backend = GFX_BACKEND_WEBGPU;
+#else
     settings->backend = GFX_BACKEND_VULKAN;
+#endif
     settings->remoteAddress = NULL;
     settings->remoteToken = NULL;
     settings->encoding = GFX_IMAGE_ENCODING_DEFAULT;
@@ -1471,8 +1485,50 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
             return false;
         }
     }
+#if defined(__EMSCRIPTEN__)
+    if (!settings->remoteAddress) {
+        LOG_ERROR("A browser cannot serve the remote GPU itself: add ?remote=ws://host:port to the page's address");
+        return false;
+    }
+#endif
     return true;
 }
+
+static bool mainLoopIteration(SplitApp* app)
+{
+    if (glfwWindowShouldClose(app->window)) {
+        return false;
+    }
+    glfwPollEvents();
+    // A minimized window has no size to render at
+    if (app->windowWidth == 0 || app->windowHeight == 0) {
+        glfwWaitEvents();
+        return true;
+    }
+    if ((app->windowWidth != app->width || app->windowHeight != app->height) && !handleResize(app)) {
+        return false;
+    }
+    const float now = (float)glfwGetTime();
+    const float deltaTime = now - app->lastFrameTime;
+    app->lastFrameTime = now;
+    app->elapsedTime += deltaTime;
+    if (!render(app)) {
+        return false;
+    }
+    updateFps(app, deltaTime);
+    return true;
+}
+
+#if defined(__EMSCRIPTEN__)
+static void emscriptenMainLoop(void* userData)
+{
+    SplitApp* app = (SplitApp*)userData;
+    if (!mainLoopIteration(app)) {
+        emscripten_cancel_main_loop();
+        cleanup(app);
+    }
+}
+#endif
 
 int main(int argc, char** argv)
 {
@@ -1488,26 +1544,12 @@ int main(int argc, char** argv)
     }
     LOG_INFO("Press ESC to exit");
 
-    while (!glfwWindowShouldClose(app.window)) {
-        glfwPollEvents();
-        // A minimized window has no size to render at
-        if (app.windowWidth == 0 || app.windowHeight == 0) {
-            glfwWaitEvents();
-            continue;
-        }
-        if ((app.windowWidth != app.width || app.windowHeight != app.height) && !handleResize(&app)) {
-            break;
-        }
-        const float now = (float)glfwGetTime();
-        const float deltaTime = now - app.lastFrameTime;
-        app.lastFrameTime = now;
-        app.elapsedTime += deltaTime;
-        if (!render(&app)) {
-            break;
-        }
-        updateFps(&app, deltaTime);
+#if defined(__EMSCRIPTEN__)
+    emscripten_set_main_loop_arg(emscriptenMainLoop, &app, 0, 1);
+#else
+    while (mainLoopIteration(&app)) {
     }
-
     cleanup(&app);
+#endif
     return 0;
 }

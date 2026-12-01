@@ -145,6 +145,7 @@ python3 scripts/https_server.py build_web/web
 # - compute_example_web.html
 # - cube_example_cpp_web.html
 # - compute_example_cpp_web.html
+# - split_example_web.html?remote=ws://gpu-host:7381 (draws on a remote GPU, see Remote Rendering)
 
 # Or test on mobile devices (find your local IP first)
 # Access at https://YOUR_LOCAL_IP:8443/
@@ -528,7 +529,8 @@ gfxDeviceLinkTransfer(link, &transfer);
 [examples/c/split](examples/c/split/SplitExample.c) does this every frame: the remote GPU draws the cube, a link brings
 the image over, and the local GPU adds a vignette and presents the image just rendered. Run it against a
 `gfx_remote_server` with `./split_example_c --remote gpu-host:7380 --token secret`; without `--remote` the server runs
-in its own process.
+in its own process. In a browser, which composes with WebGPU and cannot host the server, open
+`split_example_web.html?remote=ws://gpu-host:7381` against a server listening on `ws://0.0.0.0:7381`.
 
 ## Error Handling
 
