@@ -5,9 +5,9 @@
 #include "Link.h"
 
 #include "link/Link.h"
-#include "link/Source.h"
+#include "link/Plan.h"
 
-#include "../codec/Codec.h"
+#include "../codec/EncodingSource.h"
 
 #include <gfx/gfx.h>
 
@@ -24,10 +24,10 @@ public:
     GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) override;
 
 private:
-    explicit UploadLink(Connection& connection);
+    UploadLink(Connection& connection, const gfx::link::Step& read);
 
-    std::unique_ptr<gfx::link::Source> m_source;
-    std::unique_ptr<codec::Encoder> m_encoder;
+    const gfx::link::Step m_read;
+    std::unique_ptr<codec::EncodingSource> m_source;
 };
 
 } // namespace gfx::backend::remote::client

@@ -43,17 +43,6 @@ uint64_t Connection::newId()
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-GfxResult Connection::receiveEncoded(uint32_t request, codec::Decoder& decoder, std::span<const uint8_t>& outBytes)
-{
-    return collect(request, [&](protocol::Reader& reader) {
-        const size_t size = reader.remaining();
-        outBytes = decoder.decode({ reader.view(size), size });
-        if (outBytes.empty()) {
-            reader.fail();
-        }
-    });
-}
-
 bool Connection::arrived(uint32_t request)
 {
 #ifdef GFX_HAS_EMSCRIPTEN

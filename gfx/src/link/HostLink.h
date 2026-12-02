@@ -19,6 +19,9 @@ public:
     GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) override;
 
 private:
+    explicit HostLink(const Step& read);
+
+    const Step m_read;
     std::unique_ptr<Source> m_source;
     std::unique_ptr<Destination> m_destination;
 };

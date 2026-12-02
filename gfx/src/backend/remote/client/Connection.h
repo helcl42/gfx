@@ -99,8 +99,20 @@ public:
         return reader.ok() ? header.result : GFX_RESULT_ERROR_DEVICE_LOST;
     }
 
-    // Awaits the reply to request and decodes its bytes, which stay the decoder's until its next decode
-    GfxResult receiveEncoded(uint32_t request, codec::Decoder& decoder, std::span<const uint8_t>& outBytes);
+    // Awaits the reply to request and hands its bytes to use, whose result it returns
+    template <typename Use>
+    GfxResult receiveBytes(uint32_t request, Use&& use)
+    {
+        GfxResult used = GFX_RESULT_SUCCESS;
+        const GfxResult result = collect(request, [&](protocol::Reader& reader) {
+            const size_t size = reader.remaining();
+            used = use(std::span<const uint8_t>(reader.view(size), size));
+        });
+        if (result != GFX_RESULT_SUCCESS) {
+            return result;
+        }
+        return used;
+    }
 
     // Whether collect would return without waiting; a browser, which has no reader thread, reads what came in first
     bool arrived(uint32_t request);
