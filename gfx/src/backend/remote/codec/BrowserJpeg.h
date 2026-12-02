@@ -3,8 +3,9 @@
 
 #include "Codec.h"
 
-#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace gfx::backend::remote::codec {
 
@@ -16,11 +17,12 @@ class BrowserJpegDecoder : public Decoder {
 public:
     explicit BrowserJpegDecoder(const Layout& layout);
 
-    bool decode(const uint8_t* encoded, size_t size, uint8_t* data) override;
+    std::span<const uint8_t> decode(std::span<const uint8_t> encoded) override;
 
 private:
     Layout m_layout;
     bool m_bgra;
+    std::vector<uint8_t> m_bytes;
 };
 
 } // namespace gfx::backend::remote::codec

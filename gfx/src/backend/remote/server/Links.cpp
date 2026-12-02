@@ -1,6 +1,8 @@
 #include "Links.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <span>
 
 namespace gfx::backend::remote::server {
 
@@ -53,7 +55,6 @@ void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::
     Upload& link = m_uploads[id];
     m_objects.put(id, deviceId, &link, [this, id] { releaseUpload(id); });
     link.decoder = codec::createDecoder(encoding, layout);
-    link.bytes.resize(layout.size);
     GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     if (link.decoder) {
         result = gfx::link::Destination::create({ device, queue }, step, layout.size, count, link.destination);
@@ -116,10 +117,12 @@ GfxResult Links::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Sem
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
     Upload& link = it->second;
-    if (!link.decoder->decode(static_cast<const uint8_t*>(encoded.data), encoded.size, link.bytes.data())) {
+    const std::span<const uint8_t> bytes(static_cast<const uint8_t*>(encoded.data), static_cast<size_t>(encoded.size));
+    const std::span<const uint8_t> decoded = link.decoder->decode(bytes);
+    if (decoded.empty()) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return link.destination->write(link.bytes.data(), waits, signals, fence);
+    return link.destination->write(decoded.data(), waits, signals, fence);
 }
 
 bool Links::pending() const

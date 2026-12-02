@@ -21,7 +21,6 @@ protected:
         if (!encoder || !decoder) {
             GTEST_SKIP() << "This build lacks the encoding";
         }
-        shown.resize(layout.size);
     }
 
     std::vector<uint8_t> frame(uint8_t seed) const
@@ -36,7 +35,6 @@ protected:
     gfx::backend::remote::codec::Layout layout{};
     std::unique_ptr<gfx::backend::remote::codec::Encoder> encoder;
     std::unique_ptr<gfx::backend::remote::codec::Decoder> decoder;
-    std::vector<uint8_t> shown;
 };
 
 TEST_P(RemoteCodecTest, EveryFrameOfASequenceArrivesIntact)
@@ -44,15 +42,16 @@ TEST_P(RemoteCodecTest, EveryFrameOfASequenceArrivesIntact)
     for (const uint8_t seed : { 3, 3, 7, 1, 7 }) {
         const std::vector<uint8_t> pixels = frame(seed);
         const auto encoded = encoder->encode(pixels.data());
-        ASSERT_TRUE(decoder->decode(encoded.data(), encoded.size(), shown.data()));
-        EXPECT_EQ(shown, pixels);
+        const auto shown = decoder->decode(encoded);
+        ASSERT_EQ(shown.size(), pixels.size());
+        EXPECT_EQ(std::vector<uint8_t>(shown.begin(), shown.end()), pixels);
     }
 }
 
 TEST_P(RemoteCodecTest, BytesThatDoNotDecodeAreRefused)
 {
     const uint8_t garbage[] = { 0xFF, 0x00, 0x13, 0x37 };
-    EXPECT_FALSE(decoder->decode(garbage, sizeof(garbage), shown.data()));
+    EXPECT_TRUE(decoder->decode(garbage).empty());
 }
 
 INSTANTIATE_TEST_SUITE_P(Encodings, RemoteCodecTest,
@@ -105,8 +104,8 @@ TEST(RemoteJpegTest, AFrameArrivesCloseAndOpaque)
         const auto encoded = encoder->encode(pixels.data());
         EXPECT_LT(encoded.size(), size_t{ layout.width } * layout.height);
 
-        std::vector<uint8_t> shown(pixels.size());
-        ASSERT_TRUE(decoder->decode(encoded.data(), encoded.size(), shown.data()));
+        const auto shown = decoder->decode(encoded);
+        ASSERT_EQ(shown.size(), pixels.size());
         int largestError = 0;
         bool opaque = true;
         for (uint32_t y = 0; y < layout.height; ++y) {
@@ -142,12 +141,11 @@ TEST(RemoteJpegTest, BytesThatDoNotDecodeAreRefused)
     if (!encoder || !decoder) {
         GTEST_SKIP() << "Built without BUILD_REMOTE_JPEG";
     }
-    std::vector<uint8_t> shown(large.size);
     const std::vector<uint8_t> pixels = gradient(small);
     const auto encoded = encoder->encode(pixels.data());
-    EXPECT_FALSE(decoder->decode(encoded.data(), encoded.size(), shown.data()));
+    EXPECT_TRUE(decoder->decode(encoded).empty());
     const uint8_t garbage[] = { 0xFF, 0xD8, 0x13, 0x37 };
-    EXPECT_FALSE(decoder->decode(garbage, sizeof(garbage), shown.data()));
+    EXPECT_TRUE(decoder->decode(garbage).empty());
 }
 
 // As a link stages it: every row padded for the copy but the last
@@ -161,8 +159,8 @@ TEST(RemoteJpegTest, AnImageWithAnUnpaddedLastRowArrives)
     }
     const std::vector<uint8_t> pixels = gradient(layout);
     const auto encoded = encoder->encode(pixels.data());
-    std::vector<uint8_t> shown(layout.size);
-    ASSERT_TRUE(decoder->decode(encoded.data(), encoded.size(), shown.data()));
+    const auto shown = decoder->decode(encoded);
+    ASSERT_EQ(shown.size(), pixels.size());
     for (size_t channel = 1; channel <= 3; ++channel) {
         EXPECT_LE(std::abs(shown[shown.size() - 1 - channel] - pixels[pixels.size() - 1 - channel]), 8) << "channel " << channel;
     }
