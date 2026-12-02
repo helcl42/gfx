@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -98,8 +99,8 @@ public:
         return reader.ok() ? header.result : GFX_RESULT_ERROR_DEVICE_LOST;
     }
 
-    // Awaits the reply to request and decodes its bytes
-    GfxResult receiveEncoded(uint32_t request, codec::Decoder& decoder, uint8_t* bytes);
+    // Awaits the reply to request and decodes its bytes, which stay the decoder's until its next decode
+    GfxResult receiveEncoded(uint32_t request, codec::Decoder& decoder, std::span<const uint8_t>& outBytes);
 
     // Whether collect would return without waiting; a browser, which has no reader thread, reads what came in first
     bool arrived(uint32_t request);

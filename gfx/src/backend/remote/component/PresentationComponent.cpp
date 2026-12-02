@@ -46,12 +46,12 @@ namespace {
         statistics = { now, traffic };
     }
 
-    // Takes the oldest frame on its way into the swapchain's copy of the window
+    // Takes the oldest frame on its way
     GfxResult receiveFrame(client::Swapchain& swapchain)
     {
         const uint32_t request = swapchain.presents.front();
         swapchain.presents.pop_front();
-        return swapchain.connection.receiveEncoded(request, *swapchain.decoder, swapchain.frame.data());
+        return swapchain.connection.receiveEncoded(request, *swapchain.decoder, swapchain.frame);
     }
 
 } // namespace
@@ -150,7 +150,6 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
         common::Logger::instance().logError("remote: the frame encoding cannot carry the swapchain's format");
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
-    swapchain->frame.resize(layout.size);
     swapchain->frameBytesPerRow = layout.bytesPerRow;
 
     const uint32_t imageCount = swapchain->display->info().imageCount;

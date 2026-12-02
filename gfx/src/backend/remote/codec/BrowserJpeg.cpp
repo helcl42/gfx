@@ -55,12 +55,16 @@ bool browserDecodesJpeg()
 BrowserJpegDecoder::BrowserJpegDecoder(const Layout& layout)
     : m_layout(layout)
     , m_bgra(layout.format == GFX_FORMAT_B8G8R8A8_UNORM || layout.format == GFX_FORMAT_B8G8R8A8_UNORM_SRGB)
+    , m_bytes(layout.size)
 {
 }
 
-bool BrowserJpegDecoder::decode(const uint8_t* encoded, size_t size, uint8_t* data)
+std::span<const uint8_t> BrowserJpegDecoder::decode(std::span<const uint8_t> encoded)
 {
-    return decodeJpegInBrowser(encoded, size, data, m_layout.width, m_layout.height, m_layout.bytesPerRow, m_bgra) != 0;
+    if (decodeJpegInBrowser(encoded.data(), encoded.size(), m_bytes.data(), m_layout.width, m_layout.height, m_layout.bytesPerRow, m_bgra) == 0) {
+        return {};
+    }
+    return m_bytes;
 }
 
 } // namespace gfx::backend::remote::codec

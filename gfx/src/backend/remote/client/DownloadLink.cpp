@@ -3,6 +3,8 @@
 #include "Calls.h"
 #include "Objects.h"
 
+#include <span>
+
 namespace gfx::backend::remote::client {
 
 DownloadLink::DownloadLink(Connection& connection)
@@ -23,7 +25,6 @@ GfxResult DownloadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<
     if (!link->m_decoder) {
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
-    link->m_bytes.resize(layout.size);
     GfxResult result = gfx::link::Destination::create(info.destination, info.plan.write, layout.size, info.transfersInFlight, link->m_destination);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
@@ -40,11 +41,12 @@ GfxResult DownloadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<
 GfxResult DownloadLink::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
 {
     const uint32_t read = request<protocol::Command::DeviceLinkDownload>(m_connection, m_id, gfx::link::Semaphores{ descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount });
-    const GfxResult result = m_connection.receiveEncoded(read, *m_decoder, m_bytes.data());
+    std::span<const uint8_t> bytes;
+    const GfxResult result = m_connection.receiveEncoded(read, *m_decoder, bytes);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    return m_destination->write(m_bytes.data(),
+    return m_destination->write(bytes.data(),
         { descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount },
         { descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount }, descriptor.signalFence);
 }

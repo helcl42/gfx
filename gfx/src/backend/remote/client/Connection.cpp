@@ -43,11 +43,12 @@ uint64_t Connection::newId()
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-GfxResult Connection::receiveEncoded(uint32_t request, codec::Decoder& decoder, uint8_t* bytes)
+GfxResult Connection::receiveEncoded(uint32_t request, codec::Decoder& decoder, std::span<const uint8_t>& outBytes)
 {
     return collect(request, [&](protocol::Reader& reader) {
         const size_t size = reader.remaining();
-        if (!decoder.decode(reader.view(size), size, bytes)) {
+        outBytes = decoder.decode({ reader.view(size), size });
+        if (outBytes.empty()) {
             reader.fail();
         }
     });
