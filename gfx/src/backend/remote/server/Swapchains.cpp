@@ -1,9 +1,8 @@
 #include "Swapchains.h"
 
-#include "common/Logger.h"
+#include "../protocol/Wire.h"
 
 #include <algorithm>
-#include <vector>
 
 namespace gfx::backend::remote::server {
 
@@ -67,37 +66,8 @@ void Swapchains::create(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxF
         m_objects.put(viewIds.items[i], id, view);
     }
 
-    swapchain.encoder = codec::createEncoder(encoding, swapchain.layout);
-    if (!swapchain.encoder) {
-        common::Logger::instance().logError("remote server: cannot encode the swapchain's frames as encoding {}", static_cast<int>(encoding));
-        m_answer.check(GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED);
+    if (!m_answer.check(Download::create(m_connection, m_answer, { device, swapchain.queue }, encoding, swapchain.layout, protocol::PRESENTS_IN_FLIGHT, swapchain.frames))) {
         fail();
-        return;
-    }
-    GfxBufferDescriptor bufferDescriptor{};
-    bufferDescriptor.sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR;
-    bufferDescriptor.label = "remote swapchain readback";
-    bufferDescriptor.size = swapchain.layout.size;
-    bufferDescriptor.usage = GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST;
-    bufferDescriptor.memoryProperties = GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT | GFX_MEMORY_PROPERTY_HOST_CACHED;
-    GfxCommandEncoderDescriptor encoderDescriptor{};
-    encoderDescriptor.sType = GFX_STRUCTURE_TYPE_COMMAND_ENCODER_DESCRIPTOR;
-    encoderDescriptor.label = "remote swapchain readback";
-    GfxFenceDescriptor fenceDescriptor{};
-    fenceDescriptor.sType = GFX_STRUCTURE_TYPE_FENCE_DESCRIPTOR;
-    for (Readback& readback : swapchain.readbacks) {
-        if (!m_answer.check(gfxDeviceCreateBuffer(device, &bufferDescriptor, &readback.buffer))) {
-            fail();
-            return;
-        }
-        if (!m_answer.check(gfxDeviceCreateCommandEncoder(device, &encoderDescriptor, &readback.encoder))) {
-            fail();
-            return;
-        }
-        if (!m_answer.check(gfxDeviceCreateFence(device, &fenceDescriptor, &readback.fence))) {
-            fail();
-            return;
-        }
     }
 }
 
@@ -109,8 +79,8 @@ void Swapchains::release(uint64_t id)
     }
     Swapchain& swapchain = it->second;
     gfxQueueWaitIdle(swapchain.queue);
-    for (const PendingPresent& present : swapchain.presents) {
-        m_connection.sendReply(present.request, GFX_RESULT_ERROR_OUT_OF_DATE, [](protocol::Writer&) {});
+    if (swapchain.frames) {
+        swapchain.frames->cancel(GFX_RESULT_ERROR_OUT_OF_DATE);
     }
     for (const GfxTextureView view : swapchain.views) {
         gfxTextureViewDestroy(view);
@@ -120,11 +90,6 @@ void Swapchains::release(uint64_t id)
     }
     for (const GfxTexture texture : swapchain.textures) {
         gfxTextureDestroy(texture);
-    }
-    for (const Readback& readback : swapchain.readbacks) {
-        gfxBufferDestroy(readback.buffer);
-        gfxCommandEncoderDestroy(readback.encoder);
-        gfxFenceDestroy(readback.fence);
     }
     m_swapchains.erase(it);
 }
@@ -157,97 +122,26 @@ void Swapchains::present(uint64_t id, uint32_t imageIndex, protocol::List<GfxSem
         m_answer.reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-
-    Swapchain& swapchain = it->second;
-    if (swapchain.presents.size() == protocol::PRESENTS_IN_FLIGHT) {
-        // Only a client that keeps more presents on their way than it should gets here
-        finishPresent(swapchain, gfxFenceWait(swapchain.readbacks[swapchain.presents.front().readback].fence, GFX_TIMEOUT_INFINITE));
-    }
-    const uint32_t slot = swapchain.nextReadback;
-    const Readback& readback = swapchain.readbacks[slot];
+    const Swapchain& swapchain = it->second;
     GfxCopyTextureToBufferDescriptor copy{};
     copy.source = swapchain.textures[imageIndex];
     copy.mipLevelCount = 1;
     copy.aspect = GFX_TEXTURE_ASPECT_ALL;
-    copy.destination = readback.buffer;
     copy.bytesPerRow = swapchain.layout.bytesPerRow;
     copy.extent = { swapchain.layout.width, swapchain.layout.height, 1 };
     copy.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
-    GfxBufferBarrier toHost{};
-    toHost.buffer = readback.buffer;
-    toHost.srcStageMask = GFX_PIPELINE_STAGE_TRANSFER;
-    toHost.dstStageMask = GFX_PIPELINE_STAGE_HOST;
-    toHost.srcAccessMask = GFX_ACCESS_TRANSFER_WRITE;
-    toHost.dstAccessMask = GFX_ACCESS_HOST_READ;
-    toHost.size = GFX_WHOLE_SIZE;
-    toHost.srcQueueFamilyIndex = GFX_QUEUE_FAMILY_IGNORED;
-    toHost.dstQueueFamilyIndex = GFX_QUEUE_FAMILY_IGNORED;
-    GfxPipelineBarrierDescriptor barrier{};
-    barrier.sType = GFX_STRUCTURE_TYPE_PIPELINE_BARRIER_DESCRIPTOR;
-    barrier.bufferBarriers = &toHost;
-    barrier.bufferBarrierCount = 1;
-    const std::vector<GfxPipelineStageFlags> waitStages(waits.count, GFX_PIPELINE_STAGE_TRANSFER);
-    GfxSubmitDescriptor submit{};
-    submit.sType = GFX_STRUCTURE_TYPE_SUBMIT_DESCRIPTOR;
-    submit.commandEncoders = &readback.encoder;
-    submit.commandEncoderCount = 1;
-    submit.waitSemaphores = waits.items;
-    submit.waitStages = waitStages.data();
-    submit.waitSemaphoreCount = waits.count;
-    submit.signalFence = readback.fence;
-
-    GfxResult result = gfxCommandEncoderBegin(readback.encoder);
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxCommandEncoderCopyTextureToBuffer(readback.encoder, &copy);
-    }
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxCommandEncoderPipelineBarrier(readback.encoder, &barrier);
-    }
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxCommandEncoderEnd(readback.encoder);
-    }
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxQueueSubmit(swapchain.queue, &submit);
-    }
-    if (result != GFX_RESULT_SUCCESS) {
-        m_answer.reply(result);
-        return;
-    }
-    swapchain.presents.push_back({ m_answer.defer(), slot });
-    swapchain.nextReadback = (slot + 1) % protocol::PRESENTS_IN_FLIGHT;
+    swapchain.frames->read(copy, { waits.items, nullptr, waits.count });
 }
 
 bool Swapchains::pending() const
 {
-    return std::any_of(m_swapchains.begin(), m_swapchains.end(), [](const auto& entry) { return !entry.second.presents.empty(); });
+    return std::any_of(m_swapchains.begin(), m_swapchains.end(), [](const auto& entry) { return entry.second.frames->pending(); });
 }
 
 void Swapchains::poll()
 {
     for (auto& [id, swapchain] : m_swapchains) {
-        while (!swapchain.presents.empty()) {
-            const GfxResult result = gfxFenceWait(swapchain.readbacks[swapchain.presents.front().readback].fence, 0);
-            if (result == GFX_RESULT_TIMEOUT) {
-                break;
-            }
-            finishPresent(swapchain, result);
-        }
-    }
-}
-
-void Swapchains::finishPresent(Swapchain& swapchain, GfxResult result)
-{
-    const PendingPresent present = swapchain.presents.front();
-    swapchain.presents.pop_front();
-    const Readback& readback = swapchain.readbacks[present.readback];
-    gfxFenceReset(readback.fence);
-    void* pixels = nullptr;
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxBufferMap(readback.buffer, 0, swapchain.layout.size, &pixels);
-    }
-    m_connection.sendEncoded(present.request, result, *swapchain.encoder, static_cast<const uint8_t*>(pixels));
-    if (pixels) {
-        gfxBufferUnmap(readback.buffer);
+        swapchain.frames->poll();
     }
 }
 

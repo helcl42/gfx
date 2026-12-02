@@ -7,8 +7,9 @@
 
 namespace gfx::backend::remote::client {
 
-UploadLink::UploadLink(Connection& connection)
+UploadLink::UploadLink(Connection& connection, const gfx::link::Step& read)
     : Link(connection)
+    , m_read(read)
 {
 }
 
@@ -20,13 +21,9 @@ GfxResult UploadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<gf
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
     auto* device = toObject<Device>(info.destination.device);
-    std::unique_ptr<UploadLink> link(new UploadLink(device->connection));
-    link->m_encoder = codec::createEncoder(encoding, layout);
-    if (!link->m_encoder) {
-        return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
-    }
+    std::unique_ptr<UploadLink> link(new UploadLink(device->connection, info.plan.read));
     // One readback buffer: each upload waits for its read
-    GfxResult result = gfx::link::Source::create(info.source, info.plan.read, layout.size, 1, link->m_source);
+    GfxResult result = codec::EncodingSource::create(info.source, encoding, layout, 1, link->m_source);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -42,18 +39,16 @@ GfxResult UploadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<gf
 GfxResult UploadLink::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
 {
     uint32_t readback = 0;
-    GfxResult result = m_source->read({ descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount }, readback);
+    GfxResult result = m_source->read(m_read, { descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount }, readback);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
     result = gfxFenceWait(m_source->fence(readback), GFX_TIMEOUT_INFINITE);
-    const uint8_t* bytes = nullptr;
+    std::span<const uint8_t> encoded;
     if (result == GFX_RESULT_SUCCESS) {
-        result = m_source->map(readback, bytes);
+        result = m_source->encode(readback, encoded);
     }
-    // Before release: an encoding may return the mapped bytes
     if (result == GFX_RESULT_SUCCESS) {
-        const std::span<const uint8_t> encoded = m_encoder->encode(bytes);
         result = post<protocol::Command::DeviceLinkUpload>(m_connection, m_id,
             gfx::link::Semaphores{ descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount },
             gfx::link::Semaphores{ descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount }, descriptor.signalFence,

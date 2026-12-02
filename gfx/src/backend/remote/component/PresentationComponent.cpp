@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace gfx::backend::remote::component {
@@ -51,7 +52,13 @@ namespace {
     {
         const uint32_t request = swapchain.presents.front();
         swapchain.presents.pop_front();
-        return swapchain.connection.receiveEncoded(request, *swapchain.decoder, swapchain.frame);
+        return swapchain.connection.receiveBytes(request, [&](std::span<const uint8_t> encoded) {
+            swapchain.frame = swapchain.decoder->decode(encoded);
+            if (swapchain.frame.empty()) {
+                return GFX_RESULT_ERROR_DEVICE_LOST;
+            }
+            return GFX_RESULT_SUCCESS;
+        });
     }
 
 } // namespace

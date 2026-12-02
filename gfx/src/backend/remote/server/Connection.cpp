@@ -31,16 +31,6 @@ bool Connection::receive(protocol::Command& command, uint32_t& request, std::spa
     return true;
 }
 
-void Connection::sendEncoded(uint32_t request, GfxResult result, codec::Encoder& encoder, const uint8_t* bytes)
-{
-    std::span<const uint8_t> encoded;
-    if (result == GFX_RESULT_SUCCESS) {
-        encoded = encoder.encode(bytes);
-        result = encoded.empty() ? GFX_RESULT_ERROR_UNKNOWN : GFX_RESULT_SUCCESS;
-    }
-    sendReply(request, result, [&](protocol::Writer& writer) { writer.bytes(encoded.data(), encoded.size()); });
-}
-
 void Connection::sendError(protocol::Command command, GfxResult result)
 {
     m_output.clear();

@@ -3,20 +3,19 @@
 
 #include "Answer.h"
 #include "Connection.h"
+#include "Download.h"
 #include "ObjectTable.h"
 
-#include "link/Destination.h"
 #include "link/Link.h"
 #include "link/Plan.h"
-#include "link/Source.h"
 
 #include "../codec/Codec.h"
+#include "../codec/DecodingDestination.h"
 #include "../protocol/Serialization.h"
 
 #include <gfx/gfx.h>
 
 #include <cstdint>
-#include <deque>
 #include <memory>
 #include <unordered_map>
 
@@ -40,35 +39,19 @@ public:
     GfxFence pendingReadFence() const;
 
 private:
-    // A download's read, replied to once its fence signals
-    struct PendingRead {
-        uint32_t request;
-        uint32_t readback;
-    };
-
-    struct Download {
-        std::unique_ptr<gfx::link::Source> source;
-        std::unique_ptr<codec::Encoder> encoder;
-        uint32_t readbackCount;
-        // Oldest first
-        std::deque<PendingRead> reads;
-    };
-
-    struct Upload {
-        std::unique_ptr<gfx::link::Destination> destination;
-        std::unique_ptr<codec::Decoder> decoder;
+    struct DownloadSide {
+        gfx::link::Step step;
+        std::unique_ptr<Download> download;
     };
 
     void releaseDownload(uint64_t id);
     void releaseUpload(uint64_t id);
-    // Replies to the download's oldest read
-    void finishRead(Download& link, GfxResult result);
 
     ObjectTable& m_objects;
     Connection& m_connection;
     Answer& m_answer;
-    std::unordered_map<uint64_t, Download> m_downloads;
-    std::unordered_map<uint64_t, Upload> m_uploads;
+    std::unordered_map<uint64_t, DownloadSide> m_downloads;
+    std::unordered_map<uint64_t, std::unique_ptr<codec::DecodingDestination>> m_uploads;
 };
 
 } // namespace gfx::backend::remote::server

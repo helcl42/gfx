@@ -569,6 +569,8 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/client/Presenter.cpp
         gfx/src/backend/remote/client/UploadLink.cpp
         gfx/src/backend/remote/codec/Codec.cpp
+        gfx/src/backend/remote/codec/DecodingDestination.cpp
+        gfx/src/backend/remote/codec/EncodingSource.cpp
         gfx/src/backend/remote/codec/Raw.cpp
         gfx/src/backend/remote/component/CommandComponent.cpp
         gfx/src/backend/remote/component/ComputeComponent.cpp
@@ -589,6 +591,7 @@ if(BUILD_REMOTE_BACKEND)
         list(APPEND GFX_C_SOURCES
             gfx/src/backend/remote/server/Answer.cpp
             gfx/src/backend/remote/server/Connection.cpp
+            gfx/src/backend/remote/server/Download.cpp
             gfx/src/backend/remote/server/Links.cpp
             gfx/src/backend/remote/server/Mappings.cpp
             gfx/src/backend/remote/server/ObjectTable.cpp

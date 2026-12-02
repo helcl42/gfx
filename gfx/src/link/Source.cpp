@@ -4,16 +4,15 @@
 
 namespace gfx::link {
 
-Source::Source(const Side& side, const Step& step, uint64_t size)
+Source::Source(const Side& side, uint64_t size)
     : m_side(side)
-    , m_step(step)
     , m_size(size)
 {
 }
 
-GfxResult Source::create(const Side& side, const Step& step, uint64_t size, uint32_t readbackCount, std::unique_ptr<Source>& outSource)
+GfxResult Source::create(const Side& side, uint64_t size, uint32_t readbackCount, std::unique_ptr<Source>& outSource)
 {
-    std::unique_ptr<Source> source(new Source(side, step, size));
+    std::unique_ptr<Source> source(new Source(side, size));
     source->m_readbacks.resize(readbackCount);
     GfxResult result = GFX_RESULT_SUCCESS;
     for (Readback& readback : source->m_readbacks) {
@@ -55,7 +54,7 @@ Source::~Source()
     }
 }
 
-GfxResult Source::read(const Semaphores& waits, uint32_t& outReadback)
+GfxResult Source::read(const Step& step, const Semaphores& waits, uint32_t& outReadback)
 {
     Readback& readback = m_readbacks[m_next];
     if (readback.reading) {
@@ -78,7 +77,7 @@ GfxResult Source::read(const Semaphores& waits, uint32_t& outReadback)
 
     GfxResult result = gfxCommandEncoderBegin(readback.encoder);
     if (result == GFX_RESULT_SUCCESS) {
-        result = record(readback.encoder, m_step, readback.buffer);
+        result = record(readback.encoder, step, readback.buffer);
     }
     if (result == GFX_RESULT_SUCCESS) {
         result = gfxCommandEncoderPipelineBarrier(readback.encoder, &barrier);
