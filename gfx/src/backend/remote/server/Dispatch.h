@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_SERVER_DISPATCH_H
 #define GFX_BACKEND_REMOTE_SERVER_DISPATCH_H
 
-#include "Decoder.h"
+#include "ArgumentReader.h"
 #include "Server.h"
 
 #include "common/Logger.h"
@@ -92,7 +92,7 @@ template <typename P>
 struct Slot {
     P value{};
 
-    void read(Decoder& decoder) { protocol::argument(decoder, value); }
+    void read(ArgumentReader& archive) { protocol::argument(archive, value); }
     void write(protocol::Writer&) const {}
     P get() const { return value; }
 };
@@ -102,7 +102,7 @@ template <protocol::Output P>
 struct Slot<P> {
     std::remove_pointer_t<P> value{};
 
-    void read(Decoder&) {}
+    void read(ArgumentReader&) {}
     void write(protocol::Writer& writer) const { writer.value(value); }
     P get() { return &value; }
 };
@@ -119,13 +119,13 @@ template <protocol::Command C, typename Handler>
 void Server::serve(protocol::Reader& reader, Handler handler)
 {
     typename Slots<typename protocol::Signature<C>::Parameters>::Type slots;
-    Decoder decoder(reader, m_arena, m_objects);
-    std::apply([&](auto&... slot) { (slot.read(decoder), ...); }, slots);
+    ArgumentReader archive(reader, m_arena, m_objects);
+    std::apply([&](auto&... slot) { (slot.read(archive), ...); }, slots);
     // A command cut short never runs; the session ends with it
     if (!reader.ok()) {
         return;
     }
-    if (decoder.unknown()) {
+    if (archive.unknown()) {
         m_answer.check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }

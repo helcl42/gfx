@@ -55,7 +55,7 @@ GfxResult SyncComponent::fenceReset(GfxFence fence) const
         return validationResult;
     }
 
-    return client::send<protocol::Command::FenceReset>(fence);
+    return client::post<protocol::Command::FenceReset>(fence);
 }
 
 // Semaphore functions
@@ -101,7 +101,7 @@ GfxResult SyncComponent::semaphoreSignal(GfxSemaphore semaphore, uint64_t value)
         return validationResult;
     }
 
-    return client::send<protocol::Command::SemaphoreSignal>(semaphore, value);
+    return client::post<protocol::Command::SemaphoreSignal>(semaphore, value);
 }
 
 GfxResult SyncComponent::semaphoreWait(GfxSemaphore semaphore, uint64_t value, uint64_t timeoutNs) const

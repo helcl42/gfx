@@ -139,7 +139,7 @@ bool Connection::awaitReply(uint32_t request, std::vector<uint8_t>& reply)
     return true;
 }
 
-bool Connection::readMessage()
+bool Connection::readMessage(Message& outMessage)
 {
     uint8_t bytes[protocol::MESSAGE_HEADER_SIZE];
     if (!m_transport->receive(bytes, sizeof(bytes))) {
@@ -147,13 +147,15 @@ bool Connection::readMessage()
     }
     const auto header = protocol::Reader(bytes, sizeof(bytes)).value<protocol::MessageHeader>();
     m_received += protocol::MESSAGE_HEADER_SIZE + header.size;
-    std::vector<uint8_t> payload(header.size);
-    if (header.size > 0 && !m_transport->receive(payload.data(), header.size)) {
-        return false;
-    }
+    outMessage.kind = header.kind;
+    outMessage.payload.resize(header.size);
+    return header.size == 0 || m_transport->receive(outMessage.payload.data(), header.size);
+}
 
-    protocol::Reader reader(payload.data(), payload.size());
-    if (header.kind == protocol::MessageKind::Reply) {
+bool Connection::handleMessage(Message& message)
+{
+    protocol::Reader reader(message.payload.data(), message.payload.size());
+    if (message.kind == protocol::MessageKind::Reply) {
         const auto reply = reader.value<protocol::ReplyHeader>();
         if (!reader.ok()) {
             return false;
@@ -162,15 +164,15 @@ bool Connection::readMessage()
             std::scoped_lock lock(m_replyMutex);
             const auto it = m_replies.find(reply.request);
             if (it != m_replies.end()) {
-                it->second = std::move(payload);
+                it->second = std::move(message.payload);
             }
         }
         m_replyArrived.notify_all();
-    } else if (header.kind == protocol::MessageKind::Log) {
+    } else if (message.kind == protocol::MessageKind::Log) {
         const auto log = reader.value<protocol::LogHeader>();
         const size_t length = reader.remaining();
-        const std::string message(reinterpret_cast<const char*>(reader.view(length)), length);
-        common::Logger::instance().log(log.level, message.c_str());
+        const std::string text(reinterpret_cast<const char*>(reader.view(length)), length);
+        common::Logger::instance().log(log.level, text.c_str());
     } else {
         const auto error = reader.value<protocol::CommandError>();
         common::Logger::instance().logError("remote: command {} failed on the server: {}", static_cast<int>(error.command), gfxResultToString(error.result));
@@ -180,8 +182,9 @@ bool Connection::readMessage()
 
 void Connection::readUntilArrived(uint32_t request, bool wait)
 {
+    Message message;
     while (!hasArrived(request) && (wait || m_transport->readable(std::chrono::milliseconds(0)))) {
-        if (!readMessage()) {
+        if (!readMessage(message) || !handleMessage(message)) {
             m_lost = true;
         }
     }
@@ -189,7 +192,8 @@ void Connection::readUntilArrived(uint32_t request, bool wait)
 
 void Connection::readReplies()
 {
-    while (readMessage()) {
+    Message message;
+    while (readMessage(message) && handleMessage(message)) {
     }
     {
         std::scoped_lock lock(m_replyMutex);

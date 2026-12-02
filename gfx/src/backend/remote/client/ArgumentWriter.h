@@ -1,5 +1,5 @@
-#ifndef GFX_BACKEND_REMOTE_CLIENT_ENCODER_H
-#define GFX_BACKEND_REMOTE_CLIENT_ENCODER_H
+#ifndef GFX_BACKEND_REMOTE_CLIENT_ARGUMENT_WRITER_H
+#define GFX_BACKEND_REMOTE_CLIENT_ARGUMENT_WRITER_H
 
 #include "Objects.h"
 
@@ -13,9 +13,9 @@
 namespace gfx::backend::remote::client {
 
 // The writing Archive of Serialization.h: handles travel as their ids
-class Encoder {
+class ArgumentWriter {
 public:
-    explicit Encoder(protocol::Writer& writer)
+    explicit ArgumentWriter(protocol::Writer& writer)
         : m_writer(writer)
     {
     }
@@ -159,4 +159,4 @@ private:
 
 } // namespace gfx::backend::remote::client
 
-#endif // GFX_BACKEND_REMOTE_CLIENT_ENCODER_H
+#endif // GFX_BACKEND_REMOTE_CLIENT_ARGUMENT_WRITER_H
