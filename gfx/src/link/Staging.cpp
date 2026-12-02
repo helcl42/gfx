@@ -59,7 +59,10 @@ GfxResult submit(GfxQueue queue, GfxCommandEncoder encoder, const Semaphores& wa
 GfxResult waitAndReset(GfxFence fence)
 {
     const GfxResult result = gfxFenceWait(fence, GFX_TIMEOUT_INFINITE);
-    return result == GFX_RESULT_SUCCESS ? gfxFenceReset(fence) : result;
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    return gfxFenceReset(fence);
 }
 
 } // namespace gfx::link

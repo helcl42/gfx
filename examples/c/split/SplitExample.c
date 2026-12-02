@@ -210,6 +210,46 @@ static const uint16_t CUBE_INDICES[] = {
     4, // Bottom
 };
 
+// Private function declarations
+static bool createShader(GfxDevice device, const char* name, GfxShader* outShader);
+static bool createImage(GfxDevice device, const char* label, GfxFormat format, GfxTextureUsageFlags usage, uint32_t width, uint32_t height, GfxTexture* outTexture, GfxTextureView* outView);
+static void destroyImage(GfxTexture* texture, GfxTextureView* view);
+static bool createWindow(SplitApp* app);
+static void destroyWindow(SplitApp* app);
+static bool createRemote(SplitApp* app);
+static void destroyRemote(SplitApp* app);
+static bool createLocal(SplitApp* app);
+static void destroyLocal(SplitApp* app);
+static bool createLocalPipeline(SplitApp* app);
+static bool createSizeDependentResources(SplitApp* app, uint32_t width, uint32_t height);
+static void destroySizeDependentResources(SplitApp* app);
+static bool createSwapchain(SplitApp* app, uint32_t width, uint32_t height);
+static void destroySwapchain(SplitApp* app);
+static bool createSceneTarget(SplitApp* app, uint32_t width, uint32_t height);
+static void destroySceneTarget(SplitApp* app);
+static bool createLink(SplitApp* app, uint32_t width, uint32_t height);
+static void destroyLink(SplitApp* app);
+static bool createCompositeBindGroups(SplitApp* app);
+static void destroyCompositeBindGroups(SplitApp* app);
+static GfxPlatformWindowHandle getPlatformWindowHandle(SplitApp* app);
+
+// Matrix/Vector math function declarations
+static void matrixIdentity(Mat4* matrix);
+static void matrixMultiply(Mat4* result, const Mat4* a, const Mat4* b);
+static void matrixRotateX(Mat4* matrix, float angle);
+static void matrixRotateY(Mat4* matrix, float angle);
+static void matrixPerspective(Mat4* matrix, float fov, float aspect, float nearPlane, float farPlane, GfxBackend backend);
+static void matrixLookAt(Mat4* matrix, const Vec3* eye, const Vec3* center, const Vec3* up);
+static bool vectorNormalize(Vec3* v);
+
+// The public functions called from main
+static bool init(SplitApp* app);
+static void cleanup(SplitApp* app);
+static bool renderScene(SplitApp* app);
+static bool render(SplitApp* app);
+static bool handleResize(SplitApp* app);
+static void updateFps(SplitApp* app, float deltaTime);
+
 static void logCallback(GfxLogLevel level, const char* message, void* userData)
 {
     (void)userData;
@@ -409,6 +449,10 @@ static bool createImage(GfxDevice device, const char* label, GfxFormat format, G
         .format = format,
         .usage = usage
     };
+    if (gfxDeviceCreateTexture(device, &textureDesc, outTexture) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create %s", label);
+        return false;
+    }
     const GfxTextureViewDescriptor viewDesc = {
         .sType = GFX_STRUCTURE_TYPE_TEXTURE_VIEW_DESCRIPTOR,
         .label = label,
@@ -417,9 +461,8 @@ static bool createImage(GfxDevice device, const char* label, GfxFormat format, G
         .mipLevelCount = 1,
         .arrayLayerCount = 1
     };
-    if (gfxDeviceCreateTexture(device, &textureDesc, outTexture) != GFX_RESULT_SUCCESS
-        || gfxTextureCreateView(*outTexture, &viewDesc, outView) != GFX_RESULT_SUCCESS) {
-        LOG_ERROR("Failed to create %s", label);
+    if (gfxTextureCreateView(*outTexture, &viewDesc, outView) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the view of %s", label);
         return false;
     }
     return true;
@@ -544,19 +587,30 @@ static bool createRemote(SplitApp* app)
         .enabledExtensions = instanceExtensions,
         .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
     };
+    if (gfxCreateInstance(&instanceDesc, &remote->instance) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the remote instance");
+        return false;
+    }
+
     const GfxAdapterDescriptor adapterDesc = {
         .sType = GFX_STRUCTURE_TYPE_ADAPTER_DESCRIPTOR,
         .preference = GFX_ADAPTER_PREFERENCE_HIGH_PERFORMANCE
     };
+    if (gfxInstanceRequestAdapter(remote->instance, &adapterDesc, &remote->adapter) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to get a remote adapter");
+        return false;
+    }
+
     const GfxDeviceDescriptor deviceDesc = {
         .sType = GFX_STRUCTURE_TYPE_DEVICE_DESCRIPTOR,
         .label = "Remote Device"
     };
-    if (gfxCreateInstance(&instanceDesc, &remote->instance) != GFX_RESULT_SUCCESS
-        || gfxInstanceRequestAdapter(remote->instance, &adapterDesc, &remote->adapter) != GFX_RESULT_SUCCESS
-        || gfxAdapterCreateDevice(remote->adapter, &deviceDesc, &remote->device) != GFX_RESULT_SUCCESS
-        || gfxDeviceGetQueue(remote->device, &remote->queue) != GFX_RESULT_SUCCESS) {
-        LOG_ERROR("Failed to open the remote device");
+    if (gfxAdapterCreateDevice(remote->adapter, &deviceDesc, &remote->device) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the remote device");
+        return false;
+    }
+    if (gfxDeviceGetQueue(remote->device, &remote->queue) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to get the remote queue");
         return false;
     }
     gfxAdapterGetInfo(remote->adapter, &remote->adapterInfo);
@@ -569,6 +623,10 @@ static bool createRemote(SplitApp* app)
         .usage = GFX_BUFFER_USAGE_VERTEX | GFX_BUFFER_USAGE_COPY_DST,
         .memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL
     };
+    if (gfxDeviceCreateBuffer(remote->device, &vertexBufferDesc, &remote->vertexBuffer) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the vertex buffer");
+        return false;
+    }
     const GfxBufferDescriptor indexBufferDesc = {
         .sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR,
         .label = "Cube Indices",
@@ -576,6 +634,10 @@ static bool createRemote(SplitApp* app)
         .usage = GFX_BUFFER_USAGE_INDEX | GFX_BUFFER_USAGE_COPY_DST,
         .memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL
     };
+    if (gfxDeviceCreateBuffer(remote->device, &indexBufferDesc, &remote->indexBuffer) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the index buffer");
+        return false;
+    }
     const GfxBufferDescriptor uniformBufferDesc = {
         .sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR,
         .label = "Scene Uniforms",
@@ -583,10 +645,8 @@ static bool createRemote(SplitApp* app)
         .usage = GFX_BUFFER_USAGE_UNIFORM | GFX_BUFFER_USAGE_COPY_DST,
         .memoryProperties = GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT
     };
-    if (gfxDeviceCreateBuffer(remote->device, &vertexBufferDesc, &remote->vertexBuffer) != GFX_RESULT_SUCCESS
-        || gfxDeviceCreateBuffer(remote->device, &indexBufferDesc, &remote->indexBuffer) != GFX_RESULT_SUCCESS
-        || gfxDeviceCreateBuffer(remote->device, &uniformBufferDesc, &remote->uniformBuffer) != GFX_RESULT_SUCCESS) {
-        LOG_ERROR("Failed to create the remote buffers");
+    if (gfxDeviceCreateBuffer(remote->device, &uniformBufferDesc, &remote->uniformBuffer) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the scene uniform buffer");
         return false;
     }
     gfxQueueWriteBuffer(remote->queue, remote->vertexBuffer, 0, CUBE_VERTICES, sizeof(CUBE_VERTICES));
@@ -719,10 +779,13 @@ static bool createRemote(SplitApp* app)
     }
 
     const GfxCommandEncoderDescriptor encoderDesc = { .sType = GFX_STRUCTURE_TYPE_COMMAND_ENCODER_DESCRIPTOR, .label = "Scene Encoder" };
-    const GfxSemaphoreDescriptor semaphoreDesc = { .sType = GFX_STRUCTURE_TYPE_SEMAPHORE_DESCRIPTOR, .label = "Scene Rendered", .type = GFX_SEMAPHORE_TYPE_BINARY };
-    if (gfxDeviceCreateCommandEncoder(remote->device, &encoderDesc, &remote->encoder) != GFX_RESULT_SUCCESS
-        || gfxDeviceCreateSemaphore(remote->device, &semaphoreDesc, &remote->rendered) != GFX_RESULT_SUCCESS) {
+    if (gfxDeviceCreateCommandEncoder(remote->device, &encoderDesc, &remote->encoder) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to create the scene encoder");
+        return false;
+    }
+    const GfxSemaphoreDescriptor semaphoreDesc = { .sType = GFX_STRUCTURE_TYPE_SEMAPHORE_DESCRIPTOR, .label = "Scene Rendered", .type = GFX_SEMAPHORE_TYPE_BINARY };
+    if (gfxDeviceCreateSemaphore(remote->device, &semaphoreDesc, &remote->rendered) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the scene semaphore");
         return false;
     }
     return true;
@@ -795,10 +858,20 @@ static bool createLocal(SplitApp* app)
         .enabledExtensions = instanceExtensions,
         .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
     };
+    if (gfxCreateInstance(&instanceDesc, &local->instance) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the local instance");
+        return false;
+    }
+
     const GfxAdapterDescriptor adapterDesc = {
         .sType = GFX_STRUCTURE_TYPE_ADAPTER_DESCRIPTOR,
         .preference = GFX_ADAPTER_PREFERENCE_HIGH_PERFORMANCE
     };
+    if (gfxInstanceRequestAdapter(local->instance, &adapterDesc, &local->adapter) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to get a local adapter");
+        return false;
+    }
+
     const char* deviceExtensions[] = { GFX_DEVICE_EXTENSION_SWAPCHAIN };
     const GfxDeviceDescriptor deviceDesc = {
         .sType = GFX_STRUCTURE_TYPE_DEVICE_DESCRIPTOR,
@@ -806,11 +879,12 @@ static bool createLocal(SplitApp* app)
         .enabledExtensions = deviceExtensions,
         .enabledExtensionCount = ARRAY_SIZE(deviceExtensions)
     };
-    if (gfxCreateInstance(&instanceDesc, &local->instance) != GFX_RESULT_SUCCESS
-        || gfxInstanceRequestAdapter(local->instance, &adapterDesc, &local->adapter) != GFX_RESULT_SUCCESS
-        || gfxAdapterCreateDevice(local->adapter, &deviceDesc, &local->device) != GFX_RESULT_SUCCESS
-        || gfxDeviceGetQueue(local->device, &local->queue) != GFX_RESULT_SUCCESS) {
-        LOG_ERROR("Failed to open the local device");
+    if (gfxAdapterCreateDevice(local->adapter, &deviceDesc, &local->device) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to create the local device");
+        return false;
+    }
+    if (gfxDeviceGetQueue(local->device, &local->queue) != GFX_RESULT_SUCCESS) {
+        LOG_ERROR("Failed to get the local queue");
         return false;
     }
     GfxAdapterInfo adapterInfo;
@@ -882,7 +956,19 @@ static bool createLocal(SplitApp* app)
     for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         Frame* frame = &local->frames[i];
         const GfxCommandEncoderDescriptor encoderDesc = { .sType = GFX_STRUCTURE_TYPE_COMMAND_ENCODER_DESCRIPTOR, .label = "Composite Encoder" };
+        if (gfxDeviceCreateCommandEncoder(local->device, &encoderDesc, &frame->encoder) != GFX_RESULT_SUCCESS) {
+            LOG_ERROR("Failed to create the encoder of frame %u", i);
+            return false;
+        }
+        if (gfxDeviceCreateSemaphore(local->device, &semaphoreDesc, &frame->imageAvailable) != GFX_RESULT_SUCCESS) {
+            LOG_ERROR("Failed to create the image semaphore of frame %u", i);
+            return false;
+        }
         const GfxFenceDescriptor fenceDesc = { .sType = GFX_STRUCTURE_TYPE_FENCE_DESCRIPTOR, .signaled = true };
+        if (gfxDeviceCreateFence(local->device, &fenceDesc, &frame->inFlight) != GFX_RESULT_SUCCESS) {
+            LOG_ERROR("Failed to create the fence of frame %u", i);
+            return false;
+        }
         const GfxBufferDescriptor uniformBufferDesc = {
             .sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR,
             .label = "Composite Uniforms",
@@ -890,11 +976,8 @@ static bool createLocal(SplitApp* app)
             .usage = GFX_BUFFER_USAGE_UNIFORM | GFX_BUFFER_USAGE_COPY_DST,
             .memoryProperties = GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT
         };
-        if (gfxDeviceCreateCommandEncoder(local->device, &encoderDesc, &frame->encoder) != GFX_RESULT_SUCCESS
-            || gfxDeviceCreateSemaphore(local->device, &semaphoreDesc, &frame->imageAvailable) != GFX_RESULT_SUCCESS
-            || gfxDeviceCreateFence(local->device, &fenceDesc, &frame->inFlight) != GFX_RESULT_SUCCESS
-            || gfxDeviceCreateBuffer(local->device, &uniformBufferDesc, &frame->uniformBuffer) != GFX_RESULT_SUCCESS) {
-            LOG_ERROR("Failed to create the resources of frame %u", i);
+        if (gfxDeviceCreateBuffer(local->device, &uniformBufferDesc, &frame->uniformBuffer) != GFX_RESULT_SUCCESS) {
+            LOG_ERROR("Failed to create the uniform buffer of frame %u", i);
             return false;
         }
     }
@@ -1060,25 +1143,48 @@ static bool createSwapchain(SplitApp* app, uint32_t width, uint32_t height)
             .colorAttachmentCount = 1,
             .extent = local->swapchainInfo.extent
         };
-        if (gfxDeviceCreateFramebuffer(local->device, &framebufferDesc, &local->framebuffers[i]) != GFX_RESULT_SUCCESS
-            || gfxDeviceCreateSemaphore(local->device, &semaphoreDesc, &local->renderFinished[i]) != GFX_RESULT_SUCCESS) {
-            LOG_ERROR("Failed to create the resources of swapchain image %u", i);
+        if (gfxDeviceCreateFramebuffer(local->device, &framebufferDesc, &local->framebuffers[i]) != GFX_RESULT_SUCCESS) {
+            LOG_ERROR("Failed to create the framebuffer of swapchain image %u", i);
+            return false;
+        }
+        if (gfxDeviceCreateSemaphore(local->device, &semaphoreDesc, &local->renderFinished[i]) != GFX_RESULT_SUCCESS) {
+            LOG_ERROR("Failed to create the semaphore of swapchain image %u", i);
             return false;
         }
     }
     return true;
 }
 
-static bool createSized(SplitApp* app, uint32_t width, uint32_t height)
+static void destroySwapchain(SplitApp* app)
+{
+    Local* local = &app->local;
+    for (uint32_t i = 0; i < local->swapchainInfo.imageCount; ++i) {
+        if (local->framebuffers && local->framebuffers[i]) {
+            gfxFramebufferDestroy(local->framebuffers[i]);
+        }
+        if (local->renderFinished && local->renderFinished[i]) {
+            gfxSemaphoreDestroy(local->renderFinished[i]);
+        }
+    }
+    free(local->framebuffers);
+    free(local->renderFinished);
+    local->framebuffers = NULL;
+    local->renderFinished = NULL;
+    if (local->swapchain) {
+        gfxSwapchainDestroy(local->swapchain);
+        local->swapchain = NULL;
+    }
+    local->swapchainInfo.imageCount = 0;
+}
+
+// What the remote scene renders into
+static bool createSceneTarget(SplitApp* app, uint32_t width, uint32_t height)
 {
     Remote* remote = &app->remote;
-    Local* local = &app->local;
-    app->width = width;
-    app->height = height;
-
-    if (!createImage(remote->device, "Remote Image", IMAGE_FORMAT, GFX_TEXTURE_USAGE_RENDER_ATTACHMENT | GFX_TEXTURE_USAGE_COPY_SRC, width, height, &remote->image, &remote->imageView)
-        || !createImage(remote->device, "Remote Depth", DEPTH_FORMAT, GFX_TEXTURE_USAGE_RENDER_ATTACHMENT, width, height, &remote->depth, &remote->depthView)
-        || !createImage(local->device, "Local Image", IMAGE_FORMAT, GFX_TEXTURE_USAGE_COPY_DST | GFX_TEXTURE_USAGE_TEXTURE_BINDING, width, height, &local->image, &local->imageView)) {
+    if (!createImage(remote->device, "Remote Image", IMAGE_FORMAT, GFX_TEXTURE_USAGE_RENDER_ATTACHMENT | GFX_TEXTURE_USAGE_COPY_SRC, width, height, &remote->image, &remote->imageView)) {
+        return false;
+    }
+    if (!createImage(remote->device, "Remote Depth", DEPTH_FORMAT, GFX_TEXTURE_USAGE_RENDER_ATTACHMENT, width, height, &remote->depth, &remote->depthView)) {
         return false;
     }
     const GfxFramebufferAttachment colorAttachment = { .view = remote->imageView };
@@ -1095,8 +1201,28 @@ static bool createSized(SplitApp* app, uint32_t width, uint32_t height)
         LOG_ERROR("Failed to create the scene framebuffer");
         return false;
     }
+    return true;
+}
 
-    // Each transfer copies the remote image into the local one on the local queue, ready to sample
+static void destroySceneTarget(SplitApp* app)
+{
+    Remote* remote = &app->remote;
+    if (remote->framebuffer) {
+        gfxFramebufferDestroy(remote->framebuffer);
+        remote->framebuffer = NULL;
+    }
+    destroyImage(&remote->depth, &remote->depthView);
+    destroyImage(&remote->image, &remote->imageView);
+}
+
+// The local image, which each transfer of the link fills from the remote one, ready to sample
+static bool createLink(SplitApp* app, uint32_t width, uint32_t height)
+{
+    Remote* remote = &app->remote;
+    Local* local = &app->local;
+    if (!createImage(local->device, "Local Image", IMAGE_FORMAT, GFX_TEXTURE_USAGE_COPY_DST | GFX_TEXTURE_USAGE_TEXTURE_BINDING, width, height, &local->image, &local->imageView)) {
+        return false;
+    }
     const GfxTextureToTextureLinkDescriptor linkDesc = {
         .sType = GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR,
         .label = "Remote To Local",
@@ -1117,10 +1243,21 @@ static bool createSized(SplitApp* app, uint32_t width, uint32_t height)
         LOG_ERROR("Failed to link the remote image to the local one");
         return false;
     }
+    return true;
+}
 
-    if (!createSwapchain(app, width, height)) {
-        return false;
+static void destroyLink(SplitApp* app)
+{
+    if (app->link) {
+        gfxDeviceLinkDestroy(app->link);
+        app->link = NULL;
     }
+    destroyImage(&app->local.image, &app->local.imageView);
+}
+
+static bool createCompositeBindGroups(SplitApp* app)
+{
+    Local* local = &app->local;
     for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         Frame* frame = &local->frames[i];
         const GfxBindGroupEntry entries[] = {
@@ -1142,13 +1279,11 @@ static bool createSized(SplitApp* app, uint32_t width, uint32_t height)
             return false;
         }
     }
-    local->currentFrame = 0;
     return true;
 }
 
-static void destroySized(SplitApp* app)
+static void destroyCompositeBindGroups(SplitApp* app)
 {
-    Remote* remote = &app->remote;
     Local* local = &app->local;
     for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         if (local->frames[i].bindGroup) {
@@ -1156,35 +1291,40 @@ static void destroySized(SplitApp* app)
             local->frames[i].bindGroup = NULL;
         }
     }
-    for (uint32_t i = 0; i < local->swapchainInfo.imageCount; ++i) {
-        if (local->framebuffers && local->framebuffers[i]) {
-            gfxFramebufferDestroy(local->framebuffers[i]);
-        }
-        if (local->renderFinished && local->renderFinished[i]) {
-            gfxSemaphoreDestroy(local->renderFinished[i]);
-        }
+}
+
+static bool createSizeDependentResources(SplitApp* app, uint32_t width, uint32_t height)
+{
+    app->width = width;
+    app->height = height;
+
+    if (!createSceneTarget(app, width, height)) {
+        return false;
     }
-    free(local->framebuffers);
-    free(local->renderFinished);
-    local->framebuffers = NULL;
-    local->renderFinished = NULL;
-    if (local->swapchain) {
-        gfxSwapchainDestroy(local->swapchain);
-        local->swapchain = NULL;
+
+    if (!createLink(app, width, height)) {
+        return false;
     }
-    local->swapchainInfo.imageCount = 0;
+
+    if (!createSwapchain(app, width, height)) {
+        return false;
+    }
+
+    if (!createCompositeBindGroups(app)) {
+        return false;
+    }
+
+    app->local.currentFrame = 0;
+    return true;
+}
+
+static void destroySizeDependentResources(SplitApp* app)
+{
+    destroyCompositeBindGroups(app);
+    destroySwapchain(app);
     // The link first: it copies between the images
-    if (app->link) {
-        gfxDeviceLinkDestroy(app->link);
-        app->link = NULL;
-    }
-    if (remote->framebuffer) {
-        gfxFramebufferDestroy(remote->framebuffer);
-        remote->framebuffer = NULL;
-    }
-    destroyImage(&local->image, &local->imageView);
-    destroyImage(&remote->depth, &remote->depthView);
-    destroyImage(&remote->image, &remote->imageView);
+    destroyLink(app);
+    destroySceneTarget(app);
 }
 
 // ============================================================================
@@ -1347,13 +1487,18 @@ static bool render(SplitApp* app)
     return true;
 }
 
+// Handle window resize
 static bool handleResize(SplitApp* app)
 {
+    LOG_INFO("Resizing to %ux%u", app->windowWidth, app->windowHeight);
+
+    // Wait for all in-flight frames to complete
     gfxDeviceWaitIdle(app->local.device);
     gfxDeviceWaitIdle(app->remote.device);
-    destroySized(app);
-    if (!createSized(app, app->windowWidth, app->windowHeight)) {
-        LOG_ERROR("Failed to recreate the resources for %ux%u", app->windowWidth, app->windowHeight);
+
+    destroySizeDependentResources(app);
+    if (!createSizeDependentResources(app, app->windowWidth, app->windowHeight)) {
+        LOG_ERROR("Failed to recreate size-dependent resources after resize");
         return false;
     }
     return true;
@@ -1373,24 +1518,57 @@ static void updateFps(SplitApp* app, float deltaTime)
 static bool init(SplitApp* app)
 {
     gfxSetLogCallback(logCallback, NULL);
-    if (!createWindow(app) || !createRemote(app) || !createLocal(app) || !createSized(app, app->windowWidth, app->windowHeight)) {
+
+    // Initialize in order of dependencies
+
+    // 1. Create window
+    if (!createWindow(app)) {
+        LOG_ERROR("Failed to create window");
         return false;
     }
+
+    // 2. Create the remote side (device, scene geometry, pipeline)
+    if (!createRemote(app)) {
+        LOG_ERROR("Failed to create the remote side");
+        return false;
+    }
+
+    // 3. Create the local side (device, surface, compositing resources)
+    if (!createLocal(app)) {
+        LOG_ERROR("Failed to create the local side");
+        return false;
+    }
+
+    // 4. Create size-dependent resources (both images, the link, the swapchain)
+    if (!createSizeDependentResources(app, app->windowWidth, app->windowHeight)) {
+        LOG_ERROR("Failed to create size-dependent resources");
+        return false;
+    }
+
     app->lastFrameTime = (float)glfwGetTime();
     return true;
 }
 
 static void cleanup(SplitApp* app)
 {
+    // Wait for both devices to finish all GPU work before cleanup
     if (app->local.device) {
         gfxDeviceWaitIdle(app->local.device);
     }
     if (app->remote.device) {
         gfxDeviceWaitIdle(app->remote.device);
     }
-    destroySized(app);
+
+    // 4. Destroy size-dependent resources (both images, the link, the swapchain)
+    destroySizeDependentResources(app);
+
+    // 3. Destroy the local side
     destroyLocal(app);
+
+    // 2. Destroy the remote side
     destroyRemote(app);
+
+    // 1. Destroy window
     destroyWindow(app);
 }
 
