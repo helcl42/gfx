@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
+#include <utility>
 
 namespace gfx::backend::remote::server {
 
@@ -29,19 +30,13 @@ void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec
         m_answer.check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-
-    Download& link = m_downloads[id];
-    m_objects.put(id, deviceId, &link, [this, id] { releaseDownload(id); });
-    link.encoder = codec::createEncoder(encoding, layout);
-    link.readbackCount = count;
-    GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
-    if (link.encoder) {
-        result = gfx::link::Source::create({ device, queue }, step, layout.size, count, link.source);
-    }
+    std::unique_ptr<Download> download;
+    const GfxResult result = Download::create(m_connection, m_answer, { device, queue }, encoding, layout, count, download);
     if (!m_answer.check(result)) {
-        m_objects.erase(id);
-        releaseDownload(id);
+        return;
     }
+    m_objects.put(id, deviceId, download.get(), [this, id] { releaseDownload(id); });
+    m_downloads[id] = { step, std::move(download) };
 }
 
 void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step)
@@ -51,18 +46,13 @@ void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::
         m_answer.check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-
-    Upload& link = m_uploads[id];
-    m_objects.put(id, deviceId, &link, [this, id] { releaseUpload(id); });
-    link.decoder = codec::createDecoder(encoding, layout);
-    GfxResult result = GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
-    if (link.decoder) {
-        result = gfx::link::Destination::create({ device, queue }, step, layout.size, count, link.destination);
-    }
+    std::unique_ptr<codec::DecodingDestination> destination;
+    const GfxResult result = codec::DecodingDestination::create({ device, queue }, step, encoding, layout, count, destination);
     if (!m_answer.check(result)) {
-        m_objects.erase(id);
-        releaseUpload(id);
+        return;
     }
+    m_objects.put(id, deviceId, destination.get(), [this, id] { releaseUpload(id); });
+    m_uploads[id] = std::move(destination);
 }
 
 void Links::releaseDownload(uint64_t id)
@@ -71,9 +61,7 @@ void Links::releaseDownload(uint64_t id)
     if (it == m_downloads.end()) {
         return;
     }
-    for (const PendingRead& read : it->second.reads) {
-        m_connection.sendReply(read.request, GFX_RESULT_ERROR_NOT_FOUND, [](protocol::Writer&) {});
-    }
+    it->second.download->cancel(GFX_RESULT_ERROR_NOT_FOUND);
     m_downloads.erase(it);
 }
 
@@ -96,18 +84,7 @@ void Links::download(uint64_t id, gfx::link::Semaphores waits)
         m_answer.reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-    Download& link = it->second;
-    if (link.reads.size() == link.readbackCount) {
-        // Only a client over its transfersInFlight gets here
-        finishRead(link, gfxFenceWait(link.source->fence(link.reads.front().readback), GFX_TIMEOUT_INFINITE));
-    }
-    uint32_t readback = 0;
-    const GfxResult result = link.source->read(waits, readback);
-    if (result != GFX_RESULT_SUCCESS) {
-        m_answer.reply(result);
-        return;
-    }
-    link.reads.push_back({ m_answer.defer(), readback });
+    it->second.download->read(it->second.step, waits);
 }
 
 GfxResult Links::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded)
@@ -116,53 +93,30 @@ GfxResult Links::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Sem
     if (it == m_uploads.end() || !encoded.data) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    Upload& link = it->second;
     const std::span<const uint8_t> bytes(static_cast<const uint8_t*>(encoded.data), static_cast<size_t>(encoded.size));
-    const std::span<const uint8_t> decoded = link.decoder->decode(bytes);
-    if (decoded.empty()) {
-        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    return link.destination->write(decoded.data(), waits, signals, fence);
+    return it->second->write(bytes, waits, signals, fence);
 }
 
 bool Links::pending() const
 {
-    return std::any_of(m_downloads.begin(), m_downloads.end(), [](const auto& entry) { return !entry.second.reads.empty(); });
+    return std::any_of(m_downloads.begin(), m_downloads.end(), [](const auto& entry) { return entry.second.download->pending(); });
 }
 
 void Links::poll()
 {
     for (auto& [id, link] : m_downloads) {
-        while (!link.reads.empty()) {
-            const GfxResult result = gfxFenceWait(link.source->fence(link.reads.front().readback), 0);
-            if (result == GFX_RESULT_TIMEOUT) {
-                break;
-            }
-            finishRead(link, result);
-        }
+        link.download->poll();
     }
 }
 
 GfxFence Links::pendingReadFence() const
 {
     for (const auto& [id, link] : m_downloads) {
-        if (!link.reads.empty()) {
-            return link.source->fence(link.reads.front().readback);
+        if (const GfxFence fence = link.download->pendingFence()) {
+            return fence;
         }
     }
     return nullptr;
-}
-
-void Links::finishRead(Download& link, GfxResult result)
-{
-    const PendingRead read = link.reads.front();
-    link.reads.pop_front();
-    const uint8_t* bytes = nullptr;
-    if (result == GFX_RESULT_SUCCESS) {
-        result = link.source->map(read.readback, bytes);
-    }
-    m_connection.sendEncoded(read.request, result, *link.encoder, bytes);
-    link.source->release(read.readback);
 }
 
 } // namespace gfx::backend::remote::server

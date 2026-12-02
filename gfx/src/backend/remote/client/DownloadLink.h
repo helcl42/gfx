@@ -4,10 +4,9 @@
 #include "Connection.h"
 #include "Link.h"
 
-#include "link/Destination.h"
 #include "link/Link.h"
 
-#include "../codec/Codec.h"
+#include "../codec/DecodingDestination.h"
 
 #include <gfx/gfx.h>
 
@@ -26,8 +25,7 @@ public:
 private:
     explicit DownloadLink(Connection& connection);
 
-    std::unique_ptr<gfx::link::Destination> m_destination;
-    std::unique_ptr<codec::Decoder> m_decoder;
+    std::unique_ptr<codec::DecodingDestination> m_destination;
 };
 
 } // namespace gfx::backend::remote::client

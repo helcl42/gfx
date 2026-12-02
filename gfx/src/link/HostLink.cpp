@@ -2,11 +2,16 @@
 
 namespace gfx::link {
 
+HostLink::HostLink(const Step& read)
+    : m_read(read)
+{
+}
+
 GfxResult HostLink::create(const LinkInfo& info, std::unique_ptr<Link>& outLink)
 {
-    std::unique_ptr<HostLink> link(new HostLink());
+    std::unique_ptr<HostLink> link(new HostLink(info.plan.read));
     // One readback buffer: each transfer waits for its read
-    GfxResult result = Source::create(info.source, info.plan.read, info.plan.size, 1, link->m_source);
+    GfxResult result = Source::create(info.source, info.plan.size, 1, link->m_source);
     if (result == GFX_RESULT_SUCCESS) {
         result = Destination::create(info.destination, info.plan.write, info.plan.size, info.transfersInFlight, link->m_destination);
     }
@@ -20,7 +25,7 @@ GfxResult HostLink::create(const LinkInfo& info, std::unique_ptr<Link>& outLink)
 GfxResult HostLink::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
 {
     uint32_t readback = 0;
-    GfxResult result = m_source->read({ descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount }, readback);
+    GfxResult result = m_source->read(m_read, { descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount }, readback);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
