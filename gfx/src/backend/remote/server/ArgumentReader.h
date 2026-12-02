@@ -1,5 +1,5 @@
-#ifndef GFX_BACKEND_REMOTE_SERVER_DECODER_H
-#define GFX_BACKEND_REMOTE_SERVER_DECODER_H
+#ifndef GFX_BACKEND_REMOTE_SERVER_ARGUMENT_READER_H
+#define GFX_BACKEND_REMOTE_SERVER_ARGUMENT_READER_H
 
 #include "ObjectTable.h"
 
@@ -16,9 +16,9 @@
 namespace gfx::backend::remote::server {
 
 // The reading Archive of Serialization.h: pointers land in the arena, handles are looked up by id
-class Decoder {
+class ArgumentReader {
 public:
-    Decoder(protocol::Reader& reader, protocol::Arena& arena, const ObjectTable& objects)
+    ArgumentReader(protocol::Reader& reader, protocol::Arena& arena, const ObjectTable& objects)
         : m_reader(reader)
         , m_arena(arena)
         , m_objects(objects)
@@ -236,4 +236,4 @@ private:
 
 } // namespace gfx::backend::remote::server
 
-#endif // GFX_BACKEND_REMOTE_SERVER_DECODER_H
+#endif // GFX_BACKEND_REMOTE_SERVER_ARGUMENT_READER_H

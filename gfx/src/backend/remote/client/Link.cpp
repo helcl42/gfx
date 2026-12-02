@@ -47,7 +47,7 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
     }
 
     // The server's step; the server fills in its staging buffer
-    result = send<protocol::Command::DeviceCreateLink>(link->m_connection, device->id, link->m_id, download, remote.queue, encoding, layout, info.transfersInFlight,
+    result = post<protocol::Command::DeviceCreateLink>(link->m_connection, device->id, link->m_id, download, remote.queue, encoding, layout, info.transfersInFlight,
         download ? info.plan.read : info.plan.write);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
@@ -58,7 +58,7 @@ GfxResult Link::create(const gfx::link::LinkInfo& info, bool download, std::uniq
 
 Link::~Link()
 {
-    send<protocol::Command::DeviceLinkDestroy>(m_connection, m_id);
+    post<protocol::Command::DeviceLinkDestroy>(m_connection, m_id);
 }
 
 GfxResult Link::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
@@ -93,7 +93,7 @@ GfxResult Link::upload(const GfxDeviceLinkTransferDescriptor& descriptor)
     // Before release: an encoding may return the mapped bytes
     if (result == GFX_RESULT_SUCCESS) {
         const std::span<const uint8_t> encoded = m_encoder->encode(bytes);
-        result = send<protocol::Command::DeviceLinkUpload>(m_connection, m_id,
+        result = post<protocol::Command::DeviceLinkUpload>(m_connection, m_id,
             gfx::link::Semaphores{ descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount },
             gfx::link::Semaphores{ descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount }, descriptor.signalFence,
             protocol::Bytes{ encoded.data(), encoded.size() });

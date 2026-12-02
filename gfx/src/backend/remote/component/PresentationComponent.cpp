@@ -138,7 +138,7 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
     auto* object = client::toObject<client::Device>(device);
     auto* surface = client::toObject<client::Surface>(descriptor->surface);
     auto swapchain = std::make_unique<client::Swapchain>(object->connection);
-    swapchain->display = client::Display::create(surface->presenter, surface->local, *descriptor);
+    swapchain->display = surface->presenter.createDisplay(surface->local, *descriptor);
     if (!swapchain->display) {
         return GFX_RESULT_ERROR_UNKNOWN;
     }
@@ -167,7 +167,7 @@ GfxResult PresentationComponent::deviceCreateSwapchain(GfxDevice device, const G
         swapchain->views.push_back(std::make_unique<client::Object>(object->connection));
         viewIds.push_back(swapchain->views.back()->id);
     }
-    const GfxResult result = client::send<protocol::Command::DeviceCreateSwapchain>(object->connection, object->id, swapchain->id, descriptor->extent, descriptor->format, descriptor->usage,
+    const GfxResult result = client::post<protocol::Command::DeviceCreateSwapchain>(object->connection, object->id, swapchain->id, descriptor->extent, descriptor->format, descriptor->usage,
         encoding, protocol::List<uint64_t>{ viewIds.data(), imageCount });
     if (result != GFX_RESULT_SUCCESS) {
         return result;
@@ -210,7 +210,7 @@ GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchai
     }
 
     auto* object = client::toObject<client::Swapchain>(swapchain);
-    const GfxResult result = client::send<protocol::Command::SwapchainAcquireNextImage>(object->connection, object->id, imageAvailableSemaphore, fence);
+    const GfxResult result = client::post<protocol::Command::SwapchainAcquireNextImage>(object->connection, object->id, imageAvailableSemaphore, fence);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }

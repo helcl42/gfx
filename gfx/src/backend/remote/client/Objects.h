@@ -3,8 +3,10 @@
 
 #include "Client.h"
 #include "Connection.h"
+#include "Display.h"
 #include "Presenter.h"
 
+#include "common/Strings.h"
 #include "validator/Facts.h"
 
 #include "../codec/Codec.h"
@@ -13,7 +15,6 @@
 
 #include <gfx/gfx.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -77,7 +78,7 @@ struct Instance : Object {
 
     bool isExtensionEnabled(const char* name) const
     {
-        return std::find(enabledExtensions.begin(), enabledExtensions.end(), name) != enabledExtensions.end();
+        return common::containsString(enabledExtensions, name);
     }
 };
 
@@ -97,7 +98,7 @@ struct Device : Object {
 
     bool isExtensionEnabled(const char* name) const
     {
-        return std::find(enabledExtensions.begin(), enabledExtensions.end(), name) != enabledExtensions.end();
+        return common::containsString(enabledExtensions, name);
     }
 };
 
