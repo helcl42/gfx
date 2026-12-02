@@ -135,14 +135,20 @@ GfxResult Server::getQueue(uint64_t deviceId, uint64_t id, GfxQueueInfo* outInfo
 {
     GfxQueue queue = nullptr;
     const GfxResult result = gfxDeviceGetQueue(m_objects.get<GfxDevice>(deviceId), &queue);
-    return result == GFX_RESULT_SUCCESS ? keepQueue(deviceId, id, queue, outInfo) : result;
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    return keepQueue(deviceId, id, queue, outInfo);
 }
 
 GfxResult Server::getQueueByIndex(uint64_t deviceId, uint64_t id, uint32_t queueFamilyIndex, uint32_t queueIndex, GfxQueueInfo* outInfo)
 {
     GfxQueue queue = nullptr;
     const GfxResult result = gfxDeviceGetQueueByIndex(m_objects.get<GfxDevice>(deviceId), queueFamilyIndex, queueIndex, &queue);
-    return result == GFX_RESULT_SUCCESS ? keepQueue(deviceId, id, queue, outInfo) : result;
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    return keepQueue(deviceId, id, queue, outInfo);
 }
 
 GfxResult Server::keepQueue(uint64_t deviceId, uint64_t id, GfxQueue queue, GfxQueueInfo* outInfo)

@@ -86,9 +86,15 @@ void Swapchains::create(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxF
     GfxFenceDescriptor fenceDescriptor{};
     fenceDescriptor.sType = GFX_STRUCTURE_TYPE_FENCE_DESCRIPTOR;
     for (Readback& readback : swapchain.readbacks) {
-        if (!m_answer.check(gfxDeviceCreateBuffer(device, &bufferDescriptor, &readback.buffer))
-            || !m_answer.check(gfxDeviceCreateCommandEncoder(device, &encoderDescriptor, &readback.encoder))
-            || !m_answer.check(gfxDeviceCreateFence(device, &fenceDescriptor, &readback.fence))) {
+        if (!m_answer.check(gfxDeviceCreateBuffer(device, &bufferDescriptor, &readback.buffer))) {
+            fail();
+            return;
+        }
+        if (!m_answer.check(gfxDeviceCreateCommandEncoder(device, &encoderDescriptor, &readback.encoder))) {
+            fail();
+            return;
+        }
+        if (!m_answer.check(gfxDeviceCreateFence(device, &fenceDescriptor, &readback.fence))) {
             fail();
             return;
         }
