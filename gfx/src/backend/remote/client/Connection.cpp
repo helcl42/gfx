@@ -7,11 +7,10 @@
 
 namespace gfx::backend::remote::client {
 
-Connection::Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, std::thread serverThread, bool synchronous)
+Connection::Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, bool synchronous)
     : m_transport(std::move(stream))
     , m_serverBackend(serverBackend)
     , m_frameEncoding(frameEncoding)
-    , m_server(std::move(serverThread))
     , m_synchronous(synchronous)
 {
 #ifndef GFX_HAS_EMSCRIPTEN
@@ -25,9 +24,6 @@ Connection::~Connection()
     m_transport->close();
     if (m_reader.joinable()) {
         m_reader.join();
-    }
-    if (m_server.joinable()) {
-        m_server.join();
     }
 }
 
