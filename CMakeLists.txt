@@ -564,8 +564,10 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/client/Client.cpp
         gfx/src/backend/remote/client/Connection.cpp
         gfx/src/backend/remote/client/Display.cpp
+        gfx/src/backend/remote/client/DownloadLink.cpp
         gfx/src/backend/remote/client/Link.cpp
         gfx/src/backend/remote/client/Presenter.cpp
+        gfx/src/backend/remote/client/UploadLink.cpp
         gfx/src/backend/remote/codec/Codec.cpp
         gfx/src/backend/remote/codec/Raw.cpp
         gfx/src/backend/remote/component/CommandComponent.cpp
