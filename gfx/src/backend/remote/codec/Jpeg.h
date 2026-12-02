@@ -3,7 +3,6 @@
 
 #include "Codec.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -32,12 +31,13 @@ class JpegDecoder : public Decoder {
 public:
     explicit JpegDecoder(const Layout& layout);
 
-    bool decode(const uint8_t* encoded, size_t size, uint8_t* data) override;
+    std::span<const uint8_t> decode(std::span<const uint8_t> encoded) override;
 
 private:
     Layout m_layout;
     int m_pixelFormat;
     std::unique_ptr<void, void (*)(void*)> m_handle;
+    std::vector<uint8_t> m_bytes;
 };
 
 } // namespace gfx::backend::remote::codec

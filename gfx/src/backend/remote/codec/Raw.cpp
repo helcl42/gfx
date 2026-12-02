@@ -15,17 +15,17 @@ std::span<const uint8_t> RawEncoder::encode(const uint8_t* data)
 }
 
 RawDecoder::RawDecoder(const Layout& layout)
-    : m_size(layout.size)
+    : m_bytes(layout.size)
 {
 }
 
-bool RawDecoder::decode(const uint8_t* encoded, size_t size, uint8_t* data)
+std::span<const uint8_t> RawDecoder::decode(std::span<const uint8_t> encoded)
 {
-    if (size != m_size) {
-        return false;
+    if (encoded.size() != m_bytes.size()) {
+        return {};
     }
-    std::memcpy(data, encoded, size);
-    return true;
+    std::memcpy(m_bytes.data(), encoded.data(), encoded.size());
+    return m_bytes;
 }
 
 } // namespace gfx::backend::remote::codec

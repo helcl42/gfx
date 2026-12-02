@@ -3,7 +3,6 @@
 
 #include <gfx/gfx.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -46,8 +45,8 @@ class Decoder {
 public:
     virtual ~Decoder() = default;
 
-    // Writes layout.size bytes into data, which still holds what was decoded last; false for bytes that do not decode
-    virtual bool decode(const uint8_t* encoded, size_t size, uint8_t* data) = 0;
+    // Gives layout.size bytes; empty for bytes that do not decode. The returned bytes stay valid until the next call
+    virtual std::span<const uint8_t> decode(std::span<const uint8_t> encoded) = 0;
 };
 
 // Null for an encoding this build lacks or that cannot carry the layout's format

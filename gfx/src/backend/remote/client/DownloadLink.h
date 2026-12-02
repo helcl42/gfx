@@ -11,9 +11,7 @@
 
 #include <gfx/gfx.h>
 
-#include <cstdint>
 #include <memory>
-#include <vector>
 
 namespace gfx::backend::remote::client {
 
@@ -30,8 +28,6 @@ private:
 
     std::unique_ptr<gfx::link::Destination> m_destination;
     std::unique_ptr<codec::Decoder> m_decoder;
-    // Last decoded bytes, the delta's base
-    std::vector<uint8_t> m_bytes;
 };
 
 } // namespace gfx::backend::remote::client

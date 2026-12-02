@@ -3,7 +3,6 @@
 
 #include "Codec.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -27,10 +26,12 @@ class DeltaLz4Decoder : public Decoder {
 public:
     explicit DeltaLz4Decoder(const Layout& layout);
 
-    bool decode(const uint8_t* encoded, size_t size, uint8_t* data) override;
+    std::span<const uint8_t> decode(std::span<const uint8_t> encoded) override;
 
 private:
     std::vector<uint8_t> m_delta;
+    // What was decoded last: the next delta's base
+    std::vector<uint8_t> m_bytes;
 };
 
 } // namespace gfx::backend::remote::codec

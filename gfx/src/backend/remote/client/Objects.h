@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -196,8 +197,8 @@ struct Swapchain : Object {
     std::vector<std::unique_ptr<Object>> views;
     uint32_t imageIndex{};
     std::unique_ptr<Display> display;
-    // The frame shown last; the decoder builds each next one in it
-    std::vector<uint8_t> frame;
+    // The newest frame, the decoder's own bytes
+    std::span<const uint8_t> frame;
     uint32_t frameBytesPerRow{};
     std::unique_ptr<codec::Decoder> decoder;
     // Requests of the presents on their way, oldest first

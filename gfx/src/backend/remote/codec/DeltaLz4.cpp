@@ -25,19 +25,20 @@ std::span<const uint8_t> DeltaLz4Encoder::encode(const uint8_t* data)
 
 DeltaLz4Decoder::DeltaLz4Decoder(const Layout& layout)
     : m_delta(layout.size)
+    , m_bytes(m_delta.size())
 {
 }
 
-bool DeltaLz4Decoder::decode(const uint8_t* encoded, size_t size, uint8_t* data)
+std::span<const uint8_t> DeltaLz4Decoder::decode(std::span<const uint8_t> encoded)
 {
-    const int unpacked = LZ4_decompress_safe(reinterpret_cast<const char*>(encoded), reinterpret_cast<char*>(m_delta.data()), static_cast<int>(size), static_cast<int>(m_delta.size()));
+    const int unpacked = LZ4_decompress_safe(reinterpret_cast<const char*>(encoded.data()), reinterpret_cast<char*>(m_delta.data()), static_cast<int>(encoded.size()), static_cast<int>(m_delta.size()));
     if (unpacked != static_cast<int>(m_delta.size())) {
-        return false;
+        return {};
     }
-    for (size_t i = 0; i < m_delta.size(); ++i) {
-        data[i] ^= m_delta[i];
+    for (size_t i = 0; i < m_bytes.size(); ++i) {
+        m_bytes[i] ^= m_delta[i];
     }
-    return true;
+    return m_bytes;
 }
 
 } // namespace gfx::backend::remote::codec

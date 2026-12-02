@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace gfx::backend::remote::codec {
 
@@ -24,10 +25,10 @@ class RawDecoder : public Decoder {
 public:
     explicit RawDecoder(const Layout& layout);
 
-    bool decode(const uint8_t* encoded, size_t size, uint8_t* data) override;
+    std::span<const uint8_t> decode(std::span<const uint8_t> encoded) override;
 
 private:
-    size_t m_size;
+    std::vector<uint8_t> m_bytes;
 };
 
 } // namespace gfx::backend::remote::codec

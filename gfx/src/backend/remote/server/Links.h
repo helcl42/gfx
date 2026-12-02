@@ -19,7 +19,6 @@
 #include <deque>
 #include <memory>
 #include <unordered_map>
-#include <vector>
 
 namespace gfx::backend::remote::server {
 
@@ -58,8 +57,6 @@ private:
     struct Upload {
         std::unique_ptr<gfx::link::Destination> destination;
         std::unique_ptr<codec::Decoder> decoder;
-        // Last decoded bytes, the delta's base
-        std::vector<uint8_t> bytes;
     };
 
     void releaseDownload(uint64_t id);
