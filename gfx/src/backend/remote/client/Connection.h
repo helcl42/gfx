@@ -101,7 +101,7 @@ public:
     // Awaits the reply to request and decodes its bytes
     GfxResult receiveEncoded(uint32_t request, codec::Decoder& decoder, uint8_t* bytes);
 
-    // Whether collect would return without waiting
+    // Whether collect would return without waiting; a browser, which has no reader thread, reads what came in first
     bool arrived(uint32_t request);
     // Drops a request whose reply nobody will collect
     void forget(uint32_t request);
@@ -116,8 +116,16 @@ private:
     void send();
     uint32_t expectReply();
     bool awaitReply(uint32_t request, std::vector<uint8_t>& reply);
+
+    struct Message {
+        protocol::MessageKind kind;
+        std::vector<uint8_t> payload;
+    };
+
     // Takes the next message off the stream; false once it ends
-    bool readMessage();
+    bool readMessage(Message& outMessage);
+    // A reply goes to the call that awaits it, a log or a command's failure to the logger; false for a reply cut short
+    bool handleMessage(Message& message);
     // The reader thread's loop
     void readReplies();
     // Without a reader thread: reads until the reply arrives, or while messages wait

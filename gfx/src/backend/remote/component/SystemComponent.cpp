@@ -14,6 +14,23 @@ namespace gfx::backend::remote::component {
 
 namespace {
 
+    std::vector<std::string> copyNames(const char* const* names, uint32_t count)
+    {
+        return names ? std::vector<std::string>(names, names + count) : std::vector<std::string>();
+    }
+
+    template <typename T>
+    GfxResult enumerate(const T* items, size_t available, uint32_t* count, T* out)
+    {
+        if (!out) {
+            *count = static_cast<uint32_t>(available);
+            return GFX_RESULT_SUCCESS;
+        }
+        *count = static_cast<uint32_t>(std::min<size_t>(*count, available));
+        std::copy(items, items + *count, out);
+        return GFX_RESULT_SUCCESS;
+    }
+
     // Points the adapter's info and extension names into its description
     void describe(client::Adapter& adapter)
     {
@@ -46,7 +63,7 @@ GfxResult SystemComponent::enumerateInstanceExtensions(uint32_t* extensionCount,
     }
 
     const std::vector<const char*> names = m_facts.supportedInstanceExtensions();
-    return client::enumerate(names.data(), names.size(), extensionCount, extensionNames);
+    return enumerate(names.data(), names.size(), extensionCount, extensionNames);
 }
 
 GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descriptor, GfxInstance* outInstance) const
@@ -66,7 +83,7 @@ GfxResult SystemComponent::createInstance(const GfxInstanceDescriptor* descripto
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    instance->enabledExtensions = client::copyNames(descriptor->enabledExtensions, descriptor->enabledExtensionCount);
+    instance->enabledExtensions = copyNames(descriptor->enabledExtensions, descriptor->enabledExtensionCount);
     *outInstance = client::toHandle<GfxInstance>(instance.release());
     return GFX_RESULT_SUCCESS;
 }
@@ -162,7 +179,7 @@ GfxResult SystemComponent::adapterCreateDevice(GfxAdapter adapter, const GfxDevi
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    device->enabledExtensions = client::copyNames(descriptor->enabledExtensions, descriptor->enabledExtensionCount);
+    device->enabledExtensions = copyNames(descriptor->enabledExtensions, descriptor->enabledExtensionCount);
     *outDevice = client::toHandle<GfxDevice>(device.release());
     return GFX_RESULT_SUCCESS;
 }
@@ -206,7 +223,7 @@ GfxResult SystemComponent::adapterEnumerateQueueFamilies(GfxAdapter adapter, uin
     }
 
     const auto& families = client::toObject<client::Adapter>(adapter)->description.queueFamilies;
-    return client::enumerate(families.data(), families.size(), queueFamilyCount, queueFamilies);
+    return enumerate(families.data(), families.size(), queueFamilyCount, queueFamilies);
 }
 
 GfxResult SystemComponent::adapterGetQueueFamilySurfaceSupport(GfxAdapter adapter, uint32_t, GfxSurface surface, bool* outSupported) const
@@ -229,7 +246,7 @@ GfxResult SystemComponent::adapterEnumerateExtensions(GfxAdapter adapter, uint32
     }
 
     const auto& names = client::toObject<client::Adapter>(adapter)->extensionNames;
-    return client::enumerate(names.data(), names.size(), extensionCount, extensionNames);
+    return enumerate(names.data(), names.size(), extensionCount, extensionNames);
 }
 
 // Device functions
@@ -344,7 +361,7 @@ GfxResult SystemComponent::queueSubmit(GfxQueue queue, const GfxSubmitDescriptor
         return validationResult;
     }
 
-    const GfxResult result = client::send<protocol::Command::QueueSubmit>(queue, submitDescriptor);
+    const GfxResult result = client::post<protocol::Command::QueueSubmit>(queue, submitDescriptor);
     client::toObject(queue)->connection.flush();
     return result;
 }
@@ -377,7 +394,7 @@ GfxResult SystemComponent::queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, ui
         return validationResult;
     }
 
-    return client::send<protocol::Command::QueueWriteBuffer>(queue, buffer, offset, protocol::Bytes{ data, size });
+    return client::post<protocol::Command::QueueWriteBuffer>(queue, buffer, offset, protocol::Bytes{ data, size });
 }
 
 GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize) const
@@ -387,7 +404,7 @@ GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextu
         return validationResult;
     }
 
-    return client::send<protocol::Command::QueueWriteTexture>(queue, descriptor, protocol::Bytes{ data, dataSize });
+    return client::post<protocol::Command::QueueWriteTexture>(queue, descriptor, protocol::Bytes{ data, dataSize });
 }
 
 GfxResult SystemComponent::queueWaitIdle(GfxQueue queue) const

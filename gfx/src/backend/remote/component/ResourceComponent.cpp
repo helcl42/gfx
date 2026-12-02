@@ -105,7 +105,7 @@ GfxResult ResourceComponent::bufferUnmap(GfxBuffer buffer) const
     // A read mapping goes back empty, as on WebGPU its writes do not reach the buffer
     const bool readOnly = (object->info.usage & GFX_BUFFER_USAGE_MAP_READ) && !(object->info.usage & GFX_BUFFER_USAGE_MAP_WRITE);
     const uint64_t size = readOnly ? 0 : object->mapping.size();
-    const GfxResult result = client::send<protocol::Command::BufferUnmap>(object->connection, object->id, protocol::Bytes{ object->mapping.data(), size });
+    const GfxResult result = client::post<protocol::Command::BufferUnmap>(object->connection, object->id, protocol::Bytes{ object->mapping.data(), size });
     object->mapped = false;
     object->mapping.clear();
     return result;
@@ -124,7 +124,7 @@ GfxResult ResourceComponent::bufferFlushMappedRange(GfxBuffer buffer, uint64_t o
     if (offset < object->mappingOffset || offset > end || length > end - offset) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return client::send<protocol::Command::BufferFlushMappedRange>(object->connection, object->id, offset, protocol::Bytes{ object->mapping.data() + (offset - object->mappingOffset), length });
+    return client::post<protocol::Command::BufferFlushMappedRange>(object->connection, object->id, offset, protocol::Bytes{ object->mapping.data() + (offset - object->mappingOffset), length });
 }
 
 GfxResult ResourceComponent::bufferInvalidateMappedRange(GfxBuffer buffer, uint64_t offset, uint64_t size) const
