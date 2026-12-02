@@ -28,7 +28,8 @@ class Links {
 public:
     Links(ObjectTable& objects, Connection& connection, Answer& answer);
 
-    void create(uint64_t deviceId, uint64_t id, bool download, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step);
+    void createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step);
+    void createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step);
     void destroy(uint64_t id);
     void download(uint64_t id, gfx::link::Semaphores waits);
     GfxResult upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded);
@@ -46,27 +47,31 @@ private:
         uint32_t readback;
     };
 
-    struct LinkSide {
+    struct Download {
         std::unique_ptr<gfx::link::Source> source;
         std::unique_ptr<codec::Encoder> encoder;
         uint32_t readbackCount;
         // Oldest first
         std::deque<PendingRead> reads;
+    };
 
+    struct Upload {
         std::unique_ptr<gfx::link::Destination> destination;
         std::unique_ptr<codec::Decoder> decoder;
         // Last decoded bytes, the delta's base
         std::vector<uint8_t> bytes;
     };
 
-    void release(uint64_t id);
-    // Replies to the link's oldest read
-    void finishRead(LinkSide& link, GfxResult result);
+    void releaseDownload(uint64_t id);
+    void releaseUpload(uint64_t id);
+    // Replies to the download's oldest read
+    void finishRead(Download& link, GfxResult result);
 
     ObjectTable& m_objects;
     Connection& m_connection;
     Answer& m_answer;
-    std::unordered_map<uint64_t, LinkSide> m_links;
+    std::unordered_map<uint64_t, Download> m_downloads;
+    std::unordered_map<uint64_t, Upload> m_uploads;
 };
 
 } // namespace gfx::backend::remote::server

@@ -6,7 +6,8 @@
 #include "util/Utils.h"
 
 #ifdef GFX_ENABLE_REMOTE
-#include "backend/remote/client/Link.h"
+#include "backend/remote/client/DownloadLink.h"
+#include "backend/remote/client/UploadLink.h"
 #endif
 #ifdef GFX_REMOTE_SERVER
 #include "backend/remote/server/Service.h"
@@ -124,8 +125,10 @@ GfxResult createDeviceLink(const Descriptor* descriptor, GfxDeviceLink* outLink)
     std::unique_ptr<gfx::link::Link> link;
 #ifdef GFX_ENABLE_REMOTE
     // Remote <-> local links go through the remote backend
-    if ((source == GFX_BACKEND_REMOTE) != (destination == GFX_BACKEND_REMOTE)) {
-        result = gfx::backend::remote::client::Link::create(info, source == GFX_BACKEND_REMOTE, link);
+    if (source == GFX_BACKEND_REMOTE && destination != GFX_BACKEND_REMOTE) {
+        result = gfx::backend::remote::client::DownloadLink::create(info, link);
+    } else if (source != GFX_BACKEND_REMOTE && destination == GFX_BACKEND_REMOTE) {
+        result = gfx::backend::remote::client::UploadLink::create(info, link);
     } else {
         result = gfx::link::HostLink::create(info, link);
     }

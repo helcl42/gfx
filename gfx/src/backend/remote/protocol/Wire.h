@@ -132,7 +132,8 @@ enum class Command : uint16_t {
     DeviceCreateQuerySet,
     QuerySetDestroy,
 
-    DeviceCreateLink,
+    DeviceCreateDownloadLink,
+    DeviceCreateUploadLink,
     DeviceLinkDestroy,
     DeviceLinkDownload,
     DeviceLinkUpload,
@@ -185,7 +186,7 @@ inline auto fields(LogHeader& v) { return std::tie(v.level); }
 inline constexpr uint32_t PRESENTS_IN_FLIGHT = 2;
 
 // Raised when the protocol changes in a way the struct fields do not show
-inline constexpr uint32_t PROTOCOL_VERSION = 7;
+inline constexpr uint32_t PROTOCOL_VERSION = 8;
 
 // CommandHeader and MessageHeader on the wire
 inline constexpr size_t COMMAND_HEADER_SIZE = sizeof(uint32_t) + sizeof(Command) + sizeof(uint32_t);
