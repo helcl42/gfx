@@ -31,27 +31,6 @@ namespace {
         return GFX_RESULT_SUCCESS;
     }
 
-    // Points the adapter's info and extension names into its description
-    void describe(client::Adapter& adapter)
-    {
-        protocol::AdapterDescription& description = adapter.description;
-        adapter.info = {
-            .name = description.name.c_str(),
-            .driverDescription = description.driverDescription.c_str(),
-            .vendorID = description.vendorID,
-            .deviceID = description.deviceID,
-            .adapterType = description.adapterType,
-            .backend = description.backend,
-        };
-        // Every adapter presents here, in the local window
-        if (std::find(description.extensions.begin(), description.extensions.end(), GFX_DEVICE_EXTENSION_SWAPCHAIN) == description.extensions.end()) {
-            description.extensions.push_back(GFX_DEVICE_EXTENSION_SWAPCHAIN);
-        }
-        for (const std::string& extension : description.extensions) {
-            adapter.extensionNames.push_back(extension.c_str());
-        }
-    }
-
 } // namespace
 
 // Global functions
@@ -120,12 +99,13 @@ GfxResult SystemComponent::instanceRequestAdapter(GfxInstance instance, const Gf
     }
 
     auto* object = client::toObject<client::Instance>(instance);
-    auto adapter = std::make_unique<client::Adapter>(object->connection);
-    const GfxResult result = client::call<protocol::Command::InstanceRequestAdapter>(object->connection, object->id, adapter->id, descriptor, &adapter->description);
+    const uint64_t id = client::Connection::newId();
+    protocol::AdapterDescription description;
+    const GfxResult result = client::call<protocol::Command::InstanceRequestAdapter>(object->connection, object->id, id, descriptor, &description);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    describe(*adapter);
+    auto adapter = std::make_unique<client::Adapter>(object->connection, id, std::move(description));
     *outAdapter = client::toHandle<GfxAdapter>(adapter.get());
     object->adapters.push_back(std::move(adapter));
     return GFX_RESULT_SUCCESS;
@@ -139,11 +119,9 @@ GfxResult SystemComponent::instanceEnumerateAdapters(GfxInstance instance, uint3
     }
 
     auto* object = client::toObject<client::Instance>(instance);
-    std::vector<std::unique_ptr<client::Adapter>> created;
     std::vector<uint64_t> ids;
     for (uint32_t i = 0; adapters && i < *adapterCount; ++i) {
-        created.push_back(std::make_unique<client::Adapter>(object->connection));
-        ids.push_back(created.back()->id);
+        ids.push_back(client::Connection::newId());
     }
     uint32_t count = 0;
     std::vector<protocol::AdapterDescription> descriptions;
@@ -155,12 +133,11 @@ GfxResult SystemComponent::instanceEnumerateAdapters(GfxInstance instance, uint3
         *adapterCount = count;
         return GFX_RESULT_SUCCESS;
     }
-    *adapterCount = static_cast<uint32_t>(std::min(descriptions.size(), created.size()));
+    *adapterCount = static_cast<uint32_t>(std::min(descriptions.size(), ids.size()));
     for (uint32_t i = 0; i < *adapterCount; ++i) {
-        created[i]->description = std::move(descriptions[i]);
-        describe(*created[i]);
-        adapters[i] = client::toHandle<GfxAdapter>(created[i].get());
-        object->adapters.push_back(std::move(created[i]));
+        auto adapter = std::make_unique<client::Adapter>(object->connection, ids[i], std::move(descriptions[i]));
+        adapters[i] = client::toHandle<GfxAdapter>(adapter.get());
+        object->adapters.push_back(std::move(adapter));
     }
     return GFX_RESULT_SUCCESS;
 }

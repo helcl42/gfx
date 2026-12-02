@@ -20,6 +20,7 @@
 #include <deque>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gfx::backend::remote::client {
@@ -27,8 +28,12 @@ namespace gfx::backend::remote::client {
 // What a handle points to on the client: the server knows the object by its id
 struct Object {
     explicit Object(Connection& connection)
+        : Object(connection, Connection::newId())
+    {
+    }
+    Object(Connection& connection, uint64_t id)
         : connection(connection)
-        , id(Connection::newId())
+        , id(id)
     {
     }
     virtual ~Object() = default;
@@ -56,9 +61,29 @@ uint64_t objectId(H handle)
 }
 
 struct Adapter : Object {
-    using Object::Object;
+    // Points the info and extension names into the server's description
+    Adapter(Connection& connection, uint64_t id, protocol::AdapterDescription served)
+        : Object(connection, id)
+        , description(std::move(served))
+    {
+        info = {
+            .name = description.name.c_str(),
+            .driverDescription = description.driverDescription.c_str(),
+            .vendorID = description.vendorID,
+            .deviceID = description.deviceID,
+            .adapterType = description.adapterType,
+            .backend = description.backend,
+        };
+        // Every adapter presents here, in the local window
+        if (!common::containsString(description.extensions, GFX_DEVICE_EXTENSION_SWAPCHAIN)) {
+            description.extensions.push_back(GFX_DEVICE_EXTENSION_SWAPCHAIN);
+        }
+        for (const std::string& extension : description.extensions) {
+            extensionNames.push_back(extension.c_str());
+        }
+    }
 
-    protocol::AdapterDescription description{};
+    protocol::AdapterDescription description;
     // Point into the description
     GfxAdapterInfo info{};
     std::vector<const char*> extensionNames;
