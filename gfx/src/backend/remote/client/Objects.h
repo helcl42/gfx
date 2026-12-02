@@ -1,6 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_CLIENT_OBJECTS_H
 #define GFX_BACKEND_REMOTE_CLIENT_OBJECTS_H
 
+#include "Client.h"
 #include "Connection.h"
 #include "Presenter.h"
 
@@ -63,13 +64,13 @@ struct Adapter : Object {
 };
 
 struct Instance : Object {
-    explicit Instance(std::unique_ptr<Connection> owned)
-        : Object(*owned)
-        , ownedConnection(std::move(owned))
+    explicit Instance(std::unique_ptr<Client> owned)
+        : Object(owned->connection())
+        , client(std::move(owned))
     {
     }
 
-    std::unique_ptr<Connection> ownedConnection;
+    std::unique_ptr<Client> client;
     std::vector<std::string> enabledExtensions;
     std::vector<std::unique_ptr<Adapter>> adapters;
     std::unique_ptr<Presenter> presenter;

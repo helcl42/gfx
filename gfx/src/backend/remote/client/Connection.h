@@ -30,8 +30,7 @@ struct Traffic {
 // thread hands over (in a browser, without threads, the call reads it itself)
 class Connection {
 public:
-    // serverThread serves the other end in this process and is joined once the stream closes; empty for a remote server
-    Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, std::thread serverThread, bool synchronous);
+    Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, bool synchronous);
     ~Connection();
 
     // The backend the server runs the calls on
@@ -130,7 +129,6 @@ private:
     std::unique_ptr<transport::Transport> m_transport;
     const GfxBackend m_serverBackend;
     const codec::Encoding m_frameEncoding;
-    std::thread m_server;
     const bool m_synchronous;
 
     std::mutex m_sendMutex;
