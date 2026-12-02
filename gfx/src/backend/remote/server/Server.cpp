@@ -188,8 +188,11 @@ bool Server::dispatch(protocol::Command command, protocol::Reader& reader)
     case protocol::Command::SemaphoreWait:
         serve<protocol::Command::SemaphoreWait>(reader, std::bind_front(&Waits::waitSemaphore, &m_waits));
         return true;
-    case protocol::Command::DeviceCreateLink:
-        serve<protocol::Command::DeviceCreateLink>(reader, std::bind_front(&Links::create, &m_links));
+    case protocol::Command::DeviceCreateDownloadLink:
+        serve<protocol::Command::DeviceCreateDownloadLink>(reader, std::bind_front(&Links::createDownload, &m_links));
+        return true;
+    case protocol::Command::DeviceCreateUploadLink:
+        serve<protocol::Command::DeviceCreateUploadLink>(reader, std::bind_front(&Links::createUpload, &m_links));
         return true;
     case protocol::Command::DeviceLinkDestroy:
         serve<protocol::Command::DeviceLinkDestroy>(reader, std::bind_front(&Links::destroy, &m_links));
