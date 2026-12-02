@@ -561,6 +561,7 @@ if(BUILD_REMOTE_BACKEND)
     endif()
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
+        gfx/src/backend/remote/client/Client.cpp
         gfx/src/backend/remote/client/Connection.cpp
         gfx/src/backend/remote/client/Link.cpp
         gfx/src/backend/remote/client/Presenter.cpp
