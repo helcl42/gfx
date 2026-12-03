@@ -1,6 +1,7 @@
 #include "util/Utils.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <numeric>
 
@@ -227,6 +228,21 @@ uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect)
     }
 }
 
+namespace {
+
+    // UINT64_MAX when the result does not fit
+    uint64_t saturatingMultiply(uint64_t a, uint64_t b)
+    {
+        return a != 0 && b > UINT64_MAX / a ? UINT64_MAX : a * b;
+    }
+
+    uint64_t saturatingAdd(uint64_t a, uint64_t b)
+    {
+        return b > UINT64_MAX - a ? UINT64_MAX : a + b;
+    }
+
+} // namespace
+
 uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D, GfxExtent3D extent, uint32_t mipLevelCount, uint32_t bytesPerRow, uint32_t rowsPerImage)
 {
     if (extent.width == 0 || extent.height == 0 || extent.depth == 0) {
@@ -246,8 +262,10 @@ uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D,
         const uint64_t packedBytesPerRow = (halve(extent.width) + blockWidth - 1) / blockWidth * texelSize;
         const uint64_t rowPitch = getCopyRowPitch(format, aspect, static_cast<uint32_t>(halve(extent.width)), bytesPerRow);
         const uint64_t imageRows = rowsPerImage != 0 ? rowsPerImage : rows;
-        size = levelOffset + rowPitch * imageRows * (images - 1) + rowPitch * (rows - 1) + packedBytesPerRow;
-        levelOffset += rowPitch * imageRows * images;
+        const uint64_t imageBytes = saturatingMultiply(rowPitch, imageRows);
+        const uint64_t lastImageBytes = saturatingAdd(saturatingMultiply(rowPitch, rows - 1), packedBytesPerRow);
+        size = saturatingAdd(saturatingAdd(levelOffset, saturatingMultiply(imageBytes, images - 1)), lastImageBytes);
+        levelOffset = saturatingAdd(levelOffset, saturatingMultiply(imageBytes, images));
     }
     return size;
 }

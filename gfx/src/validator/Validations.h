@@ -62,11 +62,11 @@ GfxResult validateTextureCreateView(const Facts& facts, GfxTexture texture, cons
 GfxResult validateQueueGetInfo(GfxQueue queue, GfxQueueInfo* outInfo);
 GfxResult validateQueueGetNativeHandle(GfxQueue queue, void** outHandle);
 GfxResult validateQueueSubmit(const Facts& facts, GfxQueue queue, const GfxSubmitDescriptor* submitDescriptor);
-GfxResult validateQueueWriteBuffer(const Facts& facts, GfxQueue queue, GfxBuffer buffer, const void* data);
-GfxResult validateQueueWriteTexture(const Facts& facts, GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data);
+GfxResult validateQueueWriteBuffer(const Facts& facts, GfxQueue queue, GfxBuffer buffer, uint64_t offset, const void* data, uint64_t size);
+GfxResult validateQueueWriteTexture(const Facts& facts, GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize);
 GfxResult validateCommandEncoderBeginRenderPass(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxRenderPassBeginDescriptor* beginDescriptor, GfxRenderPassEncoder* outRenderPass);
 GfxResult validateCommandEncoderBeginComputePass(GfxCommandEncoder commandEncoder, const GfxComputePassBeginDescriptor* beginDescriptor, GfxComputePassEncoder* outComputePass);
-GfxResult validateCommandEncoderCopyBufferToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor);
+GfxResult validateCommandEncoderCopyBufferToBuffer(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor);
 GfxResult validateCommandEncoderCopyBufferToTexture(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyBufferToTextureDescriptor* descriptor);
 GfxResult validateCommandEncoderCopyTextureToBuffer(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyTextureToBufferDescriptor* descriptor);
 GfxResult validateCommandEncoderCopyTextureToTexture(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyTextureToTextureDescriptor* descriptor);
