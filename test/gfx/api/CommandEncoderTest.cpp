@@ -393,6 +393,40 @@ TEST_P(GfxCommandEncoderTest, EncoderLifecycleRecordSubmitReuse)
     gfxBufferDestroy(dstBuffer);
 }
 
+// A buffer copy stays within both buffers; GFX_WHOLE_SIZE takes the rest of the source
+TEST_P(GfxCommandEncoderTest, CopyBufferToBufferRejectsRangesPastEitherBuffer)
+{
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = 256;
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST);
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer source = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &source), GFX_RESULT_SUCCESS);
+    bufferDesc.size = 128;
+    GfxBuffer destination = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &destination), GFX_RESULT_SUCCESS);
+
+    // One encoder per copy: copies recorded together would race on the destination
+    const auto expectCopy = [&](uint64_t sourceOffset, uint64_t destinationOffset, uint64_t size, GfxResult expected) {
+        GfxCommandEncoderDescriptor encoderDesc = {};
+        GfxCommandEncoder encoder = nullptr;
+        ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+        const GfxCopyBufferToBufferDescriptor copy = { source, sourceOffset, destination, destinationOffset, size };
+        EXPECT_EQ(gfxCommandEncoderCopyBufferToBuffer(encoder, &copy), expected) << sourceOffset << " " << destinationOffset << " " << size;
+        gfxCommandEncoderDestroy(encoder);
+    };
+    expectCopy(128, 0, 128, GFX_RESULT_SUCCESS);
+    expectCopy(132, 0, 128, GFX_RESULT_ERROR_INVALID_ARGUMENT); // past the source
+    expectCopy(0, 4, 128, GFX_RESULT_ERROR_INVALID_ARGUMENT); // past the destination
+    expectCopy(UINT64_MAX - 3, 0, 8, GFX_RESULT_ERROR_INVALID_ARGUMENT); // the end wraps around
+    expectCopy(128, 0, GFX_WHOLE_SIZE, GFX_RESULT_SUCCESS);
+    expectCopy(0, 0, GFX_WHOLE_SIZE, GFX_RESULT_ERROR_INVALID_ARGUMENT); // 256 bytes into 128
+    expectCopy(256, 0, GFX_WHOLE_SIZE, GFX_RESULT_ERROR_INVALID_ARGUMENT); // nothing left
+
+    gfxBufferDestroy(destination);
+    gfxBufferDestroy(source);
+}
+
 TEST_P(GfxCommandEncoderTest, CopyBufferToTextureWithNullEncoder)
 {
     GfxCopyBufferToTextureDescriptor copyDesc = {};
@@ -806,6 +840,91 @@ TEST_P(GfxCommandEncoderTest, CopiesRejectInvalidMipLevels)
     gfxTextureDestroy(source);
 }
 
+// A buffer<->texture copy stays within its level, layers and buffer; a given row pitch holds a row, an image height an image
+TEST_P(GfxCommandEncoderTest, BufferTextureCopiesRejectRangesPastEitherEnd)
+{
+    GfxTextureDescriptor textureDesc = {};
+    textureDesc.type = GFX_TEXTURE_TYPE_2D;
+    textureDesc.size = { 128, 64, 1 }; // 512-byte rows
+    textureDesc.arrayLayerCount = 5;
+    textureDesc.mipLevelCount = 2;
+    textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+    textureDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    textureDesc.usage = GFX_FLAGS(GFX_TEXTURE_USAGE_COPY_SRC | GFX_TEXTURE_USAGE_COPY_DST);
+    GfxTexture texture = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &texture), GFX_RESULT_SUCCESS);
+
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = 512 * 64 * 2; // two layers
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST);
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer buffer = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
+
+    struct Case {
+        const char* name;
+        GfxOrigin3D origin;
+        GfxExtent3D extent;
+        uint32_t mipLevel;
+        uint32_t arrayLayer;
+        uint64_t bufferOffset;
+        uint32_t bytesPerRow;
+        uint32_t rowsPerImage;
+        GfxResult expected;
+    };
+    const Case cases[] = {
+        { "two layers", { 0, 0, 0 }, { 128, 64, 2 }, 0, 0, 0, 0, 0, GFX_RESULT_SUCCESS },
+        { "the last layer, at the buffer's end", { 0, 0, 0 }, { 128, 64, 1 }, 0, 4, 512 * 64, 0, 0, GFX_RESULT_SUCCESS },
+        { "level 1's bottom-right quarter", { 32, 16, 0 }, { 32, 16, 1 }, 1, 0, 0, 0, 0, GFX_RESULT_SUCCESS },
+        { "past the right edge", { 1, 0, 0 }, { 128, 64, 1 }, 0, 0, 0, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "past level 1's bottom edge", { 0, 16, 0 }, { 64, 17, 1 }, 1, 0, 0, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "past the last layer", { 0, 0, 0 }, { 128, 64, 2 }, 0, 4, 0, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "past the buffer's end", { 0, 0, 0 }, { 128, 64, 2 }, 0, 0, 512, 0, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "a row pitch shorter than a row", { 0, 0, 0 }, { 128, 64, 1 }, 0, 0, 0, 256, 0, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "an image height shorter than an image", { 0, 0, 0 }, { 128, 64, 2 }, 0, 0, 0, 0, 32, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "an image stride that wraps around", { 0, 0, 0 }, { 128, 1, 5 }, 0, 0, 0, 1u << 31, 1u << 31, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+    };
+    for (const Case& c : cases) {
+        // One encoder per pair: pairs recorded together would race on the shared buffer
+        GfxCommandEncoderDescriptor encoderDesc = {};
+        GfxCommandEncoder encoder = nullptr;
+        ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+
+        GfxCopyBufferToTextureDescriptor upload = {};
+        upload.source = buffer;
+        upload.sourceOffset = c.bufferOffset;
+        upload.bytesPerRow = c.bytesPerRow;
+        upload.rowsPerImage = c.rowsPerImage;
+        upload.destination = texture;
+        upload.origin = c.origin;
+        upload.extent = c.extent;
+        upload.mipLevel = c.mipLevel;
+        upload.mipLevelCount = 1;
+        upload.arrayLayer = c.arrayLayer;
+        upload.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        EXPECT_EQ(gfxCommandEncoderCopyBufferToTexture(encoder, &upload), c.expected) << c.name;
+
+        GfxCopyTextureToBufferDescriptor readback = {};
+        readback.source = texture;
+        readback.origin = c.origin;
+        readback.mipLevel = c.mipLevel;
+        readback.mipLevelCount = 1;
+        readback.arrayLayer = c.arrayLayer;
+        readback.destination = buffer;
+        readback.destinationOffset = c.bufferOffset;
+        readback.bytesPerRow = c.bytesPerRow;
+        readback.rowsPerImage = c.rowsPerImage;
+        readback.extent = c.extent;
+        readback.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        EXPECT_EQ(gfxCommandEncoderCopyTextureToBuffer(encoder, &readback), c.expected) << c.name;
+
+        gfxCommandEncoderDestroy(encoder);
+    }
+
+    gfxBufferDestroy(buffer);
+    gfxTextureDestroy(texture);
+}
+
 // Depth goes through a buffer only where WebGPU allows it, on every backend; stencil always does
 TEST_P(GfxCommandEncoderTest, BufferCopiesTakePortableDepthAspects)
 {
@@ -1108,6 +1227,75 @@ TEST_P(GfxCommandEncoderTest, CopyTextureToTextureWithNullDescriptor)
     EXPECT_EQ(result, GFX_RESULT_ERROR_INVALID_ARGUMENT);
 
     gfxCommandEncoderDestroy(encoder);
+}
+
+// A texture copy stays within both textures' levels and layers, or a 3D texture's slices
+TEST_P(GfxCommandEncoderTest, CopyTextureToTextureRejectsRegionsPastEitherTexture)
+{
+    GfxTextureDescriptor textureDesc = {};
+    textureDesc.type = GFX_TEXTURE_TYPE_2D;
+    textureDesc.size = { 64, 64, 1 };
+    textureDesc.arrayLayerCount = 2;
+    textureDesc.mipLevelCount = 1;
+    textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+    textureDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    textureDesc.usage = GFX_FLAGS(GFX_TEXTURE_USAGE_COPY_SRC | GFX_TEXTURE_USAGE_COPY_DST);
+    GfxTexture layers = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &layers), GFX_RESULT_SUCCESS);
+    textureDesc.size = { 32, 32, 1 };
+    textureDesc.arrayLayerCount = 1;
+    GfxTexture small = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &small), GFX_RESULT_SUCCESS);
+    textureDesc.type = GFX_TEXTURE_TYPE_3D;
+    textureDesc.size = { 8, 8, 8 };
+    GfxTexture volume = nullptr;
+    GfxTexture otherVolume = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &volume), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &otherVolume), GFX_RESULT_SUCCESS);
+
+    struct Case {
+        const char* name;
+        GfxTexture source;
+        GfxOrigin3D sourceOrigin;
+        uint32_t sourceArrayLayer;
+        GfxTexture destination;
+        GfxOrigin3D destinationOrigin;
+        uint32_t destinationArrayLayer;
+        GfxExtent3D extent;
+        GfxResult expected;
+    };
+    const Case cases[] = {
+        { "the second layer's corner", layers, { 32, 32, 0 }, 1, small, { 0, 0, 0 }, 0, { 32, 32, 1 }, GFX_RESULT_SUCCESS },
+        { "past the source's right edge", layers, { 33, 32, 0 }, 1, small, { 0, 0, 0 }, 0, { 32, 32, 1 }, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "past the destination's bottom edge", layers, { 0, 0, 0 }, 0, small, { 0, 1, 0 }, 0, { 32, 32, 1 }, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "past the source's last layer", layers, { 0, 0, 0 }, 2, small, { 0, 0, 0 }, 0, { 32, 32, 1 }, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "past the destination's only layer", layers, { 0, 0, 0 }, 0, small, { 0, 0, 0 }, 1, { 32, 32, 1 }, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+        { "a volume's back half", volume, { 0, 0, 4 }, 0, otherVolume, { 0, 0, 0 }, 0, { 8, 8, 4 }, GFX_RESULT_SUCCESS },
+        { "past a volume's last slice", volume, { 0, 0, 5 }, 0, otherVolume, { 0, 0, 0 }, 0, { 8, 8, 4 }, GFX_RESULT_ERROR_INVALID_ARGUMENT },
+    };
+    for (const Case& c : cases) {
+        GfxCommandEncoderDescriptor encoderDesc = {};
+        GfxCommandEncoder encoder = nullptr;
+        ASSERT_EQ(gfxDeviceCreateCommandEncoder(device, &encoderDesc, &encoder), GFX_RESULT_SUCCESS);
+        GfxCopyTextureToTextureDescriptor copy = {};
+        copy.source = c.source;
+        copy.sourceOrigin = c.sourceOrigin;
+        copy.sourceArrayLayer = c.sourceArrayLayer;
+        copy.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+        copy.destination = c.destination;
+        copy.destinationOrigin = c.destinationOrigin;
+        copy.destinationArrayLayer = c.destinationArrayLayer;
+        copy.destinationFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_DST;
+        copy.extent = c.extent;
+        copy.mipLevelCount = 1;
+        EXPECT_EQ(gfxCommandEncoderCopyTextureToTexture(encoder, &copy), c.expected) << c.name;
+        gfxCommandEncoderDestroy(encoder);
+    }
+
+    gfxTextureDestroy(otherVolume);
+    gfxTextureDestroy(volume);
+    gfxTextureDestroy(small);
+    gfxTextureDestroy(layers);
 }
 
 TEST_P(GfxCommandEncoderTest, BlitTextureToTextureWithNullEncoder)
