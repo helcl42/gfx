@@ -25,7 +25,7 @@ GfxResult DownloadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    // The server reads with its step, into a staging buffer of its own
+    // The server reads the region into its own staging buffer
     result = post<protocol::Command::DeviceCreateDownloadLink>(link->m_connection, device->id, link->m_id, info.source.queue, encoding, layout, info.transfersInFlight, info.plan.read);
     if (result != GFX_RESULT_SUCCESS) {
         return result;

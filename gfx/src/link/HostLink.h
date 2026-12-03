@@ -19,12 +19,12 @@ public:
     GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) override;
 
 private:
-    explicit HostLink(const ReadStep& read);
+    explicit HostLink(const Region& read);
 
     // Once the readback's read finishes, writes its bytes to the destination
     GfxResult write(uint32_t readback, const GfxDeviceLinkTransferDescriptor& descriptor);
 
-    const ReadStep m_read;
+    const Region m_read;
     std::unique_ptr<Source> m_source;
     std::unique_ptr<Destination> m_destination;
 };

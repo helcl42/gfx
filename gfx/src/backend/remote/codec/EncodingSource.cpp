@@ -19,9 +19,9 @@ GfxResult EncodingSource::create(const gfx::link::Side& side, Encoding encoding,
     return GFX_RESULT_SUCCESS;
 }
 
-GfxResult EncodingSource::read(const gfx::link::ReadStep& step, const gfx::link::Semaphores& waits, uint32_t& outReadback)
+GfxResult EncodingSource::read(const gfx::link::Region& region, const gfx::link::Semaphores& waits, uint32_t& outReadback)
 {
-    return m_source->read(step, waits, outReadback);
+    return m_source->read(region, waits, outReadback);
 }
 
 GfxFence EncodingSource::fence(uint32_t readback) const

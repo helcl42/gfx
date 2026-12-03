@@ -356,12 +356,11 @@ struct Signature<Command::DeviceCreateQuerySet> : Creates<gfxDeviceCreateQuerySe
 template <>
 struct Signature<Command::QuerySetDestroy> : Destroys<GfxQuerySet> {};
 
-// The server's queue, the encoding, the size, the transfers in flight and the server's step: reading a download's source,
-// writing an upload's destination
+// The server's queue, encoding, size, transfers in flight and the region it reads or writes
 template <>
-struct Signature<Command::DeviceCreateDownloadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::ReadStep> {};
+struct Signature<Command::DeviceCreateDownloadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::Region> {};
 template <>
-struct Signature<Command::DeviceCreateUploadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::WriteStep> {};
+struct Signature<Command::DeviceCreateUploadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::Region> {};
 template <>
 struct Signature<Command::DeviceLinkDestroy> : Carries<uint64_t> {};
 // The semaphores the read waits for; the reply carries the encoded bytes
