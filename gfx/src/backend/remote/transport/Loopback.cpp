@@ -45,7 +45,24 @@ namespace {
         bool readable(std::chrono::milliseconds timeout)
         {
             std::unique_lock lock(m_mutex);
-            return m_ready.wait_for(lock, timeout, [&] { return m_closed || m_bytes.size() > m_offset; });
+            const auto arrived = [&] { return m_closed || m_bytes.size() > m_offset; };
+            const auto ended = [&] { return m_woken || arrived(); };
+            if (timeout == NO_TIMEOUT) {
+                m_ready.wait(lock, ended);
+            } else {
+                m_ready.wait_for(lock, timeout, ended);
+            }
+            m_woken = false;
+            return arrived();
+        }
+
+        void wake()
+        {
+            {
+                std::scoped_lock lock(m_mutex);
+                m_woken = true;
+            }
+            m_ready.notify_all();
         }
 
         void close()
@@ -63,6 +80,7 @@ namespace {
         std::vector<uint8_t> m_bytes;
         size_t m_offset{};
         bool m_closed{};
+        bool m_woken{};
     };
 
     class LoopbackTransport : public Transport {
@@ -91,6 +109,11 @@ namespace {
         bool readable(std::chrono::milliseconds timeout) override
         {
             return m_incoming->readable(timeout);
+        }
+
+        void wake() override
+        {
+            m_incoming->wake();
         }
 
         void close() override

@@ -8,6 +8,7 @@
 #include "ObjectTable.h"
 #include "Swapchains.h"
 #include "Waits.h"
+#include "Watcher.h"
 
 #include "../protocol/Serialization.h"
 #include "../protocol/Signatures.h"
@@ -16,7 +17,6 @@
 
 #include <gfx/gfx.h>
 
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -51,11 +51,8 @@ private:
     GfxResult getQueueByIndex(uint64_t deviceId, uint64_t id, uint32_t queueFamilyIndex, uint32_t queueIndex, GfxQueueInfo* outInfo);
     GfxResult keepQueue(uint64_t deviceId, uint64_t id, GfxQueue queue, GfxQueueInfo* outInfo);
 
-    // Whether a wait, a present or a link read is still to be answered
-    bool pending() const;
-    void pollPending();
-    // Up to timeout; a link read's client waits for its image, sending nothing, so the read's GPU work ends the wait
-    void waitForReadOrClient(std::chrono::milliseconds timeout);
+    // Answers the waits, presents and link reads that ended
+    void answerEnded();
     // Releases what a client that disconnected left behind
     void releaseLeftovers();
 
@@ -69,11 +66,12 @@ private:
     ObjectTable m_objects;
     protocol::Arena m_arena;
     Answer m_answer;
+    // Declared before what uses it, so it outlives them
+    Watcher m_watcher;
     Waits m_waits;
     Mappings m_mappings;
     Swapchains m_swapchains;
     Links m_links;
-    std::chrono::steady_clock::time_point m_polled;
     std::vector<uint64_t> m_deviceIds;
 };
 

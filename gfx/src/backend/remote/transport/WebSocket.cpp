@@ -191,6 +191,11 @@ namespace {
             return !m_payload.empty() || m_stream->readable(timeout);
         }
 
+        void wake() override
+        {
+            m_stream->wake();
+        }
+
         // Skips the close frame while a send is under way, as one stuck on a peer that stopped reading holds the lock
         // for minutes; closing the stream ends it
         void close() override

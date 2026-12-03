@@ -31,10 +31,11 @@ Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend,
     , m_backend(backend)
     , m_token(std::move(token))
     , m_answer(m_connection)
-    , m_waits(m_objects, m_connection, m_answer)
+    , m_watcher([this] { m_connection.wake(); })
+    , m_waits(m_objects, m_connection, m_answer, m_watcher)
     , m_mappings(m_objects)
-    , m_swapchains(m_objects, m_connection, m_answer)
-    , m_links(m_objects, m_connection, m_answer)
+    , m_swapchains(m_objects, m_connection, m_answer, m_watcher)
+    , m_links(m_objects, m_connection, m_answer, m_watcher)
 {
 }
 
@@ -57,17 +58,11 @@ void Server::run()
         logRemote("loading the backend", GFX_RESULT_ERROR_BACKEND_NOT_LOADED);
     }
 
-    constexpr std::chrono::milliseconds POLL_INTERVAL{ 1 };
     for (;;) {
-        if (pending()) {
-            if (std::chrono::steady_clock::now() - m_polled >= POLL_INTERVAL) {
-                pollPending();
-            }
-            if (pending() && !m_connection.readable(std::chrono::milliseconds(0))) {
-                waitForReadOrClient(POLL_INTERVAL);
-                pollPending();
-                continue;
-            }
+        answerEnded();
+        // Also woken when a watch ends
+        if (!m_connection.waitForCommand()) {
+            continue;
         }
 
         protocol::Command command{};
@@ -98,26 +93,11 @@ void Server::forwardLog(GfxLogLevel level, const char* message, void* userData)
     static_cast<Server*>(userData)->m_connection.sendLog(level, message);
 }
 
-bool Server::pending() const
+void Server::answerEnded()
 {
-    return m_waits.pending() || m_swapchains.pending() || m_links.pending();
-}
-
-void Server::pollPending()
-{
-    m_polled = std::chrono::steady_clock::now();
     m_waits.poll();
     m_swapchains.poll();
     m_links.poll();
-}
-
-void Server::waitForReadOrClient(std::chrono::milliseconds timeout)
-{
-    if (const GfxFence read = m_links.pendingReadFence()) {
-        gfxFenceWait(read, static_cast<uint64_t>(std::chrono::nanoseconds(timeout).count()));
-    } else {
-        m_connection.readable(timeout);
-    }
 }
 
 void Server::releaseLeftovers()
@@ -187,6 +167,15 @@ bool Server::dispatch(protocol::Command command, protocol::Reader& reader)
         return true;
     case protocol::Command::SemaphoreWait:
         serve<protocol::Command::SemaphoreWait>(reader, std::bind_front(&Waits::waitSemaphore, &m_waits));
+        return true;
+    case protocol::Command::FenceReset:
+        serve<protocol::Command::FenceReset>(reader, std::bind_front(&Waits::resetFence, &m_waits));
+        return true;
+    case protocol::Command::FenceDestroy:
+        serve<protocol::Command::FenceDestroy>(reader, std::bind_front(&Waits::destroyFence, &m_waits));
+        return true;
+    case protocol::Command::SemaphoreDestroy:
+        serve<protocol::Command::SemaphoreDestroy>(reader, std::bind_front(&Waits::destroySemaphore, &m_waits));
         return true;
     case protocol::Command::DeviceCreateDownloadLink:
         serve<protocol::Command::DeviceCreateDownloadLink>(reader, std::bind_front(&Links::createDownload, &m_links));

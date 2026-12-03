@@ -1,64 +1,94 @@
 #include "Waits.h"
 
-#include <chrono>
-#include <utility>
+#include "Dispatch.h"
+
+#include "common/Timeout.h"
+
+#include <optional>
 
 namespace gfx::backend::remote::server {
 
-namespace {
-
-    std::chrono::steady_clock::time_point deadlineAfter(uint64_t timeoutNs)
-    {
-        const auto now = std::chrono::steady_clock::now();
-        const auto left = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::time_point::max() - now);
-        if (timeoutNs >= static_cast<uint64_t>(left.count())) {
-            return std::chrono::steady_clock::time_point::max();
-        }
-        return now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::nanoseconds(timeoutNs));
-    }
-
-} // namespace
-
-Waits::Waits(ObjectTable& objects, Connection& connection, Answer& answer)
+Waits::Waits(ObjectTable& objects, Connection& connection, Answer& answer, Watcher& watcher)
     : m_objects(objects)
     , m_connection(connection)
     , m_answer(answer)
+    , m_watcher(watcher)
 {
 }
 
 void Waits::waitFence(uint64_t id, uint64_t timeoutNs)
 {
-    const auto poll = [this, id] {
-        const auto fence = m_objects.get<GfxFence>(id);
-        return fence ? gfxFenceWait(fence, 0) : GFX_RESULT_ERROR_NOT_FOUND;
-    };
-    wait(poll, timeoutNs);
+    const auto fence = m_objects.get<GfxFence>(id);
+    if (!fence) {
+        m_answer.reply(GFX_RESULT_ERROR_NOT_FOUND);
+        return;
+    }
+    const GfxResult result = gfxFenceWait(fence, 0);
+    if (result != GFX_RESULT_TIMEOUT || timeoutNs == 0) {
+        m_answer.reply(result);
+        return;
+    }
+    const transport::Deadline deadline = common::deadlineAfter(timeoutNs);
+    m_waits.push_back({ m_answer.defer(), id, deadline, m_watcher.watchFence(fence, deadline) });
 }
 
 void Waits::waitSemaphore(uint64_t id, uint64_t value, uint64_t timeoutNs)
 {
-    const auto poll = [this, id, value] {
-        const auto semaphore = m_objects.get<GfxSemaphore>(id);
-        return semaphore ? gfxSemaphoreWait(semaphore, value, 0) : GFX_RESULT_ERROR_NOT_FOUND;
-    };
-    wait(poll, timeoutNs);
+    const auto semaphore = m_objects.get<GfxSemaphore>(id);
+    if (!semaphore) {
+        m_answer.reply(GFX_RESULT_ERROR_NOT_FOUND);
+        return;
+    }
+    const GfxResult result = gfxSemaphoreWait(semaphore, value, 0);
+    if (result != GFX_RESULT_TIMEOUT || timeoutNs == 0) {
+        m_answer.reply(result);
+        return;
+    }
+    const transport::Deadline deadline = common::deadlineAfter(timeoutNs);
+    m_waits.push_back({ m_answer.defer(), id, deadline, m_watcher.watchSemaphore(semaphore, value, deadline) });
 }
 
-bool Waits::pending() const
+GfxResult Waits::resetFence(uint64_t id)
 {
-    return !m_waits.empty();
+    const auto fence = m_objects.get<GfxFence>(id);
+    if (!fence) {
+        return GFX_RESULT_ERROR_NOT_FOUND;
+    }
+    for (PendingWait& wait : m_waits) {
+        if (wait.id == id) {
+            wait.watch = nullptr;
+        }
+    }
+    const GfxResult result = gfxFenceReset(fence);
+    for (PendingWait& wait : m_waits) {
+        if (wait.id == id) {
+            wait.watch = m_watcher.watchFence(fence, wait.deadline);
+        }
+    }
+    return result;
+}
+
+GfxResult Waits::destroyFence(uint64_t id)
+{
+    endWaitsOn(id);
+    return destroy<GfxFence>(m_objects, id);
+}
+
+GfxResult Waits::destroySemaphore(uint64_t id)
+{
+    endWaitsOn(id);
+    return destroy<GfxSemaphore>(m_objects, id);
 }
 
 void Waits::poll()
 {
-    const auto now = std::chrono::steady_clock::now();
     for (auto it = m_waits.begin(); it != m_waits.end();) {
-        const GfxResult result = it->poll();
-        if (result == GFX_RESULT_TIMEOUT && now < it->deadline) {
+        const std::optional<GfxResult> result = it->watch->result();
+        if (!result) {
             ++it;
             continue;
         }
-        m_connection.sendReply(it->request, result, [](protocol::Writer&) {});
+        m_connection.sendReply(it->request, *result, [](protocol::Writer&) {});
         it = m_waits.erase(it);
     }
 }
@@ -68,14 +98,16 @@ void Waits::clear()
     m_waits.clear();
 }
 
-void Waits::wait(std::function<GfxResult()> poll, uint64_t timeoutNs)
+void Waits::endWaitsOn(uint64_t id)
 {
-    const GfxResult result = poll();
-    if (result != GFX_RESULT_TIMEOUT || timeoutNs == 0) {
-        m_answer.reply(result);
-        return;
+    for (auto it = m_waits.begin(); it != m_waits.end();) {
+        if (it->id != id) {
+            ++it;
+            continue;
+        }
+        m_connection.sendReply(it->request, GFX_RESULT_ERROR_NOT_FOUND, [](protocol::Writer&) {});
+        it = m_waits.erase(it);
     }
-    m_waits.push_back({ m_answer.defer(), std::move(poll), deadlineAfter(timeoutNs) });
 }
 
 } // namespace gfx::backend::remote::server
