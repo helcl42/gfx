@@ -4,12 +4,14 @@
 #include "Answer.h"
 #include "Connection.h"
 #include "ObjectTable.h"
+#include "Watcher.h"
+
+#include "../transport/Transport.h"
 
 #include <gfx/gfx.h>
 
-#include <chrono>
 #include <cstdint>
-#include <functional>
+#include <memory>
 #include <vector>
 
 namespace gfx::backend::remote::server {
@@ -18,13 +20,17 @@ namespace gfx::backend::remote::server {
 // one may still be on its way, from another of the client's threads
 class Waits {
 public:
-    Waits(ObjectTable& objects, Connection& connection, Answer& answer);
+    Waits(ObjectTable& objects, Connection& connection, Answer& answer, Watcher& watcher);
 
     void waitFence(uint64_t id, uint64_t timeoutNs);
     void waitSemaphore(uint64_t id, uint64_t value, uint64_t timeoutNs);
+    // Its waits go on, their watches stopped while it resets
+    GfxResult resetFence(uint64_t id);
+    // Ends the waits on it with NOT_FOUND, then destroys it
+    GfxResult destroyFence(uint64_t id);
+    GfxResult destroySemaphore(uint64_t id);
 
-    bool pending() const;
-    // Answers the waits met or timed out
+    // Answers the waits that ended
     void poll();
     // Drops the waits of a client that left
     void clear();
@@ -32,16 +38,18 @@ public:
 private:
     struct PendingWait {
         uint32_t request;
-        std::function<GfxResult()> poll;
-        std::chrono::steady_clock::time_point deadline;
+        // The fence's or semaphore's
+        uint64_t id;
+        transport::Deadline deadline;
+        std::unique_ptr<Watch> watch;
     };
 
-    // poll is the wait with a zero timeout
-    void wait(std::function<GfxResult()> poll, uint64_t timeoutNs);
+    void endWaitsOn(uint64_t id);
 
     ObjectTable& m_objects;
     Connection& m_connection;
     Answer& m_answer;
+    Watcher& m_watcher;
     std::vector<PendingWait> m_waits;
 };
 

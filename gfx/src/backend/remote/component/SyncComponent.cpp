@@ -55,7 +55,8 @@ GfxResult SyncComponent::fenceReset(GfxFence fence) const
         return validationResult;
     }
 
-    return client::post<protocol::Command::FenceReset>(fence);
+    auto* object = client::toObject(fence);
+    return client::post<protocol::Command::FenceReset>(object->connection, object->id);
 }
 
 // Semaphore functions

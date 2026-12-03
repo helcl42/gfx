@@ -10,6 +10,8 @@ namespace gfx::backend::remote::transport {
 
 using Deadline = std::chrono::steady_clock::time_point;
 inline constexpr Deadline NO_DEADLINE = Deadline::max();
+// With it, readable waits until bytes, the end of the stream or a wake come
+inline constexpr std::chrono::milliseconds NO_TIMEOUT{ -1 };
 
 // For a timed wait: rounded up, -1 for no deadline
 int millisecondsUntil(Deadline deadline);
@@ -22,8 +24,10 @@ public:
     virtual bool send(const void* data, size_t size) = 0;
     // Blocks until all of size has arrived; false once the stream is closed
     virtual bool receive(void* data, size_t size) = 0;
-    // Waits up to timeout for bytes or the end of the stream; false when neither came
+    // Waits up to timeout for bytes or the end of the stream; false when neither came, or once woken
     virtual bool readable(std::chrono::milliseconds timeout) = 0;
+    // Ends a readable on another thread at once, or the next one
+    virtual void wake() = 0;
     // Ends the stream for both ends; a receive blocked on another thread returns false
     virtual void close() = 0;
     // Until cleared with NO_DEADLINE, an open or receive still waiting at the deadline returns false

@@ -79,25 +79,16 @@ namespace {
         ioctlsocket(socket, FIONBIO, &nonBlocking);
     }
 
-    // Nothing documented ends a WSAPoll from another thread, so waits also watch this loopback socket
-    bool openWake(Native& outWake)
-    {
-        outWake = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (outWake == INVALID_SOCKET) {
-            return false;
-        }
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        auto* name = reinterpret_cast<sockaddr*>(&address);
-        auto size = static_cast<int>(sizeof(address));
-        return ::bind(outWake, name, size) == 0 && getsockname(outWake, name, &size) == 0 && ::connect(outWake, name, size) == 0;
-    }
+    constexpr Native NO_SOCKET = INVALID_SOCKET;
+    // Nothing documented ends a WSAPoll from another thread, so waits also watch a wake
+    constexpr bool SHUTDOWN_NEEDS_WAKE = true;
 
-    void signalWake(Native wake)
+    using PollEntry = WSAPOLLFD;
+    constexpr short POLL_READABLE = POLLRDNORM;
+
+    int pollEntries(PollEntry* entries, size_t count, int milliseconds)
     {
-        const char byte = 0;
-        ::send(wake, &byte, 1, 0);
+        return WSAPoll(entries, static_cast<ULONG>(count), milliseconds);
     }
 
     // Returns as poll does; connecting uses select, as WSAPoll misses refusals before Windows 10 2004
@@ -166,15 +157,16 @@ namespace {
         fcntl(socket, F_SETFL, fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
     }
 
-    // None: shutdown ends a poll on another thread
-    bool openWake(Native& outWake)
-    {
-        outWake = -1;
-        return true;
-    }
+    constexpr Native NO_SOCKET = -1;
+    // Shutdown ends a poll on another thread
+    constexpr bool SHUTDOWN_NEEDS_WAKE = false;
 
-    void signalWake(Native)
+    using PollEntry = pollfd;
+    constexpr short POLL_READABLE = POLLIN;
+
+    int pollEntries(PollEntry* entries, size_t count, int milliseconds)
     {
+        return ::poll(entries, static_cast<nfds_t>(count), milliseconds);
     }
 
     int waitFor(Native socket, Native, Readiness readiness, int milliseconds)
@@ -183,6 +175,46 @@ namespace {
         return ::poll(&entry, 1, milliseconds);
     }
 #endif
+
+    // A loopback UDP socket connected to itself, so only its own bytes reach it; one wakes a poll on another thread
+    bool openWake(Native& outWake)
+    {
+        outWake = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (outWake == NO_SOCKET) {
+            return false;
+        }
+        prepare(outWake);
+        setNonBlocking(outWake);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        auto* name = reinterpret_cast<sockaddr*>(&address);
+        socklen_t size = sizeof(address);
+        if (::bind(outWake, name, size) != 0) {
+            return false;
+        }
+        if (getsockname(outWake, name, &size) != 0) {
+            return false;
+        }
+        return ::connect(outWake, name, size) == 0;
+    }
+
+    void signalWake(Native wake)
+    {
+        if (wake == NO_SOCKET) {
+            return;
+        }
+        const char byte = 0;
+        ::send(wake, &byte, 1, SEND_FLAGS);
+    }
+
+    // Takes the waking datagrams, so the next poll waits again
+    void drainWake(Native wake)
+    {
+        char byte = 0;
+        while (::recv(wake, &byte, 1, 0) > 0) {
+        }
+    }
 
     // At most this much per send or recv call, which take an int on Windows
     constexpr size_t MAX_CHUNK = 1 << 30;
@@ -250,6 +282,9 @@ Socket::~Socket()
     if (valid()) {
         closeHandle(m_handle);
     }
+    if (m_shutdownWake != NO_HANDLE) {
+        closeHandle(m_shutdownWake);
+    }
     if (m_wake != NO_HANDLE) {
         closeHandle(m_wake);
     }
@@ -257,6 +292,7 @@ Socket::~Socket()
 
 Socket::Socket(Socket&& other) noexcept
     : m_handle(std::exchange(other.m_handle, NO_HANDLE))
+    , m_shutdownWake(std::exchange(other.m_shutdownWake, NO_HANDLE))
     , m_wake(std::exchange(other.m_wake, NO_HANDLE))
 {
 }
@@ -264,6 +300,7 @@ Socket::Socket(Socket&& other) noexcept
 Socket& Socket::operator=(Socket&& other) noexcept
 {
     std::swap(m_handle, other.m_handle);
+    std::swap(m_shutdownWake, other.m_shutdownWake);
     std::swap(m_wake, other.m_wake);
     return *this;
 }
@@ -274,7 +311,7 @@ Socket Socket::connect(const std::string& host, const std::string& port, Deadlin
     Socket connected;
     for (const addrinfo* candidate = found; candidate && !connected.valid(); candidate = candidate->ai_next) {
         Socket socket(::socket(candidate->ai_family, candidate->ai_socktype, candidate->ai_protocol));
-        if (socket.valid() && socket.stopBlocking() && connectBy(socket.m_handle, socket.m_wake, *candidate, deadline)) {
+        if (socket.valid() && socket.stopBlocking() && connectBy(socket.m_handle, socket.m_shutdownWake, *candidate, deadline)) {
             connected = std::move(socket);
         }
     }
@@ -311,7 +348,23 @@ bool Socket::valid() const
 
 bool Socket::readable(std::chrono::milliseconds timeout) const
 {
-    return waitFor(m_handle, m_wake, Readiness::Readable, static_cast<int>(timeout.count())) > 0;
+    // The socket and its wakes: its own and, on Windows, the shutdown's
+    PollEntry entries[] = { { m_handle, POLL_READABLE, 0 }, { m_wake, POLL_READABLE, 0 }, { m_shutdownWake, POLL_READABLE, 0 } };
+    size_t count = 1;
+    if (m_wake != NO_HANDLE) {
+        ++count;
+    }
+    if (m_shutdownWake != NO_HANDLE) {
+        ++count;
+    }
+    if (pollEntries(entries, count, static_cast<int>(timeout.count())) <= 0) {
+        return false;
+    }
+    if (entries[1].revents != 0) {
+        drainWake(m_wake);
+    }
+    // Bytes, the stream's end or a shutdown, which the next receive reports; not a wake
+    return entries[0].revents != 0 || entries[2].revents != 0;
 }
 
 Socket Socket::accept() const
@@ -333,7 +386,7 @@ bool Socket::send(const void* data, size_t size)
     while (size > 0) {
         const auto sent = ::send(m_handle, bytes, static_cast<int>(std::min(size, MAX_CHUNK)), SEND_FLAGS);
         if (sent <= 0) {
-            if (sent < 0 && readyToRetry(m_handle, m_wake, Readiness::Writable, NO_DEADLINE)) {
+            if (sent < 0 && readyToRetry(m_handle, m_shutdownWake, Readiness::Writable, NO_DEADLINE)) {
                 continue;
             }
             return false;
@@ -350,7 +403,7 @@ bool Socket::receive(void* data, size_t size, Deadline deadline)
     while (size > 0) {
         const auto received = ::recv(m_handle, bytes, static_cast<int>(std::min(size, MAX_CHUNK)), 0);
         if (received <= 0) {
-            if (received < 0 && readyToRetry(m_handle, m_wake, Readiness::Readable, deadline)) {
+            if (received < 0 && readyToRetry(m_handle, m_shutdownWake, Readiness::Readable, deadline)) {
                 continue;
             }
             return false;
@@ -365,6 +418,11 @@ bool Socket::receive(void* data, size_t size, Deadline deadline)
 void Socket::shutdown()
 {
     ::shutdown(m_handle, SHUTDOWN_BOTH);
+    signalWake(m_shutdownWake);
+}
+
+void Socket::wake()
+{
     signalWake(m_wake);
 }
 
@@ -407,6 +465,9 @@ void Socket::limitRetransmission(std::chrono::seconds timeout)
 bool Socket::stopBlocking()
 {
     setNonBlocking(m_handle);
+    if (SHUTDOWN_NEEDS_WAKE && !openWake(m_shutdownWake)) {
+        return false;
+    }
     return openWake(m_wake);
 }
 

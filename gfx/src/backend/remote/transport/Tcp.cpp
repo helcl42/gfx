@@ -43,6 +43,11 @@ namespace {
             return m_socket.readable(timeout);
         }
 
+        void wake() override
+        {
+            m_socket.wake();
+        }
+
         void close() override
         {
             m_socket.shutdown();

@@ -327,20 +327,23 @@ struct Signature<Command::ComputePassEncoderEnd> : Destroys<GfxComputePassEncode
 
 template <>
 struct Signature<Command::DeviceCreateFence> : Creates<gfxDeviceCreateFence> {};
+// The fence's id; another thread's wait still pending on it ends with NOT_FOUND
 template <>
-struct Signature<Command::FenceDestroy> : Destroys<GfxFence> {};
+struct Signature<Command::FenceDestroy> : Carries<uint64_t> {};
 template <>
 struct Signature<Command::FenceGetStatus> : Runs<gfxFenceGetStatus> {};
 // The fence and the timeout; the server answers once the fence signals, serving other commands meanwhile
 template <>
 struct Signature<Command::FenceWait> : Carries<uint64_t, uint64_t> {};
+// The fence's id; another thread's wait still pending on it keeps waiting
 template <>
-struct Signature<Command::FenceReset> : Runs<gfxFenceReset> {};
+struct Signature<Command::FenceReset> : Carries<uint64_t> {};
 
 template <>
 struct Signature<Command::DeviceCreateSemaphore> : Creates<gfxDeviceCreateSemaphore> {};
+// The semaphore's id; another thread's wait still pending on it ends with NOT_FOUND
 template <>
-struct Signature<Command::SemaphoreDestroy> : Destroys<GfxSemaphore> {};
+struct Signature<Command::SemaphoreDestroy> : Carries<uint64_t> {};
 template <>
 struct Signature<Command::SemaphoreSignal> : Runs<gfxSemaphoreSignal> {};
 template <>
