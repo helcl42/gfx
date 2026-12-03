@@ -72,6 +72,7 @@ add_executable(gfx_internal_test
     internal/ManagerTest.cpp
     internal/FactoryTest.cpp
     internal/common/LoggerTest.cpp
+    internal/common/TimeoutTest.cpp
 )
 
 # Link to object library for internal tests (if shared library) or directly to gfx (if static)

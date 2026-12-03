@@ -2,22 +2,12 @@
 
 #include "../util/Utils.h"
 
+#include "common/Timeout.h"
+
 #include <algorithm>
 #include <chrono>
 
 namespace gfx::backend::webgpu::core {
-
-namespace {
-    // UINT64_MAX stays infinite
-    uint64_t remainingNs(std::chrono::steady_clock::time_point start, uint64_t timeoutNs)
-    {
-        if (timeoutNs == UINT64_MAX) {
-            return UINT64_MAX;
-        }
-        const auto elapsedNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count());
-        return timeoutNs - std::min(elapsedNs, timeoutNs);
-    }
-} // anonymous namespace
 
 Semaphore::Semaphore(SemaphoreType type, uint64_t value)
     : m_type(type)
@@ -54,9 +44,7 @@ bool Semaphore::wait(uint64_t value, uint64_t timeoutNs) const
     std::unique_lock<std::mutex> lock(m_mutex);
     // Wait for a host signal or a submission that reaches the target
     const auto signalable = [&] { return m_value >= target || std::any_of(m_pendingSignals.begin(), m_pendingSignals.end(), reachesTarget); };
-    if (timeoutNs == UINT64_MAX) {
-        m_signaled.wait(lock, signalable);
-    } else if (!m_signaled.wait_for(lock, std::chrono::nanoseconds(timeoutNs), signalable)) {
+    if (!gfx::common::waitFor(m_signaled, lock, timeoutNs, signalable)) {
         return false;
     }
     if (m_value >= target) {
@@ -68,7 +56,7 @@ bool Semaphore::wait(uint64_t value, uint64_t timeoutNs) const
     // Unlock so other threads can signal and submit meanwhile
     const WGPUInstance instance = m_instance;
     lock.unlock();
-    return waitForFuture(instance, future, remainingNs(start, timeoutNs));
+    return waitForFuture(instance, future, gfx::common::remainingNs(start, timeoutNs));
 }
 
 void Semaphore::signalOnCompletion(WGPUQueue queue, WGPUInstance instance, uint64_t value)

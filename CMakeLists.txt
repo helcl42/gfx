@@ -367,6 +367,7 @@ set(GFX_C_SOURCES
     gfx/src/common/Extensions.cpp
     gfx/src/common/Logger.cpp
     gfx/src/common/Strings.cpp
+    gfx/src/common/Timeout.cpp
     gfx/src/link/Destination.cpp
     gfx/src/link/HostLink.cpp
     gfx/src/link/Link.cpp

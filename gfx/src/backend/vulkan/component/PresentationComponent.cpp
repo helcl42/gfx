@@ -179,20 +179,7 @@ GfxResult PresentationComponent::swapchainAcquireNextImage(GfxSwapchain swapchai
     }
 
     auto* sc = converter::toNative<core::Swapchain>(swapchain);
-
-    VkSemaphore vkSemaphore = VK_NULL_HANDLE;
-    if (imageAvailableSemaphore) {
-        auto* sem = converter::toNative<core::Semaphore>(imageAvailableSemaphore);
-        vkSemaphore = sem->handle();
-    }
-
-    VkFence vkFence = VK_NULL_HANDLE;
-    if (fence) {
-        auto* f = converter::toNative<core::Fence>(fence);
-        vkFence = f->handle();
-    }
-
-    VkResult result = sc->acquireNextImage(timeoutNs, vkSemaphore, vkFence, outImageIndex);
+    VkResult result = sc->acquireNextImage(timeoutNs, converter::toNative<core::Semaphore>(imageAvailableSemaphore), converter::toNative<core::Fence>(fence), outImageIndex);
 
     switch (result) {
     case VK_SUCCESS:
