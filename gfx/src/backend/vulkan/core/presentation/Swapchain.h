@@ -13,6 +13,8 @@ class Device;
 class Queue;
 class Texture;
 class TextureView;
+class Fence;
+class Semaphore;
 
 class Swapchain {
 public:
@@ -34,7 +36,7 @@ public:
     VkPresentModeKHR getPresentMode() const;
     const SwapchainInfo& getInfo() const;
 
-    VkResult acquireNextImage(uint64_t timeoutNs, VkSemaphore semaphore, VkFence fence, uint32_t* outImageIndex);
+    VkResult acquireNextImage(uint64_t timeoutNs, Semaphore* semaphore, Fence* fence, uint32_t* outImageIndex);
     VkResult present(const std::vector<VkSemaphore>& waitSemaphores);
 
 private:
