@@ -137,7 +137,12 @@ VkResult Queue::submit(const SubmitInfo& submitInfo)
         fence = submitInfo.signalFence->handle();
     }
 
-    return submitRaw(vkSubmitInfo, fence);
+    const VkResult result = submitRaw(vkSubmitInfo, fence);
+    // On a lost device too, so a wait on the fence reports the loss rather than hanging
+    if (submitInfo.signalFence && (result == VK_SUCCESS || result == VK_ERROR_DEVICE_LOST)) {
+        submitInfo.signalFence->markSubmitted();
+    }
+    return result;
 }
 
 VkResult Queue::submitRaw(const VkSubmitInfo& submitInfo, VkFence fence)

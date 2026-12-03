@@ -3,6 +3,9 @@
 
 #include "../CoreTypes.h"
 
+#include <condition_variable>
+#include <mutex>
+
 namespace gfx::backend::webgpu::core {
 
 class Fence {
@@ -26,6 +29,9 @@ private:
     bool m_signaled = false;
     WGPUInstance m_instance = nullptr;
     WGPUFuture m_pendingWork = {};
+    mutable std::mutex m_mutex;
+    // Notified on a signal or a submission
+    mutable std::condition_variable m_changed;
 };
 
 } // namespace gfx::backend::webgpu::core

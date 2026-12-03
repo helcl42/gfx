@@ -2,6 +2,7 @@
 #include <backend/vulkan/core/system/Adapter.h>
 #include <backend/vulkan/core/system/Device.h>
 #include <backend/vulkan/core/system/Instance.h>
+#include <backend/vulkan/core/system/Queue.h>
 
 #include <gtest/gtest.h>
 
@@ -393,6 +394,22 @@ TEST_F(VulkanFenceTest, SignaledFenceImmediateReuse_WorksCorrectly)
 
     // Try to wait (should timeout)
     EXPECT_EQ(fence.wait(0), VK_TIMEOUT);
+}
+
+TEST_F(VulkanFenceTest, Wait_EndsOnceAnotherThreadSubmits)
+{
+    gfx::backend::vulkan::core::FenceCreateInfo createInfo{};
+    createInfo.signaled = false;
+    gfx::backend::vulkan::core::Fence fence(device.get(), createInfo);
+
+    std::thread submitter([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        gfx::backend::vulkan::core::SubmitInfo submitInfo{};
+        submitInfo.signalFence = &fence;
+        device->getQueue()->submit(submitInfo);
+    });
+    EXPECT_EQ(fence.wait(5'000'000'000), VK_SUCCESS); // Fails rather than hangs
+    submitter.join();
 }
 
 } // namespace
