@@ -7,7 +7,7 @@
 
 namespace gfx::backend::remote::client {
 
-UploadLink::UploadLink(Connection& connection, const gfx::link::ReadStep& read)
+UploadLink::UploadLink(Connection& connection, const gfx::link::Region& read)
     : Link(connection)
     , m_read(read)
 {
@@ -27,7 +27,7 @@ GfxResult UploadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<gf
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    // The server writes with its step, from a staging buffer of its own
+    // The server writes the region from its own staging buffer
     result = post<protocol::Command::DeviceCreateUploadLink>(link->m_connection, device->id, link->m_id, info.destination.queue, encoding, layout, info.transfersInFlight, info.plan.write);
     if (result != GFX_RESULT_SUCCESS) {
         return result;

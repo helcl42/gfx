@@ -25,7 +25,7 @@ public:
     static GfxResult create(Connection& connection, Answer& answer, Watcher& watcher, const gfx::link::Side& side, codec::Encoding encoding, const codec::Layout& layout, uint32_t readbackCount, std::unique_ptr<Download>& outDownload);
 
     // Answers the command once the read finishes; with every readback on its way, first answers the oldest read
-    void read(const gfx::link::ReadStep& step, const gfx::link::Semaphores& waits);
+    void read(const gfx::link::Region& region, const gfx::link::Semaphores& waits);
     // Answers the reads that finished
     void poll();
     // Answers each read still on its way with result, before the download goes

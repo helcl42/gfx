@@ -8,9 +8,28 @@
 
 namespace gfx::link {
 
-// A read copies into a staging buffer and a write out of one; the copy leaves it null for record to fill in
-using ReadStep = std::variant<GfxCopyBufferToBufferDescriptor, GfxCopyTextureToBufferDescriptor>;
-using WriteStep = std::variant<GfxCopyBufferToBufferDescriptor, GfxCopyBufferToTextureDescriptor>;
+struct BufferRegion {
+    GfxBuffer buffer;
+    uint64_t offset;
+    uint64_t size;
+};
+
+// Laid out in staging by bytesPerRow and rowsPerImage
+struct TextureRegion {
+    GfxTexture texture;
+    GfxOrigin3D origin;
+    GfxExtent3D extent;
+    uint32_t mipLevel;
+    uint32_t mipLevelCount;
+    uint32_t arrayLayer;
+    GfxTextureAspect aspect;
+    GfxTextureLayout finalLayout;
+    uint32_t bytesPerRow;
+    uint32_t rowsPerImage;
+};
+
+// What one side of a link reads or writes
+using Region = std::variant<BufferRegion, TextureRegion>;
 
 // The bytes as the rows of one image, when the copy is one 2D region of one level and layer; format UNDEFINED otherwise
 struct Image {
@@ -20,11 +39,11 @@ struct Image {
     GfxFormat format;
 };
 
-// A link's bytes and the copies that read and write them
+// A link's copy, through a staging buffer of size bytes
 struct Plan {
     uint64_t size;
-    ReadStep read;
-    WriteStep write;
+    Region read;
+    Region write;
     Image image;
 };
 
@@ -33,8 +52,10 @@ GfxResult makePlan(const GfxCopyBufferToTextureDescriptor& copy, Plan& outPlan);
 GfxResult makePlan(const GfxCopyTextureToBufferDescriptor& copy, Plan& outPlan);
 GfxResult makePlan(const GfxCopyTextureToTextureDescriptor& copy, Plan& outPlan);
 
-GfxResult record(GfxCommandEncoder encoder, const ReadStep& step, GfxBuffer staging);
-GfxResult record(GfxCommandEncoder encoder, const WriteStep& step, GfxBuffer staging);
+// Records a copy from the region into staging
+GfxResult recordRead(GfxCommandEncoder encoder, const Region& region, GfxBuffer staging);
+// Records a copy from staging into the region
+GfxResult recordWrite(GfxCommandEncoder encoder, const Region& region, GfxBuffer staging);
 
 } // namespace gfx::link
 

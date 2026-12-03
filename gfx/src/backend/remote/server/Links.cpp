@@ -23,7 +23,7 @@ Links::Links(ObjectTable& objects, Connection& connection, Answer& answer, Watch
 {
 }
 
-void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::ReadStep step)
+void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!describesLink(device, queue, count, layout)) {
@@ -36,10 +36,10 @@ void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec
         return;
     }
     m_objects.put(id, deviceId, download.get(), [this, id] { releaseDownload(id); });
-    m_downloads[id] = { step, std::move(download) };
+    m_downloads[id] = { region, std::move(download) };
 }
 
-void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::WriteStep step)
+void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!describesLink(device, queue, count, layout)) {
@@ -47,7 +47,7 @@ void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::
         return;
     }
     std::unique_ptr<codec::DecodingDestination> destination;
-    const GfxResult result = codec::DecodingDestination::create({ device, queue }, step, encoding, layout, count, destination);
+    const GfxResult result = codec::DecodingDestination::create({ device, queue }, region, encoding, layout, count, destination);
     if (!m_answer.check(result)) {
         return;
     }
@@ -84,7 +84,7 @@ void Links::download(uint64_t id, gfx::link::Semaphores waits)
         m_answer.reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-    it->second.download->read(it->second.step, waits);
+    it->second.download->read(it->second.region, waits);
 }
 
 GfxResult Links::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded)

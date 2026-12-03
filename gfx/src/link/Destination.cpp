@@ -6,16 +6,16 @@
 
 namespace gfx::link {
 
-Destination::Destination(const Side& side, const WriteStep& step, uint64_t size)
+Destination::Destination(const Side& side, const Region& region, uint64_t size)
     : m_side(side)
-    , m_step(step)
+    , m_region(region)
     , m_size(size)
 {
 }
 
-GfxResult Destination::create(const Side& side, const WriteStep& step, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
+GfxResult Destination::create(const Side& side, const Region& region, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
 {
-    std::unique_ptr<Destination> destination(new Destination(side, step, size));
+    std::unique_ptr<Destination> destination(new Destination(side, region, size));
     destination->m_uploads.resize(uploadCount);
     for (Upload& upload : destination->m_uploads) {
         GfxResult result = createStaging(side.device, size, GFX_BUFFER_USAGE_MAP_WRITE | GFX_BUFFER_USAGE_COPY_SRC, GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT, upload.buffer);
@@ -78,7 +78,7 @@ GfxResult Destination::write(const uint8_t* bytes, const Semaphores& waits, cons
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    result = record(upload.encoder, m_step, upload.buffer);
+    result = recordWrite(upload.encoder, m_region, upload.buffer);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }

@@ -188,16 +188,16 @@ TEST_F(RemoteSerializationTest, BytesArriveAsTheyWereSent)
     EXPECT_STREQ(static_cast<const char*>(received.data), text);
 }
 
-TEST_F(RemoteSerializationTest, AStepArrivesAsItsAlternative)
+TEST_F(RemoteSerializationTest, ARegionArrivesAsItsAlternative)
 {
-    GfxCopyBufferToTextureDescriptor copy{};
-    copy.bytesPerRow = 1024;
-    copy.extent = { 256, 64, 1 };
+    gfx::link::TextureRegion region{};
+    region.extent = { 256, 64, 1 };
+    region.bytesPerRow = 1024;
 
-    const gfx::link::WriteStep received = roundTrip(gfx::link::WriteStep(copy));
-    ASSERT_EQ(received.index(), 1u);
-    EXPECT_EQ(std::get<1>(received).bytesPerRow, 1024u);
-    EXPECT_EQ(std::get<1>(received).extent.height, 64u);
+    const gfx::link::Region received = roundTrip(gfx::link::Region(region));
+    ASSERT_TRUE(std::holds_alternative<gfx::link::TextureRegion>(received));
+    EXPECT_EQ(std::get<gfx::link::TextureRegion>(received).extent.height, 64u);
+    EXPECT_EQ(std::get<gfx::link::TextureRegion>(received).bytesPerRow, 1024u);
 }
 
 TEST_F(RemoteSerializationTest, AnUnknownAlternativeFailsTheReader)
@@ -205,8 +205,8 @@ TEST_F(RemoteSerializationTest, AnUnknownAlternativeFailsTheReader)
     writer.value(uint8_t{ 7 });
     gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
     gfx::backend::remote::server::ArgumentReader serverArchive(reader, arena, objects);
-    gfx::link::ReadStep step;
-    gfx::backend::remote::protocol::argument(serverArchive, step);
+    gfx::link::Region region;
+    gfx::backend::remote::protocol::argument(serverArchive, region);
     EXPECT_FALSE(reader.ok());
 }
 

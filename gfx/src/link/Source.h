@@ -21,8 +21,8 @@ public:
     Source& operator=(const Source&) = delete;
     ~Source();
 
-    // Copies what step names into the next readback buffer; fails while that one is unreleased
-    GfxResult read(const ReadStep& step, const Semaphores& waits, uint32_t& outReadback);
+    // Copies the region into the next readback buffer; fails while that one is unreleased
+    GfxResult read(const Region& region, const Semaphores& waits, uint32_t& outReadback);
     GfxFence fence(uint32_t readback) const;
     GfxResult map(uint32_t readback, const uint8_t*& outBytes);
     GfxResult release(uint32_t readback);
