@@ -6,14 +6,14 @@
 
 namespace gfx::link {
 
-Destination::Destination(const Side& side, const Step& step, uint64_t size)
+Destination::Destination(const Side& side, const WriteStep& step, uint64_t size)
     : m_side(side)
     , m_step(step)
     , m_size(size)
 {
 }
 
-GfxResult Destination::create(const Side& side, const Step& step, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
+GfxResult Destination::create(const Side& side, const WriteStep& step, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
 {
     std::unique_ptr<Destination> destination(new Destination(side, step, size));
     destination->m_uploads.resize(uploadCount);

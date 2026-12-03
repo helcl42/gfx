@@ -53,7 +53,7 @@ Source::~Source()
     }
 }
 
-GfxResult Source::read(const Step& step, const Semaphores& waits, uint32_t& outReadback)
+GfxResult Source::read(const ReadStep& step, const Semaphores& waits, uint32_t& outReadback)
 {
     Readback& readback = m_readbacks[m_next];
     if (readback.reading) {

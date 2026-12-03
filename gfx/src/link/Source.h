@@ -22,7 +22,7 @@ public:
     ~Source();
 
     // Copies what step names into the next readback buffer; fails while that one is unreleased
-    GfxResult read(const Step& step, const Semaphores& waits, uint32_t& outReadback);
+    GfxResult read(const ReadStep& step, const Semaphores& waits, uint32_t& outReadback);
     GfxFence fence(uint32_t readback) const;
     GfxResult map(uint32_t readback, const uint8_t*& outBytes);
     GfxResult release(uint32_t readback);

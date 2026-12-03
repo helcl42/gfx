@@ -7,7 +7,7 @@
 
 namespace gfx::backend::remote::client {
 
-UploadLink::UploadLink(Connection& connection, const gfx::link::Step& read)
+UploadLink::UploadLink(Connection& connection, const gfx::link::ReadStep& read)
     : Link(connection)
     , m_read(read)
 {

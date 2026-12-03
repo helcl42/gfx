@@ -23,7 +23,7 @@ Links::Links(ObjectTable& objects, Connection& connection, Answer& answer, Watch
 {
 }
 
-void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step)
+void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::ReadStep step)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!describesLink(device, queue, count, layout)) {
@@ -39,7 +39,7 @@ void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec
     m_downloads[id] = { step, std::move(download) };
 }
 
-void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Step step)
+void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::WriteStep step)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!describesLink(device, queue, count, layout)) {

@@ -194,7 +194,7 @@ TEST_F(RemoteSerializationTest, AStepArrivesAsItsAlternative)
     copy.bytesPerRow = 1024;
     copy.extent = { 256, 64, 1 };
 
-    const gfx::link::Step received = roundTrip(gfx::link::Step(copy));
+    const gfx::link::WriteStep received = roundTrip(gfx::link::WriteStep(copy));
     ASSERT_EQ(received.index(), 1u);
     EXPECT_EQ(std::get<1>(received).bytesPerRow, 1024u);
     EXPECT_EQ(std::get<1>(received).extent.height, 64u);
@@ -205,7 +205,7 @@ TEST_F(RemoteSerializationTest, AnUnknownAlternativeFailsTheReader)
     writer.value(uint8_t{ 7 });
     gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
     gfx::backend::remote::server::ArgumentReader serverArchive(reader, arena, objects);
-    gfx::link::Step step;
+    gfx::link::ReadStep step;
     gfx::backend::remote::protocol::argument(serverArchive, step);
     EXPECT_FALSE(reader.ok());
 }

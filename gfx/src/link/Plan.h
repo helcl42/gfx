@@ -8,8 +8,9 @@
 
 namespace gfx::link {
 
-// One side's copy to or from a staging buffer, left null
-using Step = std::variant<GfxCopyBufferToBufferDescriptor, GfxCopyBufferToTextureDescriptor, GfxCopyTextureToBufferDescriptor>;
+// A read copies into a staging buffer and a write out of one; the copy leaves it null for record to fill in
+using ReadStep = std::variant<GfxCopyBufferToBufferDescriptor, GfxCopyTextureToBufferDescriptor>;
+using WriteStep = std::variant<GfxCopyBufferToBufferDescriptor, GfxCopyBufferToTextureDescriptor>;
 
 // The bytes as the rows of one image, when the copy is one 2D region of one level and layer; format UNDEFINED otherwise
 struct Image {
@@ -22,8 +23,8 @@ struct Image {
 // A link's bytes and the copies that read and write them
 struct Plan {
     uint64_t size;
-    Step read;
-    Step write;
+    ReadStep read;
+    WriteStep write;
     Image image;
 };
 
@@ -32,7 +33,8 @@ GfxResult makePlan(const GfxCopyBufferToTextureDescriptor& copy, Plan& outPlan);
 GfxResult makePlan(const GfxCopyTextureToBufferDescriptor& copy, Plan& outPlan);
 GfxResult makePlan(const GfxCopyTextureToTextureDescriptor& copy, Plan& outPlan);
 
-GfxResult record(GfxCommandEncoder encoder, const Step& step, GfxBuffer staging);
+GfxResult record(GfxCommandEncoder encoder, const ReadStep& step, GfxBuffer staging);
+GfxResult record(GfxCommandEncoder encoder, const WriteStep& step, GfxBuffer staging);
 
 } // namespace gfx::link
 

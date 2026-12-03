@@ -24,9 +24,9 @@ public:
     GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) override;
 
 private:
-    UploadLink(Connection& connection, const gfx::link::Step& read);
+    UploadLink(Connection& connection, const gfx::link::ReadStep& read);
 
-    const gfx::link::Step m_read;
+    const gfx::link::ReadStep m_read;
     std::unique_ptr<codec::EncodingSource> m_source;
 };
 
