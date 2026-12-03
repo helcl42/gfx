@@ -601,6 +601,7 @@ if(BUILD_REMOTE_BACKEND)
             gfx/src/backend/remote/server/Swapchains.cpp
             gfx/src/backend/remote/server/SystemDispatch.cpp
             gfx/src/backend/remote/server/Waits.cpp
+            gfx/src/backend/remote/server/Watcher.cpp
             gfx/src/backend/remote/transport/Loopback.cpp
             gfx/src/backend/remote/transport/Socket.cpp
             gfx/src/backend/remote/transport/Tcp.cpp

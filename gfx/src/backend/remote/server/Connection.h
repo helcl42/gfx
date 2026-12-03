@@ -6,7 +6,6 @@
 
 #include <gfx/gfx.h>
 
-#include <chrono>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -19,8 +18,10 @@ public:
     // stream stays its owner's, who greets the client on it and closes it
     explicit Connection(transport::Transport& stream);
 
-    // Whether a command arrives within timeout
-    bool readable(std::chrono::milliseconds timeout);
+    // Sleeps until a command or the stream's end arrives; false when woken first
+    bool waitForCommand();
+    // Ends a waitForCommand on another thread at once, or the next one
+    void wake();
     // The next command; its arguments stay valid until the next one. False once the stream ends
     bool receive(protocol::Command& command, uint32_t& request, std::span<const uint8_t>& arguments);
 

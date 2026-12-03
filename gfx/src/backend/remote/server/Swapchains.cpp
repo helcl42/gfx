@@ -2,14 +2,13 @@
 
 #include "../protocol/Wire.h"
 
-#include <algorithm>
-
 namespace gfx::backend::remote::server {
 
-Swapchains::Swapchains(ObjectTable& objects, Connection& connection, Answer& answer)
+Swapchains::Swapchains(ObjectTable& objects, Connection& connection, Answer& answer, Watcher& watcher)
     : m_objects(objects)
     , m_connection(connection)
     , m_answer(answer)
+    , m_watcher(watcher)
 {
 }
 
@@ -66,7 +65,7 @@ void Swapchains::create(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxF
         m_objects.put(viewIds.items[i], id, view);
     }
 
-    if (!m_answer.check(Download::create(m_connection, m_answer, { device, swapchain.queue }, encoding, swapchain.layout, protocol::PRESENTS_IN_FLIGHT, swapchain.frames))) {
+    if (!m_answer.check(Download::create(m_connection, m_answer, m_watcher, { device, swapchain.queue }, encoding, swapchain.layout, protocol::PRESENTS_IN_FLIGHT, swapchain.frames))) {
         fail();
     }
 }
@@ -131,11 +130,6 @@ void Swapchains::present(uint64_t id, uint32_t imageIndex, protocol::List<GfxSem
     copy.extent = { swapchain.layout.width, swapchain.layout.height, 1 };
     copy.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
     swapchain.frames->read(copy, { waits.items, nullptr, waits.count });
-}
-
-bool Swapchains::pending() const
-{
-    return std::any_of(m_swapchains.begin(), m_swapchains.end(), [](const auto& entry) { return entry.second.frames->pending(); });
 }
 
 void Swapchains::poll()

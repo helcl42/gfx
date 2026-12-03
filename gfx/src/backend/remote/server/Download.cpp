@@ -1,20 +1,22 @@
 #include "Download.h"
 
+#include <optional>
 #include <span>
 #include <utility>
 
 namespace gfx::backend::remote::server {
 
-Download::Download(Connection& connection, Answer& answer, uint32_t readbackCount)
+Download::Download(Connection& connection, Answer& answer, Watcher& watcher, uint32_t readbackCount)
     : m_connection(connection)
     , m_answer(answer)
+    , m_watcher(watcher)
     , m_readbackCount(readbackCount)
 {
 }
 
-GfxResult Download::create(Connection& connection, Answer& answer, const gfx::link::Side& side, codec::Encoding encoding, const codec::Layout& layout, uint32_t readbackCount, std::unique_ptr<Download>& outDownload)
+GfxResult Download::create(Connection& connection, Answer& answer, Watcher& watcher, const gfx::link::Side& side, codec::Encoding encoding, const codec::Layout& layout, uint32_t readbackCount, std::unique_ptr<Download>& outDownload)
 {
-    std::unique_ptr<Download> download(new Download(connection, answer, readbackCount));
+    std::unique_ptr<Download> download(new Download(connection, answer, watcher, readbackCount));
     const GfxResult result = codec::EncodingSource::create(side, encoding, layout, readbackCount, download->m_source);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
@@ -27,7 +29,7 @@ void Download::read(const gfx::link::Step& step, const gfx::link::Semaphores& wa
 {
     if (m_reads.size() == m_readbackCount) {
         // Only a client with more reads on their way than there are readbacks gets here
-        const GfxResult waited = gfxFenceWait(m_source->fence(m_reads.front().readback), GFX_TIMEOUT_INFINITE);
+        const GfxResult waited = m_reads.front().watch->await();
         finishOldest(waited);
     }
     uint32_t readback = 0;
@@ -36,30 +38,17 @@ void Download::read(const gfx::link::Step& step, const gfx::link::Semaphores& wa
         m_answer.reply(result);
         return;
     }
-    m_reads.push_back({ m_answer.defer(), readback });
-}
-
-bool Download::pending() const
-{
-    return !m_reads.empty();
-}
-
-GfxFence Download::pendingFence() const
-{
-    if (m_reads.empty()) {
-        return nullptr;
-    }
-    return m_source->fence(m_reads.front().readback);
+    m_reads.push_back({ m_answer.defer(), readback, m_watcher.watchFence(m_source->fence(readback), transport::NO_DEADLINE) });
 }
 
 void Download::poll()
 {
     while (!m_reads.empty()) {
-        const GfxResult result = gfxFenceWait(m_source->fence(m_reads.front().readback), 0);
-        if (result == GFX_RESULT_TIMEOUT) {
+        const std::optional<GfxResult> result = m_reads.front().watch->result();
+        if (!result) {
             return;
         }
-        finishOldest(result);
+        finishOldest(*result);
     }
 }
 
@@ -73,7 +62,7 @@ void Download::cancel(GfxResult result)
 
 void Download::finishOldest(GfxResult result)
 {
-    const PendingRead read = m_reads.front();
+    const PendingRead read = std::move(m_reads.front());
     m_reads.pop_front();
     std::span<const uint8_t> encoded;
     if (result == GFX_RESULT_SUCCESS) {

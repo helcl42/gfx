@@ -75,11 +75,21 @@ namespace {
 
         bool readable(std::chrono::milliseconds timeout) override
         {
-            const auto deadline = std::chrono::steady_clock::now() + timeout;
-            while (m_bytes.empty() && !m_closed && std::chrono::steady_clock::now() < deadline) {
+            Deadline deadline = NO_DEADLINE;
+            if (timeout != NO_TIMEOUT) {
+                deadline = std::chrono::steady_clock::now() + timeout;
+            }
+            while (m_bytes.empty() && !m_closed && !m_woken && std::chrono::steady_clock::now() < deadline) {
                 waitForSocketEvent(millisecondsUntil(deadline));
             }
+            m_woken = false;
             return !m_bytes.empty() || m_closed;
+        }
+
+        void wake() override
+        {
+            m_woken = true;
+            signalSocketEvent();
         }
 
         void close() override
@@ -132,6 +142,7 @@ namespace {
         Deadline m_deadline = NO_DEADLINE;
         bool m_open{};
         bool m_closed{};
+        bool m_woken{};
     };
 
 } // namespace

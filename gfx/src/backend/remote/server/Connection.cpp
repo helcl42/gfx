@@ -9,9 +9,14 @@ Connection::Connection(transport::Transport& stream)
 {
 }
 
-bool Connection::readable(std::chrono::milliseconds timeout)
+bool Connection::waitForCommand()
 {
-    return m_transport.readable(timeout);
+    return m_transport.readable(transport::NO_TIMEOUT);
+}
+
+void Connection::wake()
+{
+    m_transport.wake();
 }
 
 bool Connection::receive(protocol::Command& command, uint32_t& request, std::span<const uint8_t>& arguments)

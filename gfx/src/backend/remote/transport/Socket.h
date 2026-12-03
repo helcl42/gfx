@@ -28,7 +28,7 @@ public:
 
     bool valid() const;
 
-    // Waits up to timeout for bytes, a client or the stream's end
+    // Waits up to timeout for bytes, a client or the stream's end; false when none came, or once woken
     bool readable(std::chrono::milliseconds timeout) const;
     // Invalid when accepting failed
     Socket accept() const;
@@ -38,6 +38,8 @@ public:
     bool receive(void* data, size_t size, Deadline deadline);
     // Ends both directions, waking calls blocked on other threads
     void shutdown();
+    // Ends a readable on another thread at once, or the next one
+    void wake();
 
     void setNoDelay();
     // Probes after idle, then every interval; drops the connection after probes unanswered
@@ -56,11 +58,13 @@ private:
 
     explicit Socket(Handle handle);
 
-    // Calls then wait in poll, which shutdown ends
+    // Calls then wait in poll, which shutdown ends; opens the wakes
     bool stopBlocking();
 
     Handle m_handle = NO_HANDLE;
     // Only on Windows, where shutdown alone does not end a wait
+    Handle m_shutdownWake = NO_HANDLE;
+    // Ends a readable, which drains it
     Handle m_wake = NO_HANDLE;
 };
 
