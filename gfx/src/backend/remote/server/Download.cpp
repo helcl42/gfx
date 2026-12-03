@@ -25,7 +25,7 @@ GfxResult Download::create(Connection& connection, Answer& answer, Watcher& watc
     return GFX_RESULT_SUCCESS;
 }
 
-void Download::read(const gfx::link::Step& step, const gfx::link::Semaphores& waits)
+void Download::read(const gfx::link::ReadStep& step, const gfx::link::Semaphores& waits)
 {
     if (m_reads.size() == m_readbackCount) {
         // Only a client with more reads on their way than there are readbacks gets here
