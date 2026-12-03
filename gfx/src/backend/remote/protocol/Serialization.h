@@ -390,6 +390,20 @@ void serialize(A& ar, gfx::link::Semaphores& semaphores)
     ar.optionalValues(semaphores.values, semaphores.count);
 }
 
+template <typename A>
+void serialize(A& ar, gfx::link::BufferRegion& region)
+{
+    ar.value(region);
+    ar.handle(region.buffer);
+}
+
+template <typename A>
+void serialize(A& ar, gfx::link::TextureRegion& region)
+{
+    ar.value(region);
+    ar.handle(region.texture);
+}
+
 template <typename A, typename... T>
 void serialize(A& ar, std::variant<T...>& value)
 {

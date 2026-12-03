@@ -2,7 +2,7 @@
 
 namespace gfx::link {
 
-HostLink::HostLink(const ReadStep& read)
+HostLink::HostLink(const Region& read)
     : m_read(read)
 {
 }

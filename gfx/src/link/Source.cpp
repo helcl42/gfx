@@ -53,7 +53,7 @@ Source::~Source()
     }
 }
 
-GfxResult Source::read(const ReadStep& step, const Semaphores& waits, uint32_t& outReadback)
+GfxResult Source::read(const Region& region, const Semaphores& waits, uint32_t& outReadback)
 {
     Readback& readback = m_readbacks[m_next];
     if (readback.reading) {
@@ -64,7 +64,7 @@ GfxResult Source::read(const ReadStep& step, const Semaphores& waits, uint32_t& 
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    result = record(readback.encoder, step, readback.buffer);
+    result = recordRead(readback.encoder, region, readback.buffer);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }

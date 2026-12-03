@@ -52,12 +52,9 @@ GfxResult makePlan(const GfxCopyBufferToBufferDescriptor& copy, Plan& outPlan)
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    outPlan = {
-        size,
-        GfxCopyBufferToBufferDescriptor{ copy.source, copy.sourceOffset, nullptr, 0, size },
-        GfxCopyBufferToBufferDescriptor{ nullptr, 0, copy.destination, copy.destinationOffset, size },
-        Image{},
-    };
+    const BufferRegion read{ copy.source, copy.sourceOffset, size };
+    const BufferRegion write{ copy.destination, copy.destinationOffset, size };
+    outPlan = { size, read, write, Image{} };
     return GFX_RESULT_SUCCESS;
 }
 
@@ -76,11 +73,9 @@ GfxResult makePlan(const GfxCopyBufferToTextureDescriptor& copy, Plan& outPlan)
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    GfxCopyBufferToTextureDescriptor fromStaging = copy;
-    fromStaging.source = nullptr;
-    fromStaging.sourceOffset = 0;
-    outPlan = { size, GfxCopyBufferToBufferDescriptor{ copy.source, copy.sourceOffset, nullptr, 0, size }, fromStaging,
-        textureImage(info.format, copy.aspect, copy.extent, copy.mipLevelCount, copy.bytesPerRow) };
+    const BufferRegion read{ copy.source, copy.sourceOffset, size };
+    const TextureRegion write{ copy.destination, copy.origin, copy.extent, copy.mipLevel, copy.mipLevelCount, copy.arrayLayer, copy.aspect, copy.finalLayout, copy.bytesPerRow, copy.rowsPerImage };
+    outPlan = { size, read, write, textureImage(info.format, copy.aspect, copy.extent, copy.mipLevelCount, copy.bytesPerRow) };
     return GFX_RESULT_SUCCESS;
 }
 
@@ -99,11 +94,9 @@ GfxResult makePlan(const GfxCopyTextureToBufferDescriptor& copy, Plan& outPlan)
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    GfxCopyTextureToBufferDescriptor toStaging = copy;
-    toStaging.destination = nullptr;
-    toStaging.destinationOffset = 0;
-    outPlan = { size, toStaging, GfxCopyBufferToBufferDescriptor{ nullptr, 0, copy.destination, copy.destinationOffset, size },
-        textureImage(info.format, copy.aspect, copy.extent, copy.mipLevelCount, copy.bytesPerRow) };
+    const TextureRegion read{ copy.source, copy.origin, copy.extent, copy.mipLevel, copy.mipLevelCount, copy.arrayLayer, copy.aspect, copy.finalLayout, copy.bytesPerRow, copy.rowsPerImage };
+    const BufferRegion write{ copy.destination, copy.destinationOffset, size };
+    outPlan = { size, read, write, textureImage(info.format, copy.aspect, copy.extent, copy.mipLevelCount, copy.bytesPerRow) };
     return GFX_RESULT_SUCCESS;
 }
 
@@ -131,56 +124,57 @@ GfxResult makePlan(const GfxCopyTextureToTextureDescriptor& copy, Plan& outPlan)
         || !gfx::util::canCopyAspectToBuffer(source.format, GFX_TEXTURE_ASPECT_ALL) || !gfx::util::canCopyAspectFromBuffer(source.format, GFX_TEXTURE_ASPECT_ALL)) {
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
-
-    GfxCopyTextureToBufferDescriptor toStaging{};
-    toStaging.source = copy.source;
-    toStaging.origin = copy.sourceOrigin;
-    toStaging.mipLevel = copy.sourceMipLevel;
-    toStaging.mipLevelCount = copy.mipLevelCount;
-    toStaging.arrayLayer = copy.sourceArrayLayer;
-    toStaging.aspect = GFX_TEXTURE_ASPECT_ALL;
-    toStaging.extent = copy.extent;
-    toStaging.finalLayout = copy.sourceFinalLayout;
-
-    GfxCopyBufferToTextureDescriptor fromStaging{};
-    fromStaging.destination = copy.destination;
-    fromStaging.origin = copy.destinationOrigin;
-    fromStaging.extent = copy.extent;
-    fromStaging.mipLevel = copy.destinationMipLevel;
-    fromStaging.mipLevelCount = copy.mipLevelCount;
-    fromStaging.arrayLayer = copy.destinationArrayLayer;
-    fromStaging.aspect = GFX_TEXTURE_ASPECT_ALL;
-    fromStaging.finalLayout = copy.destinationFinalLayout;
-
     const uint64_t size = textureCopySize(source, GFX_TEXTURE_ASPECT_ALL, copy.extent, copy.mipLevelCount, 0, 0);
     if (size == 0) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    outPlan = { size, toStaging, fromStaging, textureImage(source.format, GFX_TEXTURE_ASPECT_ALL, copy.extent, copy.mipLevelCount, 0) };
+    const TextureRegion read{ copy.source, copy.sourceOrigin, copy.extent, copy.sourceMipLevel, copy.mipLevelCount, copy.sourceArrayLayer, GFX_TEXTURE_ASPECT_ALL, copy.sourceFinalLayout, 0, 0 };
+    const TextureRegion write{ copy.destination, copy.destinationOrigin, copy.extent, copy.destinationMipLevel, copy.mipLevelCount, copy.destinationArrayLayer, GFX_TEXTURE_ASPECT_ALL, copy.destinationFinalLayout, 0, 0 };
+    outPlan = { size, read, write, textureImage(source.format, GFX_TEXTURE_ASPECT_ALL, copy.extent, copy.mipLevelCount, 0) };
     return GFX_RESULT_SUCCESS;
 }
 
-GfxResult record(GfxCommandEncoder encoder, const ReadStep& step, GfxBuffer staging)
+GfxResult recordRead(GfxCommandEncoder encoder, const Region& region, GfxBuffer staging)
 {
-    if (const auto* bufferCopy = std::get_if<GfxCopyBufferToBufferDescriptor>(&step)) {
-        GfxCopyBufferToBufferDescriptor copy = *bufferCopy;
-        copy.destination = staging;
+    if (const auto* bufferRegion = std::get_if<BufferRegion>(&region)) {
+        const GfxCopyBufferToBufferDescriptor copy{ bufferRegion->buffer, bufferRegion->offset, staging, 0, bufferRegion->size };
         return gfxCommandEncoderCopyBufferToBuffer(encoder, &copy);
     }
-    GfxCopyTextureToBufferDescriptor copy = std::get<GfxCopyTextureToBufferDescriptor>(step);
+    const auto& textureRegion = std::get<TextureRegion>(region);
+    GfxCopyTextureToBufferDescriptor copy{};
+    copy.source = textureRegion.texture;
     copy.destination = staging;
+    copy.origin = textureRegion.origin;
+    copy.extent = textureRegion.extent;
+    copy.mipLevel = textureRegion.mipLevel;
+    copy.mipLevelCount = textureRegion.mipLevelCount;
+    copy.arrayLayer = textureRegion.arrayLayer;
+    copy.aspect = textureRegion.aspect;
+    copy.finalLayout = textureRegion.finalLayout;
+    copy.bytesPerRow = textureRegion.bytesPerRow;
+    copy.rowsPerImage = textureRegion.rowsPerImage;
     return gfxCommandEncoderCopyTextureToBuffer(encoder, &copy);
 }
 
-GfxResult record(GfxCommandEncoder encoder, const WriteStep& step, GfxBuffer staging)
+GfxResult recordWrite(GfxCommandEncoder encoder, const Region& region, GfxBuffer staging)
 {
-    if (const auto* bufferCopy = std::get_if<GfxCopyBufferToBufferDescriptor>(&step)) {
-        GfxCopyBufferToBufferDescriptor copy = *bufferCopy;
-        copy.source = staging;
+    if (const auto* bufferRegion = std::get_if<BufferRegion>(&region)) {
+        const GfxCopyBufferToBufferDescriptor copy{ staging, 0, bufferRegion->buffer, bufferRegion->offset, bufferRegion->size };
         return gfxCommandEncoderCopyBufferToBuffer(encoder, &copy);
     }
-    GfxCopyBufferToTextureDescriptor copy = std::get<GfxCopyBufferToTextureDescriptor>(step);
+    const auto& textureRegion = std::get<TextureRegion>(region);
+    GfxCopyBufferToTextureDescriptor copy{};
     copy.source = staging;
+    copy.destination = textureRegion.texture;
+    copy.origin = textureRegion.origin;
+    copy.extent = textureRegion.extent;
+    copy.mipLevel = textureRegion.mipLevel;
+    copy.mipLevelCount = textureRegion.mipLevelCount;
+    copy.arrayLayer = textureRegion.arrayLayer;
+    copy.aspect = textureRegion.aspect;
+    copy.finalLayout = textureRegion.finalLayout;
+    copy.bytesPerRow = textureRegion.bytesPerRow;
+    copy.rowsPerImage = textureRegion.rowsPerImage;
     return gfxCommandEncoderCopyBufferToTexture(encoder, &copy);
 }
 

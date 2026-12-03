@@ -1,6 +1,8 @@
 #ifndef GFX_BACKEND_REMOTE_PROTOCOL_FIELDS_H
 #define GFX_BACKEND_REMOTE_PROTOCOL_FIELDS_H
 
+#include "link/Plan.h"
+
 #include <gfx/gfx.h>
 
 #include <cstddef>
@@ -90,6 +92,8 @@ inline auto fields(GfxNativeExtensionsDescriptor& v) { return std::tie(v.sType, 
 inline auto fields(GfxNativeLayersDescriptor& v) { return std::tie(v.sType, v.pNext, v.nativeLayers, v.nativeLayerCount); }
 inline auto fields(GfxCommandEncoderDescriptor& v) { return std::tie(v.sType, v.pNext, v.label, v.queue); }
 inline auto fields(GfxSubmitDescriptor& v) { return std::tie(v.sType, v.pNext, v.commandEncoders, v.commandEncoderCount, v.waitSemaphores, v.waitValues, v.waitStages, v.waitSemaphoreCount, v.signalSemaphores, v.signalValues, v.signalSemaphoreCount, v.signalFence); }
+inline auto fields(gfx::link::BufferRegion& v) { return std::tie(v.buffer, v.offset, v.size); }
+inline auto fields(gfx::link::TextureRegion& v) { return std::tie(v.texture, v.origin, v.extent, v.mipLevel, v.mipLevelCount, v.arrayLayer, v.aspect, v.finalLayout, v.bytesPerRow, v.rowsPerImage); }
 
 namespace detail {
 

@@ -15,7 +15,7 @@ namespace gfx::link {
 // A link's destination side: writes bytes through a ring of upload buffers
 class Destination {
 public:
-    static GfxResult create(const Side& side, const WriteStep& step, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination);
+    static GfxResult create(const Side& side, const Region& region, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination);
 
     Destination(const Destination&) = delete;
     Destination& operator=(const Destination&) = delete;
@@ -31,10 +31,10 @@ private:
         bool copying{};
     };
 
-    Destination(const Side& side, const WriteStep& step, uint64_t size);
+    Destination(const Side& side, const Region& region, uint64_t size);
 
     Side m_side;
-    WriteStep m_step;
+    Region m_region;
     uint64_t m_size;
     std::vector<Upload> m_uploads;
     uint32_t m_next{};

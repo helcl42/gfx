@@ -27,8 +27,8 @@ class Links {
 public:
     Links(ObjectTable& objects, Connection& connection, Answer& answer, Watcher& watcher);
 
-    void createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::ReadStep step);
-    void createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::WriteStep step);
+    void createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region);
+    void createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region);
     void destroy(uint64_t id);
     void download(uint64_t id, gfx::link::Semaphores waits);
     GfxResult upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded);
@@ -38,7 +38,7 @@ public:
 
 private:
     struct DownloadSide {
-        gfx::link::ReadStep step;
+        gfx::link::Region region;
         std::unique_ptr<Download> download;
     };
 

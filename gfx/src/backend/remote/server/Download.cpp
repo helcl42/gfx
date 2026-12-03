@@ -25,7 +25,7 @@ GfxResult Download::create(Connection& connection, Answer& answer, Watcher& watc
     return GFX_RESULT_SUCCESS;
 }
 
-void Download::read(const gfx::link::ReadStep& step, const gfx::link::Semaphores& waits)
+void Download::read(const gfx::link::Region& region, const gfx::link::Semaphores& waits)
 {
     if (m_reads.size() == m_readbackCount) {
         // Only a client with more reads on their way than there are readbacks gets here
@@ -33,7 +33,7 @@ void Download::read(const gfx::link::ReadStep& step, const gfx::link::Semaphores
         finishOldest(waited);
     }
     uint32_t readback = 0;
-    const GfxResult result = m_source->read(step, waits, readback);
+    const GfxResult result = m_source->read(region, waits, readback);
     if (result != GFX_RESULT_SUCCESS) {
         m_answer.reply(result);
         return;

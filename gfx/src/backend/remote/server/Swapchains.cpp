@@ -122,14 +122,14 @@ void Swapchains::present(uint64_t id, uint32_t imageIndex, protocol::List<GfxSem
         return;
     }
     const Swapchain& swapchain = it->second;
-    GfxCopyTextureToBufferDescriptor copy{};
-    copy.source = swapchain.textures[imageIndex];
-    copy.mipLevelCount = 1;
-    copy.aspect = GFX_TEXTURE_ASPECT_ALL;
-    copy.bytesPerRow = swapchain.layout.bytesPerRow;
-    copy.extent = { swapchain.layout.width, swapchain.layout.height, 1 };
-    copy.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
-    swapchain.frames->read(copy, { waits.items, nullptr, waits.count });
+    gfx::link::TextureRegion region{};
+    region.texture = swapchain.textures[imageIndex];
+    region.extent = { swapchain.layout.width, swapchain.layout.height, 1 };
+    region.mipLevelCount = 1;
+    region.aspect = GFX_TEXTURE_ASPECT_ALL;
+    region.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    region.bytesPerRow = swapchain.layout.bytesPerRow;
+    swapchain.frames->read(region, { waits.items, nullptr, waits.count });
 }
 
 void Swapchains::poll()
