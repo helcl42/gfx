@@ -116,9 +116,10 @@ GfxResult makePlan(const GfxCopyTextureToTextureDescriptor& copy, Plan& outPlan)
     GfxTextureInfo source{};
     GfxTextureInfo destination{};
     GfxResult result = gfxTextureGetInfo(copy.source, &source);
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxTextureGetInfo(copy.destination, &destination);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
     }
+    result = gfxTextureGetInfo(copy.destination, &destination);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
