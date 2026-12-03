@@ -71,7 +71,7 @@ GfxResult CommandComponent::commandEncoderBeginComputePass(GfxCommandEncoder com
 
 GfxResult CommandComponent::commandEncoderCopyBufferToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor) const
 {
-    GfxResult validationResult = gfx::validator::validateCommandEncoderCopyBufferToBuffer(commandEncoder, descriptor);
+    GfxResult validationResult = gfx::validator::validateCommandEncoderCopyBufferToBuffer(m_facts, commandEncoder, descriptor);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

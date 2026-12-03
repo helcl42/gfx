@@ -327,6 +327,46 @@ TEST_P(GfxQueueTest, WriteTextureRejectsUndefinedFinalLayout)
     gfxTextureDestroy(texture);
 }
 
+// Test: A texture write stays within the texture's level and the data it is given
+TEST_P(GfxQueueTest, WriteTextureRejectsRegionsPastTheTextureOrData)
+{
+    GfxQueue queue = nullptr;
+    ASSERT_EQ(gfxDeviceGetQueue(device, &queue), GFX_RESULT_SUCCESS);
+
+    GfxTextureDescriptor textureDesc = {};
+    textureDesc.type = GFX_TEXTURE_TYPE_2D;
+    textureDesc.size = { 16, 16, 1 }; // 64-byte rows
+    textureDesc.arrayLayerCount = 1;
+    textureDesc.mipLevelCount = 1;
+    textureDesc.sampleCount = GFX_SAMPLE_COUNT_1;
+    textureDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    textureDesc.usage = GFX_TEXTURE_USAGE_COPY_DST;
+    GfxTexture texture = nullptr;
+    ASSERT_EQ(gfxDeviceCreateTexture(device, &textureDesc, &texture), GFX_RESULT_SUCCESS);
+
+    const std::vector<uint8_t> pixels(128 * 16);
+    const auto expectWrite = [&](GfxOrigin3D origin, uint32_t mipLevel, uint32_t bytesPerRow, uint64_t dataSize, GfxResult expected) {
+        GfxWriteTextureDescriptor write = {};
+        write.texture = texture;
+        write.origin = origin;
+        write.extent = { 16, 16, 1 };
+        write.mipLevel = mipLevel;
+        write.bytesPerRow = bytesPerRow;
+        write.finalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_DST;
+        EXPECT_EQ(gfxQueueWriteTexture(queue, &write, pixels.data(), dataSize), expected) << origin.x << " " << mipLevel << " " << bytesPerRow << " " << dataSize;
+    };
+    expectWrite({ 0, 0, 0 }, 0, 0, 16 * 64, GFX_RESULT_SUCCESS);
+    expectWrite({ 0, 0, 0 }, 0, 0, 16 * 64 - 1, GFX_RESULT_ERROR_INVALID_ARGUMENT); // the data ends early
+    expectWrite({ 1, 0, 0 }, 0, 0, 16 * 64, GFX_RESULT_ERROR_INVALID_ARGUMENT); // past the right edge
+    expectWrite({ 0, 0, 0 }, 1, 0, 16 * 64, GFX_RESULT_ERROR_INVALID_ARGUMENT); // no second level
+    expectWrite({ 0, 0, 0 }, 0, 32, 16 * 64, GFX_RESULT_ERROR_INVALID_ARGUMENT); // a row pitch shorter than a row
+    expectWrite({ 0, 0, 0 }, 0, 128, 16 * 64, GFX_RESULT_ERROR_INVALID_ARGUMENT); // padded rows past the data
+    expectWrite({ 0, 0, 0 }, 0, 128, 15 * 128 + 64, GFX_RESULT_SUCCESS); // the last row unpadded
+
+    gfxQueueWaitIdle(queue);
+    gfxTextureDestroy(texture);
+}
+
 // Test: A partial texture write keeps the texels outside the written region
 TEST_P(GfxQueueTest, WriteTexturePartialPreservesContents)
 {
@@ -544,6 +584,28 @@ TEST_P(GfxQueueTest, WriteBufferWhileMapped)
     ASSERT_EQ(gfxBufferUnmap(buffer), GFX_RESULT_SUCCESS);
 
     EXPECT_EQ(gfxQueueWriteBuffer(queue, buffer, 0, &data, sizeof(data)), GFX_RESULT_SUCCESS);
+
+    gfxQueueWaitIdle(queue);
+    gfxBufferDestroy(buffer);
+}
+
+// Test: A buffer write stays within the buffer
+TEST_P(GfxQueueTest, WriteBufferRejectsRangesPastTheBuffer)
+{
+    GfxQueue queue = nullptr;
+    ASSERT_EQ(gfxDeviceGetQueue(device, &queue), GFX_RESULT_SUCCESS);
+
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.size = 256;
+    bufferDesc.usage = GFX_BUFFER_USAGE_COPY_DST;
+    bufferDesc.memoryProperties = GFX_MEMORY_PROPERTY_DEVICE_LOCAL;
+    GfxBuffer buffer = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
+
+    const std::vector<uint8_t> data(256);
+    EXPECT_EQ(gfxQueueWriteBuffer(queue, buffer, 0, data.data(), data.size()), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxQueueWriteBuffer(queue, buffer, 4, data.data(), data.size()), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(gfxQueueWriteBuffer(queue, buffer, UINT64_MAX - 3, data.data(), 8), GFX_RESULT_ERROR_INVALID_ARGUMENT); // the end wraps around
 
     gfxQueueWaitIdle(queue);
     gfxBufferDestroy(buffer);

@@ -542,7 +542,13 @@ namespace {
         return GFX_RESULT_SUCCESS;
     }
 
-    GfxResult validateCopyBufferToBufferDescriptor(const GfxCopyBufferToBufferDescriptor* descriptor)
+    // offset + size within limit, without overflowing
+    bool fitsWithin(uint64_t offset, uint64_t size, uint64_t limit)
+    {
+        return size <= limit && offset <= limit - size;
+    }
+
+    GfxResult validateCopyBufferToBufferDescriptor(const Facts& facts, const GfxCopyBufferToBufferDescriptor* descriptor)
     {
         if (!descriptor) {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
@@ -552,21 +558,27 @@ namespace {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
-        if (descriptor->size == 0) {
+        const uint64_t sourceSize = facts.bufferInfo(descriptor->source).size;
+        // GFX_WHOLE_SIZE copies the rest of the source
+        const uint64_t size = descriptor->size == GFX_WHOLE_SIZE ? sourceSize - std::min(descriptor->sourceOffset, sourceSize) : descriptor->size;
+        if (size == 0) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        if (!fitsWithin(descriptor->sourceOffset, size, sourceSize) || !fitsWithin(descriptor->destinationOffset, size, facts.bufferInfo(descriptor->destination).size)) {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
         return GFX_RESULT_SUCCESS;
     }
 
-    // Buffer<->texture copies select one aspect of a depth-stencil format, and a row holds whole texels
+    // Buffer<->texture copies take an aspect the format has, never both of depth-stencil, in rows of whole texels
     GfxResult validateCopyAspectAndRowPitch(GfxFormat format, GfxTextureAspect aspect, uint32_t bytesPerRow)
     {
         if (aspect == GFX_TEXTURE_ASPECT_ALL && gfx::util::hasDepth(format) && gfx::util::hasStencil(format)) {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
         const uint32_t texelSize = gfx::util::getCopyTexelSize(format, aspect);
-        if (bytesPerRow != 0 && texelSize != 0 && bytesPerRow % texelSize != 0) {
+        if (texelSize == 0 || bytesPerRow % texelSize != 0) {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
         return GFX_RESULT_SUCCESS;
@@ -600,6 +612,40 @@ namespace {
         return wholeLevel ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
+    // Inside the block-rounded mip level and the layers; extent.depth counts 3D slices from origin.z, else layers from arrayLayer
+    bool isWithinTexture(const GfxTextureInfo& info, const GfxOrigin3D& origin, const GfxExtent3D& extent, uint32_t mipLevel, uint32_t arrayLayer)
+    {
+        uint32_t blockWidth = 1;
+        uint32_t blockHeight = 1;
+        gfx::util::getFormatBlockDimensions(info.format, &blockWidth, &blockHeight);
+        const auto levelSize = [mipLevel](uint32_t size, uint32_t block) { return (uint64_t{ std::max(size >> mipLevel, 1u) } + block - 1) / block * block; };
+        if (!fitsWithin(origin.x, extent.width, levelSize(info.size.width, blockWidth)) || !fitsWithin(origin.y, extent.height, levelSize(info.size.height, blockHeight))) {
+            return false;
+        }
+        if (info.type == GFX_TEXTURE_TYPE_3D) {
+            return fitsWithin(origin.z, extent.depth, levelSize(info.size.depth, 1));
+        }
+        return fitsWithin(arrayLayer, extent.depth, info.arrayLayerCount);
+    }
+
+    uint64_t packedRowBytes(GfxFormat format, GfxTextureAspect aspect, uint32_t width)
+    {
+        uint32_t blockWidth = 1;
+        uint32_t blockHeight = 1;
+        gfx::util::getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+        return (uint64_t{ width } + blockWidth - 1) / blockWidth * gfx::util::getCopyTexelSize(format, aspect);
+    }
+
+    // A row pitch, when given, holds a row and an image height an image
+    bool layoutHoldsExtent(GfxFormat format, GfxTextureAspect aspect, const GfxExtent3D& extent, uint32_t bytesPerRow, uint32_t rowsPerImage)
+    {
+        uint32_t blockWidth = 1;
+        uint32_t blockHeight = 1;
+        gfx::util::getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+        const uint64_t rows = (uint64_t{ extent.height } + blockHeight - 1) / blockHeight;
+        return (bytesPerRow == 0 || bytesPerRow >= packedRowBytes(format, aspect, extent.width)) && (rowsPerImage == 0 || rowsPerImage >= rows);
+    }
+
     GfxResult validateCopyBufferToTextureDescriptor(const Facts& facts, const GfxCopyBufferToTextureDescriptor* descriptor)
     {
         if (!descriptor) {
@@ -629,7 +675,17 @@ namespace {
         if (mipResult != GFX_RESULT_SUCCESS) {
             return mipResult;
         }
-        return validateBufferCopyLayout(descriptor->bytesPerRow, descriptor->rowsPerImage, descriptor->mipLevelCount);
+        GfxResult layoutResult = validateBufferCopyLayout(descriptor->bytesPerRow, descriptor->rowsPerImage, descriptor->mipLevelCount);
+        if (layoutResult != GFX_RESULT_SUCCESS) {
+            return layoutResult;
+        }
+
+        if (!isWithinTexture(info, descriptor->origin, descriptor->extent, descriptor->mipLevel, descriptor->arrayLayer)
+            || !layoutHoldsExtent(info.format, descriptor->aspect, descriptor->extent, descriptor->bytesPerRow, descriptor->rowsPerImage)) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        const uint64_t bytes = gfx::util::getCopyBufferSize(info.format, descriptor->aspect, info.type == GFX_TEXTURE_TYPE_3D, descriptor->extent, descriptor->mipLevelCount, descriptor->bytesPerRow, descriptor->rowsPerImage);
+        return fitsWithin(descriptor->sourceOffset, bytes, facts.bufferInfo(descriptor->source).size) ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     GfxResult validateCopyTextureToBufferDescriptor(const Facts& facts, const GfxCopyTextureToBufferDescriptor* descriptor)
@@ -662,7 +718,17 @@ namespace {
         if (mipResult != GFX_RESULT_SUCCESS) {
             return mipResult;
         }
-        return validateBufferCopyLayout(descriptor->bytesPerRow, descriptor->rowsPerImage, descriptor->mipLevelCount);
+        GfxResult layoutResult = validateBufferCopyLayout(descriptor->bytesPerRow, descriptor->rowsPerImage, descriptor->mipLevelCount);
+        if (layoutResult != GFX_RESULT_SUCCESS) {
+            return layoutResult;
+        }
+
+        if (!isWithinTexture(info, descriptor->origin, descriptor->extent, descriptor->mipLevel, descriptor->arrayLayer)
+            || !layoutHoldsExtent(info.format, descriptor->aspect, descriptor->extent, descriptor->bytesPerRow, descriptor->rowsPerImage)) {
+            return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        const uint64_t bytes = gfx::util::getCopyBufferSize(info.format, descriptor->aspect, info.type == GFX_TEXTURE_TYPE_3D, descriptor->extent, descriptor->mipLevelCount, descriptor->bytesPerRow, descriptor->rowsPerImage);
+        return fitsWithin(descriptor->destinationOffset, bytes, facts.bufferInfo(descriptor->destination).size) ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     GfxResult validateCopyTextureToTextureDescriptor(const Facts& facts, const GfxCopyTextureToTextureDescriptor* descriptor)
@@ -682,11 +748,20 @@ namespace {
             return GFX_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
-        GfxResult sourceResult = validateCopyMipLevels(facts.textureInfo(descriptor->source), descriptor->sourceMipLevel, descriptor->mipLevelCount, descriptor->sourceOrigin, descriptor->extent);
+        const GfxTextureInfo source = facts.textureInfo(descriptor->source);
+        const GfxTextureInfo destination = facts.textureInfo(descriptor->destination);
+        GfxResult sourceResult = validateCopyMipLevels(source, descriptor->sourceMipLevel, descriptor->mipLevelCount, descriptor->sourceOrigin, descriptor->extent);
         if (sourceResult != GFX_RESULT_SUCCESS) {
             return sourceResult;
         }
-        return validateCopyMipLevels(facts.textureInfo(descriptor->destination), descriptor->destinationMipLevel, descriptor->mipLevelCount, descriptor->destinationOrigin, descriptor->extent);
+        GfxResult destinationResult = validateCopyMipLevels(destination, descriptor->destinationMipLevel, descriptor->mipLevelCount, descriptor->destinationOrigin, descriptor->extent);
+        if (destinationResult != GFX_RESULT_SUCCESS) {
+            return destinationResult;
+        }
+
+        const bool within = isWithinTexture(source, descriptor->sourceOrigin, descriptor->extent, descriptor->sourceMipLevel, descriptor->sourceArrayLayer)
+            && isWithinTexture(destination, descriptor->destinationOrigin, descriptor->extent, descriptor->destinationMipLevel, descriptor->destinationArrayLayer);
+        return within ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     // Blits and mipmaps use transfer commands on Vulkan but render on WebGPU, so they need the usage of both
@@ -1396,7 +1471,7 @@ GfxResult validateQueueSubmit(const Facts& facts, GfxQueue queue, const GfxSubmi
     return GFX_RESULT_SUCCESS;
 }
 
-GfxResult validateQueueWriteBuffer(const Facts& facts, GfxQueue queue, GfxBuffer buffer, const void* data)
+GfxResult validateQueueWriteBuffer(const Facts& facts, GfxQueue queue, GfxBuffer buffer, uint64_t offset, const void* data, uint64_t size)
 {
     if (!queue || !buffer || !data) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
@@ -1404,10 +1479,10 @@ GfxResult validateQueueWriteBuffer(const Facts& facts, GfxQueue queue, GfxBuffer
     if (facts.isBufferMapped(buffer)) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return GFX_RESULT_SUCCESS;
+    return fitsWithin(offset, size, facts.bufferInfo(buffer).size) ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
 }
 
-GfxResult validateQueueWriteTexture(const Facts& facts, GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data)
+GfxResult validateQueueWriteTexture(const Facts& facts, GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize)
 {
     if (!queue || !descriptor || !descriptor->texture || !data) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
@@ -1418,11 +1493,27 @@ GfxResult validateQueueWriteTexture(const Facts& facts, GfxQueue queue, const Gf
     if (descriptor->extent.width == 0 || descriptor->extent.height == 0 || descriptor->extent.depth == 0) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    const GfxFormat format = facts.textureInfo(descriptor->texture).format;
-    if (!gfx::util::canCopyAspectFromBuffer(format, descriptor->aspect)) {
+    const GfxTextureInfo info = facts.textureInfo(descriptor->texture);
+    if (!gfx::util::canCopyAspectFromBuffer(info.format, descriptor->aspect)) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return validateCopyAspectAndRowPitch(format, descriptor->aspect, descriptor->bytesPerRow);
+    GfxResult aspectResult = validateCopyAspectAndRowPitch(info.format, descriptor->aspect, descriptor->bytesPerRow);
+    if (aspectResult != GFX_RESULT_SUCCESS) {
+        return aspectResult;
+    }
+    GfxResult mipResult = validateCopyMipLevels(info, descriptor->mipLevel, 1, descriptor->origin, descriptor->extent);
+    if (mipResult != GFX_RESULT_SUCCESS) {
+        return mipResult;
+    }
+
+    if (!isWithinTexture(info, descriptor->origin, descriptor->extent, descriptor->mipLevel, descriptor->arrayLayer)
+        || !layoutHoldsExtent(info.format, descriptor->aspect, descriptor->extent, descriptor->bytesPerRow, descriptor->rowsPerImage)) {
+        return GFX_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    // Unlike a buffer's, the data's rows are packed when bytesPerRow is 0
+    const uint32_t rowPitch = descriptor->bytesPerRow != 0 ? descriptor->bytesPerRow : static_cast<uint32_t>(packedRowBytes(info.format, descriptor->aspect, descriptor->extent.width));
+    const uint64_t bytes = gfx::util::getCopyBufferSize(info.format, descriptor->aspect, info.type == GFX_TEXTURE_TYPE_3D, descriptor->extent, 1, rowPitch, descriptor->rowsPerImage);
+    return bytes <= dataSize ? GFX_RESULT_SUCCESS : GFX_RESULT_ERROR_INVALID_ARGUMENT;
 }
 
 GfxResult validateCommandEncoderBeginRenderPass(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxRenderPassBeginDescriptor* beginDescriptor, GfxRenderPassEncoder* outRenderPass)
@@ -1441,12 +1532,12 @@ GfxResult validateCommandEncoderBeginComputePass(GfxCommandEncoder commandEncode
     return validateComputePassBeginDescriptor(beginDescriptor);
 }
 
-GfxResult validateCommandEncoderCopyBufferToBuffer(GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor)
+GfxResult validateCommandEncoderCopyBufferToBuffer(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyBufferToBufferDescriptor* descriptor)
 {
     if (!commandEncoder) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    return validateCopyBufferToBufferDescriptor(descriptor);
+    return validateCopyBufferToBufferDescriptor(facts, descriptor);
 }
 
 GfxResult validateCommandEncoderCopyBufferToTexture(const Facts& facts, GfxCommandEncoder commandEncoder, const GfxCopyBufferToTextureDescriptor* descriptor)
