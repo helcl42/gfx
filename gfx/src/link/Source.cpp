@@ -14,20 +14,19 @@ GfxResult Source::create(const Side& side, uint64_t size, uint32_t readbackCount
 {
     std::unique_ptr<Source> source(new Source(side, size));
     source->m_readbacks.resize(readbackCount);
-    GfxResult result = GFX_RESULT_SUCCESS;
     for (Readback& readback : source->m_readbacks) {
-        if (result == GFX_RESULT_SUCCESS) {
-            result = createStaging(side.device, size, GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST, GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT | GFX_MEMORY_PROPERTY_HOST_CACHED, readback.buffer);
+        GfxResult result = createStaging(side.device, size, GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST, GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT | GFX_MEMORY_PROPERTY_HOST_CACHED, readback.buffer);
+        if (result != GFX_RESULT_SUCCESS) {
+            return result;
         }
-        if (result == GFX_RESULT_SUCCESS) {
-            result = createEncoder(side, readback.encoder);
+        result = createEncoder(side, readback.encoder);
+        if (result != GFX_RESULT_SUCCESS) {
+            return result;
         }
-        if (result == GFX_RESULT_SUCCESS) {
-            result = createFence(side.device, readback.fence);
+        result = createFence(side.device, readback.fence);
+        if (result != GFX_RESULT_SUCCESS) {
+            return result;
         }
-    }
-    if (result != GFX_RESULT_SUCCESS) {
-        return result;
     }
     outSource = std::move(source);
     return GFX_RESULT_SUCCESS;
@@ -61,6 +60,14 @@ GfxResult Source::read(const Step& step, const Semaphores& waits, uint32_t& outR
         return GFX_RESULT_ERROR_UNKNOWN;
     }
 
+    GfxResult result = gfxCommandEncoderBegin(readback.encoder);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
+    result = record(readback.encoder, step, readback.buffer);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
+    }
     GfxBufferBarrier toHost{};
     toHost.buffer = readback.buffer;
     toHost.srcStageMask = GFX_PIPELINE_STAGE_TRANSFER;
@@ -74,20 +81,15 @@ GfxResult Source::read(const Step& step, const Semaphores& waits, uint32_t& outR
     barrier.sType = GFX_STRUCTURE_TYPE_PIPELINE_BARRIER_DESCRIPTOR;
     barrier.bufferBarriers = &toHost;
     barrier.bufferBarrierCount = 1;
-
-    GfxResult result = gfxCommandEncoderBegin(readback.encoder);
-    if (result == GFX_RESULT_SUCCESS) {
-        result = record(readback.encoder, step, readback.buffer);
+    result = gfxCommandEncoderPipelineBarrier(readback.encoder, &barrier);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
     }
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxCommandEncoderPipelineBarrier(readback.encoder, &barrier);
+    result = gfxCommandEncoderEnd(readback.encoder);
+    if (result != GFX_RESULT_SUCCESS) {
+        return result;
     }
-    if (result == GFX_RESULT_SUCCESS) {
-        result = gfxCommandEncoderEnd(readback.encoder);
-    }
-    if (result == GFX_RESULT_SUCCESS) {
-        result = submit(m_side.queue, readback.encoder, waits, {}, readback.fence);
-    }
+    result = submit(m_side.queue, readback.encoder, waits, {}, readback.fence);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
