@@ -160,21 +160,28 @@ GfxResult makePlan(const GfxCopyTextureToTextureDescriptor& copy, Plan& outPlan)
     return GFX_RESULT_SUCCESS;
 }
 
-GfxResult record(GfxCommandEncoder encoder, const Step& step, GfxBuffer staging)
+GfxResult record(GfxCommandEncoder encoder, const ReadStep& step, GfxBuffer staging)
 {
     if (const auto* bufferCopy = std::get_if<GfxCopyBufferToBufferDescriptor>(&step)) {
         GfxCopyBufferToBufferDescriptor copy = *bufferCopy;
-        (copy.source ? copy.destination : copy.source) = staging;
+        copy.destination = staging;
         return gfxCommandEncoderCopyBufferToBuffer(encoder, &copy);
-    }
-    if (const auto* toTexture = std::get_if<GfxCopyBufferToTextureDescriptor>(&step)) {
-        GfxCopyBufferToTextureDescriptor copy = *toTexture;
-        copy.source = staging;
-        return gfxCommandEncoderCopyBufferToTexture(encoder, &copy);
     }
     GfxCopyTextureToBufferDescriptor copy = std::get<GfxCopyTextureToBufferDescriptor>(step);
     copy.destination = staging;
     return gfxCommandEncoderCopyTextureToBuffer(encoder, &copy);
+}
+
+GfxResult record(GfxCommandEncoder encoder, const WriteStep& step, GfxBuffer staging)
+{
+    if (const auto* bufferCopy = std::get_if<GfxCopyBufferToBufferDescriptor>(&step)) {
+        GfxCopyBufferToBufferDescriptor copy = *bufferCopy;
+        copy.source = staging;
+        return gfxCommandEncoderCopyBufferToBuffer(encoder, &copy);
+    }
+    GfxCopyBufferToTextureDescriptor copy = std::get<GfxCopyBufferToTextureDescriptor>(step);
+    copy.source = staging;
+    return gfxCommandEncoderCopyBufferToTexture(encoder, &copy);
 }
 
 } // namespace gfx::link

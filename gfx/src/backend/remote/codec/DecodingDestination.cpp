@@ -4,7 +4,7 @@
 
 namespace gfx::backend::remote::codec {
 
-GfxResult DecodingDestination::create(const gfx::link::Side& side, const gfx::link::Step& step, Encoding encoding, const Layout& layout, uint32_t uploadCount, std::unique_ptr<DecodingDestination>& outDestination)
+GfxResult DecodingDestination::create(const gfx::link::Side& side, const gfx::link::WriteStep& step, Encoding encoding, const Layout& layout, uint32_t uploadCount, std::unique_ptr<DecodingDestination>& outDestination)
 {
     std::unique_ptr<DecodingDestination> destination(new DecodingDestination());
     destination->m_decoder = createDecoder(encoding, layout);

@@ -21,7 +21,7 @@ public:
     static GfxResult create(const gfx::link::Side& side, Encoding encoding, const Layout& layout, uint32_t readbackCount, std::unique_ptr<EncodingSource>& outSource);
 
     // Copies what step names into the next readback buffer; fails while that one is unreleased
-    GfxResult read(const gfx::link::Step& step, const gfx::link::Semaphores& waits, uint32_t& outReadback);
+    GfxResult read(const gfx::link::ReadStep& step, const gfx::link::Semaphores& waits, uint32_t& outReadback);
     GfxFence fence(uint32_t readback) const;
     // Once the fence signals; the bytes stay valid until the next encode or the readback's release
     GfxResult encode(uint32_t readback, std::span<const uint8_t>& outEncoded);
