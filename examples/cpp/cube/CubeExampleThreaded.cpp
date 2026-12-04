@@ -277,7 +277,8 @@ private:
     void recordCubeCommands(int cubeIndex, uint32_t imageIndex);
     void recordResolveCommands(uint32_t imageIndex);
     void recordLayoutTransition(uint32_t imageIndex);
-    void render();
+    // False once a frame cannot be shown, such as when the server goes away
+    bool render();
     bool handleResize(uint32_t width, uint32_t height);
     float getCurrentTime();
     bool mainLoopIteration();
@@ -1795,7 +1796,7 @@ void CubeApp::recordLayoutTransition(uint32_t imageIndex)
     gfxCommandEncoderEnd(frame.transitionEncoder);
 }
 
-void CubeApp::render()
+bool CubeApp::render()
 {
     auto& frame = frameResources[currentFrame];
 
@@ -1806,9 +1807,13 @@ void CubeApp::render()
     GfxResult result = gfxSwapchainAcquireNextImage(swapchain, GFX_TIMEOUT_INFINITE,
         frame.imageAvailableSemaphore, nullptr, &imageIndex);
 
+    // The resize that follows rebuilds an out-of-date swapchain
+    if (result == GFX_RESULT_ERROR_OUT_OF_DATE) {
+        return true;
+    }
     if (result != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to acquire swapchain image");
-        return;
+        return false;
     }
 
     recordClearCommands(imageIndex);
@@ -1968,9 +1973,14 @@ void CubeApp::render()
         .waitSemaphores = &renderFinishedSemaphores[imageIndex],
         .waitSemaphoreCount = 1
     };
-    gfxSwapchainPresent(swapchain, &presentDescriptor);
+    result = gfxSwapchainPresent(swapchain, &presentDescriptor);
+    if (result != GFX_RESULT_SUCCESS && result != GFX_RESULT_ERROR_OUT_OF_DATE) {
+        LOG_ERROR("Failed to present swapchain image");
+        return false;
+    }
 
     currentFrame = (currentFrame + 1) % framesInFlight;
+    return true;
 }
 
 float CubeApp::getCurrentTime()
@@ -2004,9 +2014,7 @@ bool CubeApp::mainLoopIteration()
     lastFrameTime = currentTime;
 
     update(deltaTime);
-    render();
-
-    return true;
+    return render();
 }
 
 bool CubeApp::handleResize(uint32_t width, uint32_t height)
