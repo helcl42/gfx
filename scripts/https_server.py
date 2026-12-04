@@ -12,7 +12,15 @@ serve_dir = os.path.abspath(serve_dir)
 os.chdir(serve_dir)
 
 server_address = ('0.0.0.0', 8443)
-httpd = http.server.HTTPServer(server_address, http.server.SimpleHTTPRequestHandler)
+
+# Cross-origin isolated, for the shared memory a remote backend's calls wait on
+class IsolatingHandler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
+        self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
+        super().end_headers()
+
+httpd = http.server.HTTPServer(server_address, IsolatingHandler)
 
 # Load SSL certificate (always from the script's directory)
 script_dir = os.path.dirname(os.path.abspath(__file__))
