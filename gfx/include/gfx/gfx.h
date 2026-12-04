@@ -267,6 +267,11 @@
 //   → Framebuffer does NOT own the texture views
 //   → Texture views must outlive the framebuffer
 //
+// Texture views reference their texture:
+//   GfxTextureView view = create from texture
+//   → The texture may be destroyed before its views
+//   → A view of a destroyed texture can only be destroyed
+//
 // GPU SYNCHRONIZATION:
 //
 //   gfxQueueSubmit(queue, &submitDesc);

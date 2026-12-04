@@ -74,17 +74,22 @@ inline GfxResult destroyObject(GfxFence object) { return gfxFenceDestroy(object)
 inline GfxResult destroyObject(GfxSemaphore object) { return gfxSemaphoreDestroy(object); }
 inline GfxResult destroyObject(GfxQuerySet object) { return gfxQuerySetDestroy(object); }
 
-// Refused while objects made from it exist: it then stays until the client disconnects
+// What is made from it may outlive it, as on the backends: a texture's views
+template <typename H>
+inline constexpr bool CHILDREN_MAY_OUTLIVE = std::is_same_v<H, GfxTexture>;
+
+// Refused while objects made from it exist that may not outlive it; a refused object stays until the client disconnects
 template <typename H>
 GfxResult destroy(ObjectTable& objects, uint64_t id)
 {
+    if constexpr (CHILDREN_MAY_OUTLIVE<H>) {
+        objects.orphanChildren(id);
+    }
     if (objects.hasDescendants(id)) {
         common::Logger::instance().logError("remote server: cannot destroy an object while objects made from it exist; it stays until the client disconnects");
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    const auto handle = objects.get<H>(id);
-    objects.erase(id);
-    return destroyObject(handle);
+    return destroyObject(objects.take<H>(id));
 }
 
 // A command's argument as the server holds it while the command runs

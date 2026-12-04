@@ -9,7 +9,7 @@ namespace gfx::backend::remote::server {
 
 void ObjectTable::put(uint64_t id, uint64_t parent, void* object, std::function<void()> release)
 {
-    m_objects[id] = { object, parent, std::move(release), 0 };
+    m_objects[id] = { object, parent, std::move(release), 0, false };
     if (const auto it = m_objects.find(parent); it != m_objects.end()) {
         ++it->second.children;
     }
@@ -25,6 +25,25 @@ void ObjectTable::erase(uint64_t id)
         --parent->second.children;
     }
     m_objects.erase(it);
+}
+
+void ObjectTable::orphanChildren(uint64_t id)
+{
+    const auto it = m_objects.find(id);
+    if (it == m_objects.end() || it->second.children == 0) {
+        return;
+    }
+    const uint64_t parent = it->second.parent;
+    for (auto& [other, entry] : m_objects) {
+        if (entry.parent == id) {
+            entry.parent = parent;
+            entry.orphan = true;
+        }
+    }
+    if (const auto adopter = m_objects.find(parent); adopter != m_objects.end()) {
+        adopter->second.children += it->second.children;
+    }
+    it->second.children = 0;
 }
 
 bool ObjectTable::attached(uint64_t id) const
