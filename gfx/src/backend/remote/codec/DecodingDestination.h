@@ -18,10 +18,10 @@ namespace gfx::backend::remote::codec {
 // A link's destination side whose bytes arrive encoded
 class DecodingDestination {
 public:
-    static GfxResult create(const gfx::link::Side& side, const gfx::link::Region& region, Encoding encoding, const Layout& layout, uint32_t uploadCount, std::unique_ptr<DecodingDestination>& outDestination);
+    static GfxResult create(const gfx::link::Side& side, Encoding encoding, const Layout& layout, uint32_t uploadCount, std::unique_ptr<DecodingDestination>& outDestination);
 
     // INVALID_ARGUMENT for bytes that do not decode
-    GfxResult write(std::span<const uint8_t> encoded, const gfx::link::Semaphores& waits, const gfx::link::Semaphores& signals, GfxFence fence);
+    GfxResult write(std::span<const uint8_t> encoded, const gfx::link::Region& region, const gfx::link::Semaphores& waits, const gfx::link::Semaphores& signals, GfxFence fence);
 
 private:
     DecodingDestination() = default;

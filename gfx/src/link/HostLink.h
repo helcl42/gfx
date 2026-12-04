@@ -16,15 +16,14 @@ class HostLink : public Link {
 public:
     static GfxResult create(const LinkInfo& info, std::unique_ptr<Link>& outLink);
 
-    GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) override;
-
 private:
-    explicit HostLink(const Region& read);
+    explicit HostLink(const LinkInfo& info);
 
-    // Once the readback's read finishes, writes its bytes to the destination
-    GfxResult write(uint32_t readback, const GfxDeviceLinkTransferDescriptor& descriptor);
+    GfxResult run(const Transfer& transfer) override;
 
-    const Region m_read;
+    // Once the readback's read finishes, writes its bytes to the transfer's region
+    GfxResult write(uint32_t readback, const Transfer& transfer);
+
     std::unique_ptr<Source> m_source;
     std::unique_ptr<Destination> m_destination;
 };

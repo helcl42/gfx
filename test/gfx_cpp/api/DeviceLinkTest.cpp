@@ -167,6 +167,37 @@ TEST_P(GfxCppDeviceLinkTest, TextureToTextureCarriesMipLevels)
     readback->unmap();
 }
 
+TEST_P(GfxCppDeviceLinkTest, TransferTakesATextureOfTheLinksShape)
+{
+    const gfx::TextureDescriptor textureDesc{ .size = { 8, 8, 1 },
+        .format = gfx::Format::R8G8B8A8Unorm,
+        .usage = gfx::TextureUsage::CopySrc | gfx::TextureUsage::CopyDst };
+    auto sourceTexture = source.device->createTexture(textureDesc);
+    auto linkedTexture = destination.device->createTexture(textureDesc);
+    auto namedTexture = destination.device->createTexture(textureDesc);
+    auto smallerTexture = destination.device->createTexture({ .size = { 4, 4, 1 },
+        .format = gfx::Format::R8G8B8A8Unorm,
+        .usage = gfx::TextureUsage::CopySrc | gfx::TextureUsage::CopyDst });
+
+    auto link = gfx::createTextureToTextureLink({ .copy = { .source = sourceTexture,
+                                                      .sourceFinalLayout = gfx::TextureLayout::TransferSrc,
+                                                      .destination = linkedTexture,
+                                                      .destinationFinalLayout = gfx::TextureLayout::TransferSrc,
+                                                      .extent = { 8, 8, 1 },
+                                                      .mipLevelCount = 1 },
+        .sourceDevice = source.device,
+        .sourceQueue = source.queue,
+        .destinationDevice = destination.device,
+        .destinationQueue = destination.queue });
+    gfx::DeviceLinkDestinationDescriptor written;
+    written.texture = smallerTexture;
+    EXPECT_EQ(link->transfer({ .next = &written }), gfx::Result::ErrorInvalidArgument);
+    written.texture = namedTexture;
+    auto fence = destination.device->createFence();
+    ASSERT_EQ(link->transfer({ .next = &written, .signalFence = fence }), gfx::Result::Success);
+    EXPECT_EQ(fence->wait(), gfx::Result::Success);
+}
+
 TEST_P(GfxCppDeviceLinkTest, LinkWithoutQueuesThrows)
 {
     auto sourceBuffer = createBuffer(source, 256, gfx::BufferUsage::CopySrc);

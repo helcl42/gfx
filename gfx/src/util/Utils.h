@@ -43,6 +43,8 @@ uint64_t getCopyRowPitch(GfxFormat format, GfxTextureAspect aspect, uint32_t wid
 bool isPreciseOcclusionQuery(const GfxQuerySetDescriptor* descriptor);
 const GfxRenderPassMultiviewDescriptor* findRenderPassMultiview(const GfxRenderPassDescriptor* descriptor);
 const GfxRemoteInstanceDescriptor* findRemoteInstance(const GfxInstanceDescriptor* descriptor);
+const GfxDeviceLinkSourceDescriptor* findDeviceLinkSource(const GfxDeviceLinkTransferDescriptor* descriptor);
+const GfxDeviceLinkDestinationDescriptor* findDeviceLinkDestination(const GfxDeviceLinkTransferDescriptor* descriptor);
 
 // Result to string conversion
 const char* resultToString(GfxResult result);

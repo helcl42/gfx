@@ -996,6 +996,8 @@ typedef enum {
     GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR = 37,
     GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR = 38,
     GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR = 39,
+    GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR = 40,
+    GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR = 41,
     GFX_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } GfxStructureType;
 
@@ -2008,6 +2010,24 @@ typedef struct {
     uint32_t signalSemaphoreCount;
     GfxFence signalFence;
 } GfxDeviceLinkTransferDescriptor;
+
+// Chain to GfxDeviceLinkTransferDescriptor.pNext to read another resource in place of the link's source: the same
+// region of a buffer the range fits in, or of a texture of the same shape. The link's own is not touched then
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR
+    const void* pNext;
+    GfxBuffer buffer; // For a buffer source
+    GfxTexture texture; // For a texture source
+} GfxDeviceLinkSourceDescriptor;
+
+// Chain to GfxDeviceLinkTransferDescriptor.pNext to write another resource in place of the link's destination, such as
+// the texture a runtime hands out anew each frame; as for GfxDeviceLinkSourceDescriptor
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR
+    const void* pNext;
+    GfxBuffer buffer; // For a buffer destination
+    GfxTexture texture; // For a texture destination
+} GfxDeviceLinkDestinationDescriptor;
 
 // ============================================================================
 // Remote Rendering
