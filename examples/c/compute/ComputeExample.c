@@ -234,7 +234,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings);
 static bool init(ComputeApp* app);
 static void cleanup(ComputeApp* app);
 static void update(ComputeApp* app, float deltaTime);
-static void render(ComputeApp* app);
+static bool render(ComputeApp* app);
 static bool handleResize(ComputeApp* app, uint32_t width, uint32_t height);
 static void updateFPS(ComputeApp* app, float deltaTime);
 
@@ -1786,7 +1786,8 @@ static void update(ComputeApp* app, float deltaTime)
     app->elapsedTime += deltaTime;
 }
 
-static void render(ComputeApp* app)
+// False once a frame cannot be shown, such as when the server goes away
+static bool render(ComputeApp* app)
 {
     uint32_t frameIndex = app->currentFrame;
     PerFrameResources* frame = &app->frameResources[frameIndex];
@@ -1804,21 +1805,25 @@ static void render(ComputeApp* app)
         NULL,
         &imageIndex);
 
+    // The resize that follows rebuilds an out-of-date swapchain
+    if (result == GFX_RESULT_ERROR_OUT_OF_DATE) {
+        return true;
+    }
     if (result != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to acquire swapchain image");
-        return;
+        return false;
     }
 
     // Validate framebuffer array and image index
     if (!app->framebuffers || imageIndex >= app->swapchainInfo.imageCount) {
         LOG_ERROR("Invalid framebuffer state: framebuffers=%p, imageIndex=%u, swapchain images=%u",
             (void*)app->framebuffers, imageIndex, app->swapchainInfo.imageCount);
-        return;
+        return false;
     }
 
     if (!app->framebuffers[imageIndex]) {
         LOG_ERROR("Framebuffer at index %u is NULL", imageIndex);
-        return;
+        return false;
     }
 
     // Update compute uniforms for current frame
@@ -1872,7 +1877,7 @@ static void render(ComputeApp* app)
     GfxComputePassEncoder computePass = NULL;
     if (gfxCommandEncoderBeginComputePass(encoder, &computePassDesc, &computePass) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to begin compute pass");
-        return;
+        return false;
     }
 
     gfxComputePassEncoderSetPipeline(computePass, app->computePipeline);
@@ -1886,7 +1891,7 @@ static void render(ComputeApp* app)
 
     if (gfxComputePassEncoderEnd(computePass) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to end compute pass");
-        return;
+        return false;
     }
 
     // Transition compute texture for shader read
@@ -1932,7 +1937,7 @@ static void render(ComputeApp* app)
     GfxRenderPassEncoder renderPass = NULL;
     if (gfxCommandEncoderBeginRenderPass(encoder, &renderPassBeginDesc, &renderPass) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to begin render pass");
-        return;
+        return false;
     }
 
     gfxRenderPassEncoderSetPipeline(renderPass, app->renderPipeline);
@@ -1960,12 +1965,12 @@ static void render(ComputeApp* app)
 
     if (gfxRenderPassEncoderEnd(renderPass) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to end render pass");
-        return;
+        return false;
     }
 
     if (gfxCommandEncoderEnd(encoder) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to end command encoder");
-        return;
+        return false;
     }
 
     // Submit
@@ -1984,7 +1989,7 @@ static void render(ComputeApp* app)
 
     if (gfxQueueSubmit(app->queue, &submitDescriptor) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to submit command buffer");
-        return;
+        return false;
     }
 
     // Present
@@ -1996,12 +2001,13 @@ static void render(ComputeApp* app)
     };
 
     result = gfxSwapchainPresent(app->swapchain, &presentDescriptor);
-    if (result != GFX_RESULT_SUCCESS) {
+    if (result != GFX_RESULT_SUCCESS && result != GFX_RESULT_ERROR_OUT_OF_DATE) {
         LOG_ERROR("Failed to present swapchain image");
-        return;
+        return false;
     }
 
     app->currentFrame = (app->currentFrame + 1) % app->swapchainInfo.imageCount;
+    return true;
 }
 
 // Handle window resize by recreating size-dependent resources
@@ -2175,7 +2181,10 @@ static bool mainLoopIteration(ComputeApp* app, struct android_app* state)
         app->lastFrameTime = currentTime;
 
         update(app, deltaTime);
-        render(app);
+        if (!render(app)) {
+            app->animating = false;
+            ANativeActivity_finish(state->activity);
+        }
     }
 
     return true;
@@ -2299,14 +2308,15 @@ void computeAppUpdate(void* appPtr, float deltaTime)
     update(app, deltaTime);
 }
 
-void computeAppRender(void* appPtr)
+// False once a frame cannot be shown; the host stops calling it then
+bool computeAppRender(void* appPtr)
 {
     if (!appPtr) {
-        return;
+        return false;
     }
 
     ComputeApp* app = (ComputeApp*)appPtr;
-    render(app);
+    return render(app);
 }
 
 #else
@@ -2337,9 +2347,7 @@ static bool mainLoopIteration(ComputeApp* app)
     app->lastFrameTime = currentTime;
 
     update(app, deltaTime);
-    render(app);
-
-    return true;
+    return render(app);
 }
 
 #if defined(__EMSCRIPTEN__)

@@ -277,7 +277,7 @@ static bool vectorNormalize(Vec3* v);
 static bool init(CubeApp* app);
 static void cleanup(CubeApp* app);
 static void update(CubeApp* app, float deltaTime);
-static void render(CubeApp* app);
+static bool render(CubeApp* app);
 static void recordDrawCommands(CubeApp* app, GfxRenderPassEncoder renderPass, PerFrameResources* frame);
 static bool recordBundle(CubeApp* app);
 static void destroyBundle(CubeApp* app);
@@ -2496,7 +2496,8 @@ static void destroyBundle(CubeApp* app)
     app->bundleValid = false;
 }
 
-static void render(CubeApp* app)
+// False once a frame cannot be shown, such as when the server goes away
+static bool render(CubeApp* app)
 {
     // Check if async texture upload is complete
     if (!app->textureUploadComplete) {
@@ -2529,27 +2530,31 @@ static void render(CubeApp* app)
     uint32_t imageIndex;
     GfxResult result = gfxSwapchainAcquireNextImage(app->swapchain, GFX_TIMEOUT_INFINITE,
         frame->imageAvailableSemaphore, NULL, &imageIndex);
+    // The resize that follows rebuilds an out-of-date swapchain
+    if (result == GFX_RESULT_ERROR_OUT_OF_DATE) {
+        return true;
+    }
     if (result != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to acquire swapchain image");
-        return;
+        return false;
     }
 
     // Validate framebuffer array and image index
     if (!app->framebuffers || imageIndex >= app->swapchainInfo.imageCount) {
         LOG_ERROR("Invalid framebuffer state: framebuffers=%p, imageIndex=%u, swapchain images=%u",
             (void*)app->framebuffers, imageIndex, app->swapchainInfo.imageCount);
-        return;
+        return false;
     }
 
     if (!app->framebuffers[imageIndex]) {
         LOG_ERROR("Framebuffer at index %u is NULL", imageIndex);
-        return;
+        return false;
     }
 
     GfxCommandEncoder encoder = frame->commandEncoder;
     if (gfxCommandEncoderBegin(encoder) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to begin command encoder");
-        return;
+        return false;
     }
 
     // Begin render pass using pre-created render pass and framebuffer
@@ -2603,14 +2608,14 @@ static void render(CubeApp* app)
         // End render pass
         if (gfxRenderPassEncoderEnd(renderPass) != GFX_RESULT_SUCCESS) {
             LOG_ERROR("Failed to end render pass");
-            return;
+            return false;
         }
     }
 
     // Finish command encoding
     if (gfxCommandEncoderEnd(encoder) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to end command encoder");
-        return;
+        return false;
     }
 
     // Submit commands with synchronization
@@ -2627,7 +2632,7 @@ static void render(CubeApp* app)
 
     if (gfxQueueSubmit(app->queue, &submitDescriptor) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to submit command buffer to queue");
-        return;
+        return false;
     }
 
     // Present with synchronization
@@ -2638,13 +2643,15 @@ static void render(CubeApp* app)
         .waitSemaphoreCount = 1
     };
 
-    if (gfxSwapchainPresent(app->swapchain, &presentDescriptor) != GFX_RESULT_SUCCESS) {
+    result = gfxSwapchainPresent(app->swapchain, &presentDescriptor);
+    if (result != GFX_RESULT_SUCCESS && result != GFX_RESULT_ERROR_OUT_OF_DATE) {
         LOG_ERROR("Failed to present swapchain image");
-        return;
+        return false;
     }
 
     // Move to next frame
     app->currentFrame = (app->currentFrame + 1) % app->swapchainInfo.imageCount;
+    return true;
 }
 
 #ifdef __ANDROID__
@@ -2758,7 +2765,10 @@ static bool mainLoopIteration(CubeApp* app, struct android_app* state)
         app->lastFrameTime = currentTime;
 
         update(app, deltaTime);
-        render(app);
+        if (!render(app)) {
+            app->animating = false;
+            ANativeActivity_finish(state->activity);
+        }
     }
 
     return true;
@@ -2861,14 +2871,15 @@ void cubeAppUpdate(void* appPtr, float deltaTime)
     update(app, deltaTime);
 }
 
-void cubeAppRender(void* appPtr)
+// False once a frame cannot be shown; the host stops calling it then
+bool cubeAppRender(void* appPtr)
 {
     if (!appPtr) {
-        return;
+        return false;
     }
 
     CubeApp* app = (CubeApp*)appPtr;
-    render(app);
+    return render(app);
 }
 
 void cubeAppResize(void* appPtr, int width, int height)
@@ -2924,9 +2935,7 @@ static bool mainLoopIteration(CubeApp* app)
     app->lastFrameTime = currentTime;
 
     update(app, deltaTime);
-    render(app);
-
-    return true;
+    return render(app);
 }
 
 #if defined(__EMSCRIPTEN__)
