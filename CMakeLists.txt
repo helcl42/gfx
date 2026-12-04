@@ -587,7 +587,11 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/transport/Transport.cpp
     )
     if(EMSCRIPTEN)
-        list(APPEND GFX_C_SOURCES gfx/src/backend/remote/transport/BrowserWebSocket.cpp)
+        list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/transport/AsyncifyWebSocket.cpp
+            gfx/src/backend/remote/transport/BlockingWebSocket.cpp
+            gfx/src/backend/remote/transport/BrowserWebSocket.cpp
+        )
     else()
         list(APPEND GFX_C_SOURCES
             gfx/src/backend/remote/server/Answer.cpp

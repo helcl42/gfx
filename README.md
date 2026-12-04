@@ -462,10 +462,13 @@ The environment variables override what the app chose, so a developer can point 
 An Android example takes the same options as launch extras, `-e backend remote -e remote gpu-host:7380`; see
 [examples/platform/android](examples/platform/android/README.md). Browsers connect over WebSocket: run the server
 with `--listen ws://0.0.0.0:7381` and open a web example with `?backend=remote&remote=ws://gpu-host:7381`, adding
-`&token=` and `&encoding=` as needed. A page served over HTTPS from another host needs `wss://`, so a TLS proxy in
-front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need it. A Vulkan
-server needs SPIR-V: the web examples carry it when the web build finds a native `tint` (`build/dawn/tint`, or
-`-DGFX_TINT=/path/to/tint`).
+`&token=` and `&encoding=` as needed. A call waits for the server by yielding to the browser's event loop, so a frame
+may finish after the browser's callback that began it. A cross-origin isolated page, served with
+`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` as `scripts/https_server.py`
+does, waits without yielding instead, as a WebXR frame must. A page served over HTTPS from another host needs `wss://`,
+so a TLS proxy in front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need
+it. A Vulkan server needs SPIR-V: the web examples carry it when the web build finds a native `tint`
+(`build/dawn/tint`, or `-DGFX_TINT=/path/to/tint`).
 
 `gfxCreateRemoteServer` (`gfx::createRemoteServer` in C++) serves in the background, as `gfx_remote_server` does,
 until `gfxRemoteServerDestroy` ends every client's session; an app's desktop build can serve its phone build this
