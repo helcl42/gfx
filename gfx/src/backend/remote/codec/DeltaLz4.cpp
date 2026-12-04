@@ -2,7 +2,9 @@
 
 #include <lz4.h>
 
+#include <algorithm>
 #include <cstring>
+#include <functional>
 
 namespace gfx::backend::remote::codec {
 
@@ -15,9 +17,7 @@ DeltaLz4Encoder::DeltaLz4Encoder(const Layout& layout)
 
 std::span<const uint8_t> DeltaLz4Encoder::encode(const uint8_t* data)
 {
-    for (size_t i = 0; i < m_delta.size(); ++i) {
-        m_delta[i] = data[i] ^ m_previous[i];
-    }
+    std::transform(data, data + m_delta.size(), m_previous.begin(), m_delta.begin(), std::bit_xor<>());
     std::memcpy(m_previous.data(), data, m_previous.size());
     const int packedSize = LZ4_compress_default(reinterpret_cast<const char*>(m_delta.data()), reinterpret_cast<char*>(m_packed.data()), static_cast<int>(m_delta.size()), static_cast<int>(m_packed.size()));
     return { m_packed.data(), static_cast<size_t>(packedSize > 0 ? packedSize : 0) };
@@ -35,9 +35,7 @@ std::span<const uint8_t> DeltaLz4Decoder::decode(std::span<const uint8_t> encode
     if (unpacked != static_cast<int>(m_delta.size())) {
         return {};
     }
-    for (size_t i = 0; i < m_bytes.size(); ++i) {
-        m_bytes[i] ^= m_delta[i];
-    }
+    std::transform(m_bytes.begin(), m_bytes.end(), m_delta.begin(), m_bytes.begin(), std::bit_xor<>());
     return m_bytes;
 }
 
