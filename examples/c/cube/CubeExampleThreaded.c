@@ -278,7 +278,7 @@ static bool vectorNormalize(Vec3* v);
 static bool init(CubeApp* app);
 static void cleanup(CubeApp* app);
 static void update(CubeApp* app, float deltaTime);
-static void render(CubeApp* app);
+static bool render(CubeApp* app);
 static bool handleResize(CubeApp* app, uint32_t width, uint32_t height);
 
 // GLFW callbacks
@@ -2319,7 +2319,8 @@ static void update(CubeApp* app, float deltaTime)
     }
 }
 
-static void render(CubeApp* app)
+// False once a frame cannot be shown, such as when the server goes away
+static bool render(CubeApp* app)
 {
     PerFrameResources* frame = &app->frameResources[app->currentFrame];
 
@@ -2332,9 +2333,13 @@ static void render(CubeApp* app)
     GfxResult result = gfxSwapchainAcquireNextImage(app->swapchain, GFX_TIMEOUT_INFINITE,
         frame->imageAvailableSemaphore, NULL, &imageIndex);
 
+    // The resize that follows rebuilds an out-of-date swapchain
+    if (result == GFX_RESULT_ERROR_OUT_OF_DATE) {
+        return true;
+    }
     if (result != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to acquire swapchain image");
-        return;
+        return false;
     }
 
     // Record clear commands (always done by main thread)
@@ -2507,10 +2512,15 @@ static void render(CubeApp* app)
         .waitSemaphores = &app->renderFinishedSemaphores[imageIndex],
         .waitSemaphoreCount = 1
     };
-    gfxSwapchainPresent(app->swapchain, &presentDescriptor);
+    result = gfxSwapchainPresent(app->swapchain, &presentDescriptor);
+    if (result != GFX_RESULT_SUCCESS && result != GFX_RESULT_ERROR_OUT_OF_DATE) {
+        LOG_ERROR("Failed to present swapchain image");
+        return false;
+    }
 
     // Move to next frame
     app->currentFrame = (app->currentFrame + 1) % app->swapchainInfo.imageCount;
+    return true;
 }
 
 static bool handleResize(CubeApp* app, uint32_t width, uint32_t height)
@@ -2572,9 +2582,7 @@ static bool mainLoopIteration(CubeApp* app)
     app->lastFrameTime = currentTime;
 
     update(app, deltaTime);
-    render(app);
-
-    return true;
+    return render(app);
 }
 
 #if defined(__EMSCRIPTEN__)

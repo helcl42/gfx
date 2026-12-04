@@ -197,7 +197,8 @@ private:
     void update(float deltaTime);
     void updateFPS(float deltaTime);
     bool handleResize(uint32_t width, uint32_t height);
-    void render();
+    // False once a frame cannot be shown, such as when the server goes away
+    bool render();
     float getCurrentTime();
     bool mainLoopIteration();
 #if defined(__EMSCRIPTEN__)
@@ -1472,7 +1473,7 @@ bool ComputeApp::handleResize(uint32_t width, uint32_t height)
     return true;
 }
 
-void ComputeApp::render()
+bool ComputeApp::render()
 {
     try {
         size_t frameIndex = currentFrame;
@@ -1493,9 +1494,13 @@ void ComputeApp::render()
             nullptr,
             &imageIndex);
 
+        // The resize that follows rebuilds an out-of-date swapchain
+        if (result == gfx::Result::ErrorOutOfDate) {
+            return true;
+        }
         if (result != gfx::Result::Success) {
             LOG_ERROR("Failed to acquire swapchain image");
-            return;
+            return false;
         }
 
         // Update compute uniforms for current frame
@@ -1602,10 +1607,16 @@ void ComputeApp::render()
         };
 
         result = swapchain->present(presentDescriptor);
+        if (result != gfx::Result::Success && result != gfx::Result::ErrorOutOfDate) {
+            LOG_ERROR("Failed to present swapchain image");
+            return false;
+        }
 
         currentFrame = (currentFrame + 1) % swapchainInfo.imageCount;
+        return true;
     } catch (const std::exception& e) {
         LOG_ERROR("Render error: %s", e.what());
+        return false;
     }
 }
 
@@ -1817,7 +1828,10 @@ bool ComputeApp::mainLoopIteration()
         lastTime = currentTime;
 
         update(deltaTime);
-        render();
+        if (!render()) {
+            animating = false;
+            ANativeActivity_finish(androidApp->activity);
+        }
 
         frameCount++;
         if (frameCount % 60 == 0) {
@@ -1966,9 +1980,7 @@ bool ComputeApp::mainLoopIteration()
     lastFrameTime = currentTime;
 
     update(deltaTime);
-    render();
-
-    return true;
+    return render();
 }
 
 #if defined(__EMSCRIPTEN__)
