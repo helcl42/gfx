@@ -6,8 +6,9 @@
 
 namespace gfx::backend::remote::client {
 
-Link::Link(Connection& connection)
-    : m_connection(connection)
+Link::Link(Connection& connection, const gfx::link::LinkInfo& info)
+    : gfx::link::Link(info)
+    , m_connection(connection)
     , m_id(Connection::newId())
 {
 }

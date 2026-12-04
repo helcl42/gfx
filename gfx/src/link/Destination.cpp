@@ -39,9 +39,9 @@ namespace {
 
     class MapWriteDestination : public Destination {
     public:
-        static GfxResult create(const Side& side, const Region& region, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
+        static GfxResult create(const Side& side, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
         {
-            std::unique_ptr<MapWriteDestination> destination(new MapWriteDestination(side, region, size));
+            std::unique_ptr<MapWriteDestination> destination(new MapWriteDestination(side, size));
             destination->m_uploads.resize(uploadCount);
             for (Upload& upload : destination->m_uploads) {
                 GfxResult result = createStaging(side.device, size, GFX_BUFFER_USAGE_MAP_WRITE | GFX_BUFFER_USAGE_COPY_SRC, GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT, upload.buffer);
@@ -79,14 +79,14 @@ namespace {
             }
         }
 
-        GfxResult write(const uint8_t* bytes, const Semaphores& waits, const Semaphores& signals, GfxFence fence) override
+        GfxResult write(const uint8_t* bytes, const Region& region, const Semaphores& waits, const Semaphores& signals, GfxFence fence) override
         {
             Upload& upload = m_uploads[m_next];
             GfxResult result = fill(upload, bytes);
             if (result != GFX_RESULT_SUCCESS) {
                 return result;
             }
-            result = submitCopy(m_side, upload.encoder, upload.buffer, m_region, waits, signals, upload.fence);
+            result = submitCopy(m_side, upload.encoder, upload.buffer, region, waits, signals, upload.fence);
             if (result != GFX_RESULT_SUCCESS) {
                 return result;
             }
@@ -103,9 +103,8 @@ namespace {
             bool copying{};
         };
 
-        MapWriteDestination(const Side& side, const Region& region, uint64_t size)
+        MapWriteDestination(const Side& side, uint64_t size)
             : m_side(side)
-            , m_region(region)
             , m_size(size)
         {
         }
@@ -130,7 +129,6 @@ namespace {
         }
 
         Side m_side;
-        Region m_region;
         uint64_t m_size;
         std::vector<Upload> m_uploads;
         uint32_t m_next{};
@@ -138,9 +136,9 @@ namespace {
 
     class QueueWriteDestination : public Destination {
     public:
-        static GfxResult create(const Side& side, const Region& region, uint64_t size, std::unique_ptr<Destination>& outDestination)
+        static GfxResult create(const Side& side, uint64_t size, std::unique_ptr<Destination>& outDestination)
         {
-            std::unique_ptr<QueueWriteDestination> destination(new QueueWriteDestination(side, region, size));
+            std::unique_ptr<QueueWriteDestination> destination(new QueueWriteDestination(side, size));
             GfxResult result = createStaging(side.device, size, GFX_BUFFER_USAGE_COPY_DST | GFX_BUFFER_USAGE_COPY_SRC, GFX_MEMORY_PROPERTY_DEVICE_LOCAL, destination->m_upload);
             if (result != GFX_RESULT_SUCCESS) {
                 return result;
@@ -163,13 +161,13 @@ namespace {
             }
         }
 
-        GfxResult write(const uint8_t* bytes, const Semaphores& waits, const Semaphores& signals, GfxFence fence) override
+        GfxResult write(const uint8_t* bytes, const Region& region, const Semaphores& waits, const Semaphores& signals, GfxFence fence) override
         {
             GfxResult result = fill(bytes);
             if (result != GFX_RESULT_SUCCESS) {
                 return result;
             }
-            result = submitCopy(m_side, m_encoder, m_upload, m_region, waits, signals, nullptr);
+            result = submitCopy(m_side, m_encoder, m_upload, region, waits, signals, nullptr);
             if (result != GFX_RESULT_SUCCESS) {
                 return result;
             }
@@ -177,9 +175,8 @@ namespace {
         }
 
     private:
-        QueueWriteDestination(const Side& side, const Region& region, uint64_t size)
+        QueueWriteDestination(const Side& side, uint64_t size)
             : m_side(side)
-            , m_region(region)
             , m_size(size)
         {
         }
@@ -203,7 +200,6 @@ namespace {
         }
 
         Side m_side;
-        Region m_region;
         uint64_t m_size;
         GfxBuffer m_upload{};
         GfxCommandEncoder m_encoder{};
@@ -211,12 +207,12 @@ namespace {
 
 } // namespace
 
-GfxResult Destination::create(const Side& side, const Region& region, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
+GfxResult Destination::create(const Side& side, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination)
 {
     if (gfx::backend::BackendManager::instance().getBackendType(side.device) == GFX_BACKEND_WEBGPU) {
-        return QueueWriteDestination::create(side, region, size, outDestination);
+        return QueueWriteDestination::create(side, size, outDestination);
     }
-    return MapWriteDestination::create(side, region, size, uploadCount, outDestination);
+    return MapWriteDestination::create(side, size, uploadCount, outDestination);
 }
 
 } // namespace gfx::link

@@ -753,7 +753,47 @@ void convertRemoteServerDescriptor(const RemoteServerDescriptor& input, GfxRemot
     output.token = input.token.empty() ? nullptr : input.token.c_str();
 }
 
-void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores)
+namespace {
+
+    GfxBuffer bufferHandle(const std::shared_ptr<Buffer>& buffer)
+    {
+        if (!buffer) {
+            return nullptr;
+        }
+        auto bufferImpl = std::dynamic_pointer_cast<BufferImpl>(buffer);
+        if (!bufferImpl) {
+            throw std::runtime_error("Invalid buffer type");
+        }
+        return bufferImpl->getHandle();
+    }
+
+    GfxTexture textureHandle(const std::shared_ptr<Texture>& texture)
+    {
+        if (!texture) {
+            return nullptr;
+        }
+        auto textureImpl = std::dynamic_pointer_cast<TextureImpl>(texture);
+        if (!textureImpl) {
+            throw std::runtime_error("Invalid texture type");
+        }
+        return textureImpl->getHandle();
+    }
+
+    // Prepended to the transfer's chain
+    template <typename Resources, typename CResources>
+    void chainLinkResources(const Resources& input, GfxStructureType type, CResources& output, GfxDeviceLinkTransferDescriptor& transfer)
+    {
+        output = {};
+        output.sType = type;
+        output.pNext = transfer.pNext;
+        output.buffer = bufferHandle(input.buffer);
+        output.texture = textureHandle(input.texture);
+        transfer.pNext = &output;
+    }
+
+} // namespace
+
+void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores, GfxDeviceLinkSourceDescriptor& outSource, GfxDeviceLinkDestinationDescriptor& outDestination)
 {
     convertSemaphores(input.waitSemaphores, waitSemaphores);
     convertSemaphores(input.destinationWaitSemaphores, destinationWaitSemaphores);
@@ -776,6 +816,12 @@ void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& inp
             throw std::runtime_error("Invalid fence type");
         }
         output.signalFence = fenceImpl->getHandle();
+    }
+    if (const auto* source = utils::findInChain<DeviceLinkSourceDescriptor>(input.next)) {
+        chainLinkResources(*source, GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR, outSource, output);
+    }
+    if (const auto* destination = utils::findInChain<DeviceLinkDestinationDescriptor>(input.next)) {
+        chainLinkResources(*destination, GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR, outDestination, output);
     }
 }
 

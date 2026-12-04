@@ -527,6 +527,9 @@ gfxDeviceLinkTransfer(link, &transfer);
 - One destination per link: double buffering takes two links. `transfersInFlight` (default 2) bounds the copies
   still running before a transfer waits. A WebGPU destination never waits: its queue orders each write after the
   copies before it.
+- A transfer may read or write other resources than the link's, chaining `GfxDeviceLinkSourceDescriptor` or
+  `GfxDeviceLinkDestinationDescriptor`: the same region of a buffer the range fits in, or of a texture of the same
+  shape, such as the one a runtime hands out anew each frame.
 - Texture-to-texture links need one format that buffer copies carry both ways (of depth and stencil,
   `DEPTH16_UNORM` and `STENCIL8`). Buffer ranges are multiples of 4 bytes.
 

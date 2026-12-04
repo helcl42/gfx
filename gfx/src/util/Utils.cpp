@@ -439,6 +439,16 @@ const GfxRemoteInstanceDescriptor* findRemoteInstance(const GfxInstanceDescripto
     return descriptor ? static_cast<const GfxRemoteInstanceDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR)) : nullptr;
 }
 
+const GfxDeviceLinkSourceDescriptor* findDeviceLinkSource(const GfxDeviceLinkTransferDescriptor* descriptor)
+{
+    return static_cast<const GfxDeviceLinkSourceDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR));
+}
+
+const GfxDeviceLinkDestinationDescriptor* findDeviceLinkDestination(const GfxDeviceLinkTransferDescriptor* descriptor)
+{
+    return static_cast<const GfxDeviceLinkDestinationDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR));
+}
+
 const char* resultToString(GfxResult result)
 {
     switch (result) {

@@ -21,7 +21,7 @@ public:
     ~Link() override;
 
 protected:
-    explicit Link(Connection& connection);
+    Link(Connection& connection, const gfx::link::LinkInfo& info);
 
     // What both ends know of the bytes; false for an encoding this build lacks or a size over 4 GiB
     static bool describe(const gfx::link::LinkInfo& info, codec::Encoding& outEncoding, codec::Layout& outLayout);
