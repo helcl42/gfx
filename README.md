@@ -525,7 +525,8 @@ gfxDeviceLinkTransfer(link, &transfer);
   A download waits for its bytes; an upload returns once they are sent.
 - Other links go through host memory as raw bytes. On one device a plain copy is faster.
 - One destination per link: double buffering takes two links. `transfersInFlight` (default 2) bounds the copies
-  still running before a transfer waits.
+  still running before a transfer waits. A WebGPU destination never waits: its queue orders each write after the
+  copies before it.
 - Texture-to-texture links need one format that buffer copies carry both ways (of depth and stencil,
   `DEPTH16_UNORM` and `STENCIL8`). Buffer ranges are multiples of 4 bytes.
 
