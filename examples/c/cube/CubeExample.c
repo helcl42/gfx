@@ -10,6 +10,7 @@
 
 // Platform-specific includes and macros
 #if defined(__ANDROID__)
+#include "LaunchExtras.h"
 #include <android/log.h>
 #include <android_native_app_glue.h>
 #include <time.h>
@@ -126,6 +127,9 @@ typedef struct {
     GfxSampleCount msaaSampleCount; // MSAA sample count
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
     bool prerecord; // Prerecord draw commands into render bundles
+    const char* remoteAddress; // The remote backend's server; NULL serves in this process
+    const char* remoteToken; // The remote server's token; NULL for a server without one
+    GfxImageEncoding frameEncoding; // How the remote backend's frames travel
 } Settings;
 
 // Per-frame-in-flight resources
@@ -272,7 +276,7 @@ static bool vectorNormalize(Vec3* v);
 static bool init(CubeApp* app);
 static void cleanup(CubeApp* app);
 static void update(CubeApp* app, float deltaTime);
-static void render(CubeApp* app);
+static bool render(CubeApp* app);
 static void recordDrawCommands(CubeApp* app, GfxRenderPassEncoder renderPass, PerFrameResources* frame);
 static bool recordBundle(CubeApp* app);
 static void destroyBundle(CubeApp* app);
@@ -309,6 +313,56 @@ static void keyCallback(GLFWwindow* window, int key, int scancode, int action, i
 }
 #endif // __ANDROID__ / TARGET_OS_IOS / desktop
 
+static const char* backendName(GfxBackend backend)
+{
+    switch (backend) {
+    case GFX_BACKEND_VULKAN:
+        return "Vulkan";
+    case GFX_BACKEND_WEBGPU:
+        return "WebGPU";
+    case GFX_BACKEND_REMOTE:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
+static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
+{
+    if (strcmp(backendStr, "vulkan") == 0) {
+        *outBackend = GFX_BACKEND_VULKAN;
+        return true;
+    } else if (strcmp(backendStr, "webgpu") == 0) {
+        *outBackend = GFX_BACKEND_WEBGPU;
+        return true;
+    } else if (strcmp(backendStr, "remote") == 0) {
+        *outBackend = GFX_BACKEND_REMOTE;
+        return true;
+    } else {
+        LOG_ERROR("Unknown backend: %s", backendStr);
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
+        return false;
+    }
+}
+
+static bool parseFrameEncoding(const char* encodingStr, GfxImageEncoding* outEncoding)
+{
+    if (strcmp(encodingStr, "raw") == 0) {
+        *outEncoding = GFX_IMAGE_ENCODING_RAW;
+        return true;
+    } else if (strcmp(encodingStr, "delta-lz4") == 0) {
+        *outEncoding = GFX_IMAGE_ENCODING_DELTA_LZ4;
+        return true;
+    } else if (strcmp(encodingStr, "jpeg") == 0) {
+        *outEncoding = GFX_IMAGE_ENCODING_JPEG;
+        return true;
+    } else {
+        LOG_ERROR("Unknown frame encoding: %s", encodingStr);
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
+        return false;
+    }
+}
+
 static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
 {
 #if defined(__ANDROID__) || TARGET_OS_IOS
@@ -333,9 +387,8 @@ static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 #endif
 
-    const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
     char windowTitle[128];
-    snprintf(windowTitle, sizeof(windowTitle), "Cube Example - %s", backendName);
+    snprintf(windowTitle, sizeof(windowTitle), "Cube Example - %s", backendName(app->settings.backend));
 
     app->window = glfwCreateWindow(width, height, windowTitle, NULL, NULL);
 
@@ -378,19 +431,25 @@ static bool createGraphics(CubeApp* app)
 
     // Load the graphics backend BEFORE creating an instance
     // This is now decoupled - you load the backend API once at startup
-    const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
-    LOG_INFO("Loading graphics backend (%s)...", backendName);
+    LOG_INFO("Loading graphics backend (%s)...", backendName(app->settings.backend));
     if (gfxLoadBackend(app->settings.backend) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to load graphics backend");
         return false;
     }
     LOG_INFO("Graphics backend loaded successfully!");
 
-    // Create graphics instance
+    // Create graphics instance; only the remote backend reads remoteDesc
     const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE, GFX_INSTANCE_EXTENSION_DEBUG };
+    GfxRemoteInstanceDescriptor remoteDesc = {
+        .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+        .pNext = NULL,
+        .address = app->settings.remoteAddress,
+        .token = app->settings.remoteToken,
+        .frameEncoding = app->settings.frameEncoding
+    };
     GfxInstanceDescriptor instanceDesc = {
         .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,
-        .pNext = NULL,
+        .pNext = &remoteDesc,
         .backend = app->settings.backend,
         .applicationName = "Cube Example (C)",
         .applicationVersion = 1,
@@ -2436,7 +2495,8 @@ static void destroyBundle(CubeApp* app)
     app->bundleValid = false;
 }
 
-static void render(CubeApp* app)
+// False once a frame cannot be shown, such as when the server goes away
+static bool render(CubeApp* app)
 {
     // Check if async texture upload is complete
     if (!app->textureUploadComplete) {
@@ -2469,27 +2529,31 @@ static void render(CubeApp* app)
     uint32_t imageIndex;
     GfxResult result = gfxSwapchainAcquireNextImage(app->swapchain, GFX_TIMEOUT_INFINITE,
         frame->imageAvailableSemaphore, NULL, &imageIndex);
+    // The resize that follows rebuilds an out-of-date swapchain
+    if (result == GFX_RESULT_ERROR_OUT_OF_DATE) {
+        return true;
+    }
     if (result != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to acquire swapchain image");
-        return;
+        return false;
     }
 
     // Validate framebuffer array and image index
     if (!app->framebuffers || imageIndex >= app->swapchainInfo.imageCount) {
         LOG_ERROR("Invalid framebuffer state: framebuffers=%p, imageIndex=%u, swapchain images=%u",
             (void*)app->framebuffers, imageIndex, app->swapchainInfo.imageCount);
-        return;
+        return false;
     }
 
     if (!app->framebuffers[imageIndex]) {
         LOG_ERROR("Framebuffer at index %u is NULL", imageIndex);
-        return;
+        return false;
     }
 
     GfxCommandEncoder encoder = frame->commandEncoder;
     if (gfxCommandEncoderBegin(encoder) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to begin command encoder");
-        return;
+        return false;
     }
 
     // Begin render pass using pre-created render pass and framebuffer
@@ -2543,14 +2607,14 @@ static void render(CubeApp* app)
         // End render pass
         if (gfxRenderPassEncoderEnd(renderPass) != GFX_RESULT_SUCCESS) {
             LOG_ERROR("Failed to end render pass");
-            return;
+            return false;
         }
     }
 
     // Finish command encoding
     if (gfxCommandEncoderEnd(encoder) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to end command encoder");
-        return;
+        return false;
     }
 
     // Submit commands with synchronization
@@ -2567,7 +2631,7 @@ static void render(CubeApp* app)
 
     if (gfxQueueSubmit(app->queue, &submitDescriptor) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to submit command buffer to queue");
-        return;
+        return false;
     }
 
     // Present with synchronization
@@ -2578,13 +2642,15 @@ static void render(CubeApp* app)
         .waitSemaphoreCount = 1
     };
 
-    if (gfxSwapchainPresent(app->swapchain, &presentDescriptor) != GFX_RESULT_SUCCESS) {
+    result = gfxSwapchainPresent(app->swapchain, &presentDescriptor);
+    if (result != GFX_RESULT_SUCCESS && result != GFX_RESULT_ERROR_OUT_OF_DATE) {
         LOG_ERROR("Failed to present swapchain image");
-        return;
+        return false;
     }
 
     // Move to next frame
     app->currentFrame = (app->currentFrame + 1) % app->swapchainInfo.imageCount;
+    return true;
 }
 
 #ifdef __ANDROID__
@@ -2698,7 +2764,10 @@ static bool mainLoopIteration(CubeApp* app, struct android_app* state)
         app->lastFrameTime = currentTime;
 
         update(app, deltaTime);
-        render(app);
+        if (!render(app)) {
+            app->animating = false;
+            ANativeActivity_finish(state->activity);
+        }
     }
 
     return true;
@@ -2713,6 +2782,20 @@ void android_main(struct android_app* state)
     app.settings.vsync = true;
     app.animating = false;
 
+    // Launch extras pick the remote backend (see examples/platform/android/README.md); a bad value keeps the default
+    char* backend = launchExtra(state, "backend");
+    char* remote = launchExtra(state, "remote");
+    char* token = launchExtra(state, "token");
+    char* encoding = launchExtra(state, "encoding");
+    if (backend) {
+        parseBackend(backend, &app.settings.backend);
+    }
+    if (encoding) {
+        parseFrameEncoding(encoding, &app.settings.frameEncoding);
+    }
+    app.settings.remoteAddress = remote;
+    app.settings.remoteToken = token;
+
     state->userData = &app;
     state->onAppCmd = handleAppCommand;
     state->onInputEvent = handleInput;
@@ -2723,6 +2806,11 @@ void android_main(struct android_app* state)
     while (mainLoopIteration(&app, state)) {
         // Loop continues until mainLoopIteration returns false
     }
+
+    free(backend);
+    free(encoding);
+    free(remote);
+    free(token);
 }
 
 #elif TARGET_OS_IOS
@@ -2780,14 +2868,15 @@ void cubeAppUpdate(void* appPtr, float deltaTime)
     update(app, deltaTime);
 }
 
-void cubeAppRender(void* appPtr)
+// False once a frame cannot be shown; the host stops calling it then
+bool cubeAppRender(void* appPtr)
 {
     if (!appPtr) {
-        return;
+        return false;
     }
 
     CubeApp* app = (CubeApp*)appPtr;
-    render(app);
+    return render(app);
 }
 
 void cubeAppResize(void* appPtr, int width, int height)
@@ -2843,9 +2932,7 @@ static bool mainLoopIteration(CubeApp* app)
     app->lastFrameTime = currentTime;
 
     update(app, deltaTime);
-    render(app);
-
-    return true;
+    return render(app);
 }
 
 #if defined(__EMSCRIPTEN__)
@@ -2858,21 +2945,6 @@ static void emscriptenMainLoop(void* userData)
     }
 }
 #endif
-
-static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
-{
-    if (strcmp(backendStr, "vulkan") == 0) {
-        *outBackend = GFX_BACKEND_VULKAN;
-        return true;
-    } else if (strcmp(backendStr, "webgpu") == 0) {
-        *outBackend = GFX_BACKEND_WEBGPU;
-        return true;
-    } else {
-        LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
-        return false;
-    }
-}
 
 static bool parseMsaa(const char* msaaStr, GfxSampleCount* outSampleCount)
 {
@@ -2927,7 +2999,10 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
+    LOG_INFO("  --remote <address>          The remote backend's server: host:port, tcp://host:port or ws://host:port");
+    LOG_INFO("  --token <token>             The remote server's token");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the remote backend's frames travel");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --prerecord [0|1]           Prerecord draw commands into render bundles");
@@ -2944,11 +3019,25 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
     settings->msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings->vsync = true; // VSync on by default
     settings->prerecord = false;
+    settings->remoteAddress = NULL;
+    settings->remoteToken = NULL;
+    settings->frameEncoding = GFX_IMAGE_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
             i++;
             if (!parseBackend(argv[i], &settings->backend)) {
+                return false;
+            }
+        } else if (strcmp(argv[i], "--remote") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteAddress = argv[i];
+        } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteToken = argv[i];
+        } else if (strcmp(argv[i], "--encoding") == 0 && i + 1 < argc) {
+            i++;
+            if (!parseFrameEncoding(argv[i], &settings->frameEncoding)) {
                 return false;
             }
         } else if (strcmp(argv[i], "--msaa") == 0 && i + 1 < argc) {

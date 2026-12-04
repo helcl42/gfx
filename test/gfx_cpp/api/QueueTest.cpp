@@ -29,7 +29,7 @@ protected:
             device = adapter->createDevice(deviceDesc);
         } catch (const std::exception& e) {
             GTEST_SKIP() << "Failed to set up GFX device for backend "
-                         << (backend == gfx::Backend::Vulkan ? "Vulkan" : "WebGPU")
+                         << backendName(backend)
                          << ": " << e.what();
         }
     }
@@ -197,6 +197,8 @@ TEST_P(GfxCppQueueTest, GetInfo)
 
 TEST_P(GfxCppQueueTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     auto queue = device->getQueue();
     ASSERT_NE(queue, nullptr);
 

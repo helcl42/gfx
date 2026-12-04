@@ -133,8 +133,8 @@ TEST_P(GfxCppRenderPipelineTest, CreateBasicRenderPipeline)
     // Create vertex shader
     gfx::ShaderDescriptor shaderDesc{
         .label = "Vertex Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main"
@@ -143,8 +143,8 @@ TEST_P(GfxCppRenderPipelineTest, CreateBasicRenderPipeline)
     ASSERT_NE(vertexShader, nullptr);
 
     auto fragmentShader = device->createShader({ .label = "Fragment Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader))
             : toShaderCode(wgslFragmentShader),
         .entryPoint = "main" });
@@ -187,16 +187,16 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithFragmentShader)
 
     // Create shaders
     auto vertexShader = device->createShader({ .label = "Vertex Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
     ASSERT_NE(vertexShader, nullptr);
 
     auto fragmentShader = device->createShader({ .label = "Fragment Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader))
             : toShaderCode(wgslFragmentShader),
         .entryPoint = "main" });
@@ -242,8 +242,8 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithNullVertexShader)
 
 TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithNullRenderPass)
 {
-    auto vertexShader = device->createShader({ .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+    auto vertexShader = device->createShader({ .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
@@ -268,8 +268,8 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithoutTargets)
                                                              .finalLayout = gfx::TextureLayout::ColorAttachment } } } });
     ASSERT_NE(renderPass, nullptr);
 
-    auto vertexShader = device->createShader({ .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+    auto vertexShader = device->createShader({ .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
@@ -289,16 +289,16 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithDifferentTopologies)
                                                              .finalLayout = gfx::TextureLayout::ColorAttachment } } } });
     ASSERT_NE(renderPass, nullptr);
 
-    auto vertexShader = device->createShader({ .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+    auto vertexShader = device->createShader({ .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
     ASSERT_NE(vertexShader, nullptr);
 
     auto fragmentShader = device->createShader({ .label = "Fragment Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader))
             : toShaderCode(wgslFragmentShader),
         .entryPoint = "main" });
@@ -344,16 +344,16 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithCulling)
                                                              .finalLayout = gfx::TextureLayout::ColorAttachment } } } });
     ASSERT_NE(renderPass, nullptr);
 
-    auto vertexShader = device->createShader({ .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+    auto vertexShader = device->createShader({ .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
     ASSERT_NE(vertexShader, nullptr);
 
     auto fragmentShader = device->createShader({ .label = "Fragment Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader))
             : toShaderCode(wgslFragmentShader),
         .entryPoint = "main" });
@@ -418,8 +418,8 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithDepthStencil)
     auto renderPass = device->createRenderPass(rpDesc);
     ASSERT_NE(renderPass, nullptr);
 
-    auto vertexShader = device->createShader({ .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+    auto vertexShader = device->createShader({ .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
@@ -462,16 +462,16 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithMultipleVertexAttribute
                                                              .finalLayout = gfx::TextureLayout::ColorAttachment } } } });
     ASSERT_NE(renderPass, nullptr);
 
-    auto vertexShader = device->createShader({ .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+    auto vertexShader = device->createShader({ .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader))
             : toShaderCode(wgslVertexShader),
         .entryPoint = "main" });
     ASSERT_NE(vertexShader, nullptr);
 
     auto fragmentShader = device->createShader({ .label = "Fragment Shader",
-        .sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
-        .code = backend == gfx::Backend::Vulkan
+        .sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL,
+        .code = runningBackend(*adapter) == gfx::Backend::Vulkan
             ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader))
             : toShaderCode(wgslFragmentShader),
         .entryPoint = "main" });
@@ -568,9 +568,9 @@ TEST_P(GfxCppRenderPipelineTest, CreateRenderPipelineWithBindGroupLayouts)
     ASSERT_NE(bindGroupLayout, nullptr);
 
     // Create shaders based on backend
-    gfx::ShaderSourceType sourceType = backend == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL;
-    auto vertexCode = backend == gfx::Backend::Vulkan ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader)) : toShaderCode(wgslVertexShader);
-    auto fragmentCode = backend == gfx::Backend::Vulkan ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader)) : toShaderCode(wgslFragmentShader);
+    gfx::ShaderSourceType sourceType = runningBackend(*adapter) == gfx::Backend::Vulkan ? gfx::ShaderSourceType::SPIRV : gfx::ShaderSourceType::WGSL;
+    auto vertexCode = runningBackend(*adapter) == gfx::Backend::Vulkan ? toShaderCode(spirvVertexShader, sizeof(spirvVertexShader)) : toShaderCode(wgslVertexShader);
+    auto fragmentCode = runningBackend(*adapter) == gfx::Backend::Vulkan ? toShaderCode(spirvFragmentShader, sizeof(spirvFragmentShader)) : toShaderCode(wgslFragmentShader);
 
     auto vertexShader = device->createShader({ .label = "Vertex Shader",
         .sourceType = sourceType,

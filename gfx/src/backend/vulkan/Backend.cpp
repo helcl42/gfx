@@ -652,7 +652,7 @@ GfxResult Backend::semaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValue)
 }
 
 // Helper functions
-GfxAccessFlags Backend::getAccessFlagsForLayout(GfxTextureLayout layout) const
+GfxAccessFlags Backend::getAccessFlagsForLayout(GfxDevice, GfxTextureLayout layout) const
 {
     return m_syncComponent.getAccessFlagsForLayout(layout);
 }

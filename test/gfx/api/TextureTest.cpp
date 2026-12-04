@@ -491,6 +491,8 @@ TEST_P(GfxTextureTest, CreateDepthTexture)
 
 TEST_P(GfxTextureTest, ImportTextureInvalidArguments)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxTextureImportDescriptor desc = {};
     desc.nativeHandle = nullptr; // Invalid handle
     desc.type = GFX_TEXTURE_TYPE_2D;
@@ -522,6 +524,8 @@ TEST_P(GfxTextureTest, ImportTextureInvalidArguments)
 
 TEST_P(GfxTextureTest, ImportTextureZeroSize)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxTextureImportDescriptor desc = {};
     desc.nativeHandle = (void*)0x1; // Dummy non-null pointer
     desc.type = GFX_TEXTURE_TYPE_2D;
@@ -540,6 +544,8 @@ TEST_P(GfxTextureTest, ImportTextureZeroSize)
 
 TEST_P(GfxTextureTest, ImportTextureNoUsage)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxTextureImportDescriptor desc = {};
     desc.nativeHandle = (void*)0x1; // Dummy non-null pointer
     desc.type = GFX_TEXTURE_TYPE_2D;
@@ -558,6 +564,8 @@ TEST_P(GfxTextureTest, ImportTextureNoUsage)
 
 TEST_P(GfxTextureTest, ImportTextureFromNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     // First, create a normal texture
     GfxTextureDescriptor createDesc = {};
     createDesc.label = "Source Texture";

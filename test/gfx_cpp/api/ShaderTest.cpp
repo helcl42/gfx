@@ -121,7 +121,7 @@ inline std::vector<uint8_t> toShaderCode(const uint32_t* spirv, size_t size)
 
 TEST_P(GfxCppShaderTest, CreateComputeShaderWGSL)
 {
-    if (GetParam() == gfx::Backend::Vulkan) {
+    if (runningBackend(*adapter) == gfx::Backend::Vulkan) {
         GTEST_SKIP() << "WGSL is WebGPU only";
     }
 
@@ -145,7 +145,7 @@ TEST_P(GfxCppShaderTest, CreateComputeShaderSPIRV)
 
 TEST_P(GfxCppShaderTest, CreateVertexShaderWGSL)
 {
-    if (GetParam() == gfx::Backend::Vulkan) {
+    if (runningBackend(*adapter) == gfx::Backend::Vulkan) {
         GTEST_SKIP() << "WGSL is WebGPU only";
     }
 
@@ -159,7 +159,7 @@ TEST_P(GfxCppShaderTest, CreateVertexShaderWGSL)
 
 TEST_P(GfxCppShaderTest, CreateFragmentShaderWGSL)
 {
-    if (GetParam() == gfx::Backend::Vulkan) {
+    if (runningBackend(*adapter) == gfx::Backend::Vulkan) {
         GTEST_SKIP() << "WGSL is WebGPU only";
     }
 

@@ -68,6 +68,10 @@ jobs:
 
     - name: Test
       working-directory: build
+      env:
+        # No Vulkan driver: the remote backend's in-process server and presenter use WebGPU
+        GFX_REMOTE_BACKEND: webgpu
+        GFX_REMOTE_PRESENTER: webgpu
       run: |
         echo "Running tests (excluding Vulkan tests - no GPU driver available on CI)..."
         echo "Vulkan is tested on Linux (lavapipe) and macOS (MoltenVK)"

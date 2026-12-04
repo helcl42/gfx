@@ -4,6 +4,8 @@
 
 #include "../resource/Texture.h"
 #include "../resource/TextureView.h"
+#include "../sync/Fence.h"
+#include "../sync/Semaphore.h"
 #include "../system/Adapter.h"
 #include "../system/Device.h"
 #include "../system/Queue.h"
@@ -250,10 +252,23 @@ const SwapchainInfo& Swapchain::getInfo() const
     return m_info;
 }
 
-VkResult Swapchain::acquireNextImage(uint64_t timeoutNs, VkSemaphore semaphore, VkFence fence, uint32_t* outImageIndex)
+VkResult Swapchain::acquireNextImage(uint64_t timeoutNs, Semaphore* semaphore, Fence* fence, uint32_t* outImageIndex)
 {
-    VkResult result = vkAcquireNextImageKHR(m_device->handle(), m_swapchain, timeoutNs, semaphore, fence, outImageIndex);
-    if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
+    VkSemaphore semaphoreHandle = VK_NULL_HANDLE;
+    if (semaphore) {
+        semaphoreHandle = semaphore->handle();
+    }
+    VkFence fenceHandle = VK_NULL_HANDLE;
+    if (fence) {
+        fenceHandle = fence->handle();
+    }
+    VkResult result = vkAcquireNextImageKHR(m_device->handle(), m_swapchain, timeoutNs, semaphoreHandle, fenceHandle, outImageIndex);
+    const bool acquired = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
+    // On a lost device too, so a wait on the fence reports the loss rather than hanging
+    if (fence && (acquired || result == VK_ERROR_DEVICE_LOST)) {
+        fence->markSubmitted();
+    }
+    if (acquired) {
         m_currentImageIndex = *outImageIndex;
     }
     return result;

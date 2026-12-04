@@ -28,6 +28,7 @@ add_executable(gfx_api_test
     api/FenceTest.cpp
     api/SemaphoreTest.cpp
     api/QuerySetTest.cpp
+    api/DeviceLinkTest.cpp
     api/UtilTest.cpp
     api/ValidationEnforcement.cpp
     api/SurfaceTest.cpp
@@ -57,6 +58,12 @@ gtest_discover_tests(gfx_api_test
     PROPERTIES ENVIRONMENT "VK_LAYER_VALIDATE_SYNC=1"
 )
 
+# The remote cases with every call batched, so an invalid call has to fail on the client
+if(BUILD_REMOTE_BACKEND)
+    add_test(NAME gfx_api_test.RemoteBatched COMMAND gfx_api_test "--gtest_filter=*Remote*")
+    set_tests_properties(gfx_api_test.RemoteBatched PROPERTIES ENVIRONMENT "VK_LAYER_VALIDATE_SYNC=1;GFX_REMOTE_SYNC=0")
+endif()
+
 # =============================================================================
 # Internal Common Tests - Always built
 # =============================================================================
@@ -65,6 +72,7 @@ add_executable(gfx_internal_test
     internal/ManagerTest.cpp
     internal/FactoryTest.cpp
     internal/common/LoggerTest.cpp
+    internal/common/TimeoutTest.cpp
 )
 
 # Link to object library for internal tests (if shared library) or directly to gfx (if static)
@@ -153,6 +161,46 @@ if(BUILD_VULKAN_BACKEND AND NOT BUILD_FOR_WEB)
     )
 
     message(STATUS "Building Vulkan backend tests: gfx_internal_vulkan_test")
+endif()
+
+# =============================================================================
+# Remote Backend Tests - Only when the remote backend is enabled
+# =============================================================================
+if(BUILD_REMOTE_BACKEND AND NOT BUILD_FOR_WEB)
+    add_executable(gfx_internal_remote_test
+        internal/backend/remote/codec/CodecTest.cpp
+        internal/backend/remote/protocol/HandshakeTest.cpp
+        internal/backend/remote/protocol/SerializationTest.cpp
+        internal/backend/remote/protocol/WireTest.cpp
+        internal/backend/remote/server/ObjectTableTest.cpp
+        internal/backend/remote/server/ServerTest.cpp
+        internal/backend/remote/server/ServiceTest.cpp
+        internal/backend/remote/transport/TransportTest.cpp
+    )
+
+    if(BUILD_SHARED_LIBS)
+        target_link_libraries(gfx_internal_remote_test
+            gfx_objects
+            GTest::gtest_main
+        )
+    else()
+        target_link_libraries(gfx_internal_remote_test
+            gfx
+            GTest::gtest_main
+        )
+    endif()
+
+    target_include_directories(gfx_internal_remote_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/gfx/src
+    )
+
+    gfx_apply_sanitizers(gfx_internal_remote_test)
+
+    gtest_discover_tests(gfx_internal_remote_test
+        DISCOVERY_MODE PRE_TEST
+    )
+
+    message(STATUS "Building remote backend tests: gfx_internal_remote_test")
 endif()
 
 # =============================================================================

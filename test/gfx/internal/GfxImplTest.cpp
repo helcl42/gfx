@@ -191,7 +191,7 @@ public:
     MOCK_METHOD(GfxResult, querySetDestroy, (GfxQuerySet), (const, override));
 
     // Helper functions
-    MOCK_METHOD(GfxAccessFlags, getAccessFlagsForLayout, (GfxTextureLayout), (const, override));
+    MOCK_METHOD(GfxAccessFlags, getAccessFlagsForLayout, (GfxDevice, GfxTextureLayout), (const, override));
 };
 
 // Test Fixture

@@ -34,10 +34,17 @@ bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect);
 
 // Bytes per texel (per block if compressed) of an aspect in a buffer; 0 if the format lacks it
 uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect);
+// Bytes a buffer<->texture copy covers from its buffer offset, levels back to back; 0 for an empty extent, UINT64_MAX on overflow
+uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D, GfxExtent3D extent, uint32_t mipLevelCount, uint32_t bytesPerRow, uint32_t rowsPerImage);
+// bytesPerRow, or for 0 the smallest valid pitch: a multiple of 256 and of the texel size
+uint64_t getCopyRowPitch(GfxFormat format, GfxTextureAspect aspect, uint32_t width, uint32_t bytesPerRow);
 
 // Descriptor chain utilities
 bool isPreciseOcclusionQuery(const GfxQuerySetDescriptor* descriptor);
 const GfxRenderPassMultiviewDescriptor* findRenderPassMultiview(const GfxRenderPassDescriptor* descriptor);
+const GfxRemoteInstanceDescriptor* findRemoteInstance(const GfxInstanceDescriptor* descriptor);
+const GfxDeviceLinkSourceDescriptor* findDeviceLinkSource(const GfxDeviceLinkTransferDescriptor* descriptor);
+const GfxDeviceLinkDestinationDescriptor* findDeviceLinkDestination(const GfxDeviceLinkTransferDescriptor* descriptor);
 
 // Result to string conversion
 const char* resultToString(GfxResult result);

@@ -397,7 +397,7 @@ GfxResult SystemComponent::queueSubmit(GfxQueue queue, const GfxSubmitDescriptor
 
 GfxResult SystemComponent::queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, uint64_t offset, const void* data, uint64_t size) const
 {
-    GfxResult validationResult = gfx::validator::validateQueueWriteBuffer(m_facts, queue, buffer, data);
+    GfxResult validationResult = gfx::validator::validateQueueWriteBuffer(m_facts, queue, buffer, offset, data, size);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }
@@ -411,7 +411,7 @@ GfxResult SystemComponent::queueWriteBuffer(GfxQueue queue, GfxBuffer buffer, ui
 
 GfxResult SystemComponent::queueWriteTexture(GfxQueue queue, const GfxWriteTextureDescriptor* descriptor, const void* data, uint64_t dataSize) const
 {
-    GfxResult validationResult = gfx::validator::validateQueueWriteTexture(m_facts, queue, descriptor, data);
+    GfxResult validationResult = gfx::validator::validateQueueWriteTexture(m_facts, queue, descriptor, data, dataSize);
     if (validationResult != GFX_RESULT_SUCCESS) {
         return validationResult;
     }

@@ -1,6 +1,9 @@
 #include "util/Utils.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <numeric>
 
 #ifdef GFX_HAS_COCOA
 #include <objc/message.h>
@@ -225,6 +228,60 @@ uint32_t getCopyTexelSize(GfxFormat format, GfxTextureAspect aspect)
     }
 }
 
+namespace {
+
+    // UINT64_MAX when the result does not fit
+    uint64_t saturatingMultiply(uint64_t a, uint64_t b)
+    {
+        return a != 0 && b > UINT64_MAX / a ? UINT64_MAX : a * b;
+    }
+
+    uint64_t saturatingAdd(uint64_t a, uint64_t b)
+    {
+        return b > UINT64_MAX - a ? UINT64_MAX : a + b;
+    }
+
+} // namespace
+
+uint64_t getCopyBufferSize(GfxFormat format, GfxTextureAspect aspect, bool is3D, GfxExtent3D extent, uint32_t mipLevelCount, uint32_t bytesPerRow, uint32_t rowsPerImage)
+{
+    if (extent.width == 0 || extent.height == 0 || extent.depth == 0) {
+        return 0;
+    }
+    uint32_t blockWidth = 1;
+    uint32_t blockHeight = 1;
+    getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+    const uint32_t texelSize = getCopyTexelSize(format, aspect);
+
+    uint64_t levelOffset = 0;
+    uint64_t size = 0;
+    for (uint32_t level = 0; level < mipLevelCount; ++level) {
+        const auto halve = [level](uint32_t value) { return uint64_t{ std::max(value >> level, 1u) }; };
+        const uint64_t rows = (halve(extent.height) + blockHeight - 1) / blockHeight;
+        const uint64_t images = is3D ? halve(extent.depth) : extent.depth;
+        const uint64_t packedBytesPerRow = (halve(extent.width) + blockWidth - 1) / blockWidth * texelSize;
+        const uint64_t rowPitch = getCopyRowPitch(format, aspect, static_cast<uint32_t>(halve(extent.width)), bytesPerRow);
+        const uint64_t imageRows = rowsPerImage != 0 ? rowsPerImage : rows;
+        const uint64_t imageBytes = saturatingMultiply(rowPitch, imageRows);
+        const uint64_t lastImageBytes = saturatingAdd(saturatingMultiply(rowPitch, rows - 1), packedBytesPerRow);
+        size = saturatingAdd(saturatingAdd(levelOffset, saturatingMultiply(imageBytes, images - 1)), lastImageBytes);
+        levelOffset = saturatingAdd(levelOffset, saturatingMultiply(imageBytes, images));
+    }
+    return size;
+}
+
+uint64_t getCopyRowPitch(GfxFormat format, GfxTextureAspect aspect, uint32_t width, uint32_t bytesPerRow)
+{
+    if (bytesPerRow != 0) {
+        return bytesPerRow;
+    }
+    uint32_t blockWidth = 1;
+    uint32_t blockHeight = 1;
+    getFormatBlockDimensions(format, &blockWidth, &blockHeight);
+    const uint32_t texelSize = getCopyTexelSize(format, aspect);
+    return alignUp((uint64_t{ width } + blockWidth - 1) / blockWidth * texelSize, std::lcm(256u, std::max(texelSize, 1u)));
+}
+
 bool canCopyAspectFromBuffer(GfxFormat format, GfxTextureAspect aspect)
 {
     if (aspect == GFX_TEXTURE_ASPECT_STENCIL_ONLY) {
@@ -377,6 +434,21 @@ const GfxRenderPassMultiviewDescriptor* findRenderPassMultiview(const GfxRenderP
     return static_cast<const GfxRenderPassMultiviewDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_RENDER_PASS_MULTIVIEW_DESCRIPTOR));
 }
 
+const GfxRemoteInstanceDescriptor* findRemoteInstance(const GfxInstanceDescriptor* descriptor)
+{
+    return descriptor ? static_cast<const GfxRemoteInstanceDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR)) : nullptr;
+}
+
+const GfxDeviceLinkSourceDescriptor* findDeviceLinkSource(const GfxDeviceLinkTransferDescriptor* descriptor)
+{
+    return static_cast<const GfxDeviceLinkSourceDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR));
+}
+
+const GfxDeviceLinkDestinationDescriptor* findDeviceLinkDestination(const GfxDeviceLinkTransferDescriptor* descriptor)
+{
+    return static_cast<const GfxDeviceLinkDestinationDescriptor*>(findChained(descriptor->pNext, GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR));
+}
+
 const char* resultToString(GfxResult result)
 {
     switch (result) {
@@ -404,6 +476,8 @@ const char* resultToString(GfxResult result)
         return "GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED";
     case GFX_RESULT_ERROR_UNKNOWN:
         return "GFX_RESULT_ERROR_UNKNOWN";
+    case GFX_RESULT_ERROR_ACCESS_DENIED:
+        return "GFX_RESULT_ERROR_ACCESS_DENIED";
     default:
         return "GFX_RESULT_UNKNOWN";
     }

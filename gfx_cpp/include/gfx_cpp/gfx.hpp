@@ -230,7 +230,8 @@ inline constexpr uint32_t QueueFamilyIgnored = UINT32_MAX;
 enum class Backend : int32_t {
     Vulkan = 0,
     WebGPU = 1,
-    Auto = 2
+    Remote = 2,
+    Auto = 3
 };
 
 enum class AdapterType : int32_t {
@@ -550,6 +551,21 @@ enum class OcclusionQueryMode : int32_t {
     Precise = 1
 };
 
+// Mirrors GfxBufferEncoding
+enum class BufferEncoding : int32_t {
+    Default = 0, // DeltaLz4 where it is built, Raw otherwise
+    Raw = 1, // Uncompressed
+    DeltaLz4 = 2 // Lossless, compresses the change since the previous transfer
+};
+
+// Mirrors GfxImageEncoding
+enum class ImageEncoding : int32_t {
+    Default = 0, // DeltaLz4 where it is built, Raw otherwise
+    Raw = 1, // Uncompressed
+    DeltaLz4 = 2, // Lossless, compresses the change since the previous image
+    Jpeg = 3 // Lossy, each image on its own, far smaller once the picture moves; 8-bit RGBA and BGRA only
+};
+
 // Extension name constants (matching C API)
 constexpr const char* INSTANCE_EXTENSION_SURFACE = "gfx_surface";
 constexpr const char* INSTANCE_EXTENSION_DEBUG = "gfx_debug";
@@ -584,7 +600,8 @@ enum class Result {
     ErrorOutOfDate = -6,
     ErrorBackendNotLoaded = -7,
     ErrorFeatureNotSupported = -8,
-    ErrorUnknown = -9
+    ErrorUnknown = -9,
+    ErrorAccessDenied = -10 // A remote server refused the token
 };
 
 // Helper functions for Result
@@ -958,6 +975,8 @@ class Framebuffer;
 class Fence;
 class Semaphore;
 class QuerySet;
+class DeviceLink;
+class RemoteServer;
 
 // ============================================================================
 // Logging
@@ -1006,6 +1025,21 @@ struct NativeExtensionsDescriptor : public ChainedStruct {
 // WebGPU backend. Mirrors GfxNativeLayersDescriptor.
 struct NativeLayersDescriptor : public ChainedStruct {
     std::vector<std::string> nativeLayers;
+};
+
+// Where a Backend::Remote instance renders; chain to InstanceDescriptor::next. Mirrors GfxRemoteInstanceDescriptor,
+// with an empty string for NULL.
+struct RemoteInstanceDescriptor : public ChainedStruct {
+    std::string address;
+    std::string token;
+    ImageEncoding frameEncoding = ImageEncoding::Default;
+};
+
+// An empty token takes any client. Mirrors GfxRemoteServerDescriptor.
+struct RemoteServerDescriptor {
+    Backend backend = Backend::Auto;
+    std::string address;
+    std::string token;
 };
 
 // ============================================================================
@@ -1660,6 +1694,86 @@ struct BlitTextureToTextureDescriptor {
     FilterMode filter = FilterMode::Nearest;
 };
 
+// Device links: see gfx.h
+struct BufferToBufferLinkDescriptor {
+    const ChainedStruct* next = nullptr;
+    std::string label;
+    CopyBufferToBufferDescriptor copy;
+    std::shared_ptr<Device> sourceDevice;
+    std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
+    std::shared_ptr<Device> destinationDevice;
+    std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
+    BufferEncoding encoding = BufferEncoding::Default;
+    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+};
+
+struct BufferToTextureLinkDescriptor {
+    const ChainedStruct* next = nullptr;
+    std::string label;
+    CopyBufferToTextureDescriptor copy;
+    std::shared_ptr<Device> sourceDevice;
+    std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
+    std::shared_ptr<Device> destinationDevice;
+    std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
+    ImageEncoding encoding = ImageEncoding::Default;
+    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+};
+
+struct TextureToBufferLinkDescriptor {
+    const ChainedStruct* next = nullptr;
+    std::string label;
+    CopyTextureToBufferDescriptor copy;
+    std::shared_ptr<Device> sourceDevice;
+    std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
+    std::shared_ptr<Device> destinationDevice;
+    std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
+    ImageEncoding encoding = ImageEncoding::Default;
+    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+};
+
+struct TextureToTextureLinkDescriptor {
+    const ChainedStruct* next = nullptr;
+    std::string label;
+    CopyTextureToTextureDescriptor copy;
+    std::shared_ptr<Device> sourceDevice;
+    std::shared_ptr<Queue> sourceQueue; // A queue of sourceDevice
+    std::shared_ptr<Device> destinationDevice;
+    std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
+    ImageEncoding encoding = ImageEncoding::Default;
+    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+};
+
+struct DeviceLinkTransferDescriptor {
+    const ChainedStruct* next = nullptr;
+
+    // Source device, waited on before reading
+    std::vector<std::shared_ptr<Semaphore>> waitSemaphores;
+    std::vector<uint64_t> waitValues; // For timeline semaphores, empty for binary
+
+    // Destination device, waited on before writing
+    std::vector<std::shared_ptr<Semaphore>> destinationWaitSemaphores;
+    std::vector<uint64_t> destinationWaitValues; // For timeline semaphores, empty for binary
+
+    // Destination device, signaled once written
+    std::vector<std::shared_ptr<Semaphore>> signalSemaphores;
+    std::vector<uint64_t> signalValues; // For timeline semaphores, empty for binary
+    std::shared_ptr<Fence> signalFence;
+};
+
+// Chain to DeviceLinkTransferDescriptor::next to read another resource in place of the link's source. Mirrors
+// GfxDeviceLinkSourceDescriptor
+struct DeviceLinkSourceDescriptor : public ChainedStruct {
+    std::shared_ptr<Buffer> buffer; // For a buffer source
+    std::shared_ptr<Texture> texture; // For a texture source
+};
+
+// Chain to DeviceLinkTransferDescriptor::next to write another resource in place of the link's destination. Mirrors
+// GfxDeviceLinkDestinationDescriptor
+struct DeviceLinkDestinationDescriptor : public ChainedStruct {
+    std::shared_ptr<Buffer> buffer; // For a buffer destination
+    std::shared_ptr<Texture> texture; // For a texture destination
+};
+
 struct PipelineBarrierDescriptor {
     const ChainedStruct* next = nullptr;
     std::vector<MemoryBarrier> memoryBarriers = {};
@@ -1886,6 +2000,19 @@ public:
     virtual uint32_t getCount() const = 0;
 };
 
+class GFX_CPP_API DeviceLink {
+public:
+    virtual ~DeviceLink() = default;
+
+    virtual Result transfer(const DeviceLinkTransferDescriptor& descriptor = {}) = 0;
+};
+
+// Serves Backend::Remote clients in the background; releasing the last reference ends every client's session
+class GFX_CPP_API RemoteServer {
+public:
+    virtual ~RemoteServer() = default;
+};
+
 class GFX_CPP_API Queue {
 public:
     virtual ~Queue() = default;
@@ -1967,6 +2094,15 @@ public:
 // ============================================================================
 
 GFX_CPP_API std::shared_ptr<Instance> createInstance(const InstanceDescriptor& descriptor = {});
+
+// Destroy a link before either of its devices
+GFX_CPP_API std::shared_ptr<DeviceLink> createBufferToBufferLink(const BufferToBufferLinkDescriptor& descriptor);
+GFX_CPP_API std::shared_ptr<DeviceLink> createBufferToTextureLink(const BufferToTextureLinkDescriptor& descriptor);
+GFX_CPP_API std::shared_ptr<DeviceLink> createTextureToBufferLink(const TextureToBufferLinkDescriptor& descriptor);
+GFX_CPP_API std::shared_ptr<DeviceLink> createTextureToTextureLink(const TextureToTextureLinkDescriptor& descriptor);
+
+// Throws when gfxCreateRemoteServer fails
+GFX_CPP_API std::shared_ptr<RemoteServer> createRemoteServer(const RemoteServerDescriptor& descriptor);
 
 // ============================================================================
 // Backend Management Functions

@@ -15,6 +15,7 @@ A graphics library providing a low-level Vulkan-like API that works "identically
 - **Extension System**: Type-safe extension chains for optional features (multiview, etc.)
 - **Thread-Safe**: Device and queue operations are thread-safe for multi-threaded rendering
 - **Backend Agnostic**: Write once, run on Vulkan/WebGPU natively or in web(Emscripten) without code changes
+- **Remote Rendering**: Run an app on one machine, render on another machine's GPU, see the frames in the local window
 
 ## Platform Support
 
@@ -106,6 +107,9 @@ cmake -B build -DBUILD_WEBGPU_BACKEND=ON   # Enable WebGPU (default: ON)
 cmake -B build -DBUILD_CPP_WRAPPER=ON      # Build C++ API (default: ON)
 cmake -B build -DBUILD_EXAMPLES=ON         # Build examples (default: ON)
 cmake -B build -DBUILD_TESTS=ON            # Build unit tests (default: ON)
+cmake -B build -DBUILD_REMOTE_BACKEND=ON   # Build the remote backend and gfx_remote_server (default: ON when building gfx itself)
+cmake -B build -DBUILD_REMOTE_LZ4=ON       # Let it send frames LZ4-compressed; fetches lz4 (default: ON, frames go raw without it)
+cmake -B build -DBUILD_REMOTE_JPEG=ON      # Let it send frames as JPEG; builds libjpeg-turbo (default: ON)
 
 # Library type
 cmake -B build -DBUILD_SHARED_LIBS=OFF     # Build static libs (default: ON for shared)
@@ -141,6 +145,7 @@ python3 scripts/https_server.py build_web/web
 # - compute_example_web.html
 # - cube_example_cpp_web.html
 # - compute_example_cpp_web.html
+# - split_example_web.html?remote=ws://gpu-host:7381 (draws on a remote GPU, see Remote Rendering)
 
 # Or test on mobile devices (find your local IP first)
 # Access at https://YOUR_LOCAL_IP:8443/
@@ -406,6 +411,133 @@ std::thread worker([&device]() {
 ```
 
 See [gfx/include/gfx/gfx.h](gfx/include/gfx/gfx.h) documentation for complete threading guidelines.
+
+## Remote Rendering
+
+`GFX_BACKEND_REMOTE` runs an app against another machine's GPU. Every call travels to a server, which replays it on
+its own Vulkan or WebGPU device; each presented frame comes back and is shown in the app's local window. The app
+picks the backend and chains a `GfxRemoteInstanceDescriptor` to its instance descriptor: the server's address, its
+token, and how frames travel. The examples take them as options.
+
+```bash
+# On the machine with the GPU (serves this machine only unless told otherwise)
+./gfx_remote_server --backend vulkan --listen 0.0.0.0:7380 --token secret
+
+# On the machine with the window
+./cube_example_c --backend remote --remote gpu-host:7380 --token secret --encoding jpeg
+```
+
+```c
+GfxRemoteInstanceDescriptor remote = {
+    .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+    .address = "gpu-host:7380",
+    .token = "secret",
+    .frameEncoding = GFX_IMAGE_ENCODING_JPEG,
+};
+GfxInstanceDescriptor descriptor = {
+    .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,
+    .pNext = &remote,
+    .backend = GFX_BACKEND_REMOTE,
+};
+```
+
+Frames travel as `delta-lz4` (the default), each frame XORed with the last and LZ4-compressed; as `jpeg`, each frame
+on its own at quality 85, far smaller once the picture moves but not exact; or `raw`, as they are: the reference, at
+about ten times the bandwidth. Without an address the server runs inside the app's own process, which is the
+reference for the protocol: every call waits for the server's result, so the API tests run the remote backend
+against the same expectations as Vulkan and WebGPU.
+
+The environment variables override what the app chose, so a developer can point any app elsewhere:
+
+| Variable | Meaning |
+|----------|---------|
+| `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port` or `ws://host:port`; `loopback` serves in this process |
+| `GFX_REMOTE_TOKEN` | The token to present |
+| `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4`, `jpeg` or `raw` |
+| `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
+| `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
+| `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
+| `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
+
+An Android example takes the same options as launch extras, `-e backend remote -e remote gpu-host:7380`; see
+[examples/platform/android](examples/platform/android/README.md). Browsers connect over WebSocket: run the server
+with `--listen ws://0.0.0.0:7381` and open a web example with `?backend=remote&remote=ws://gpu-host:7381`, adding
+`&token=` and `&encoding=` as needed. A call waits for the server by yielding to the browser's event loop, so a frame
+may finish after the browser's callback that began it. A cross-origin isolated page, served with
+`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` as `scripts/https_server.py`
+does, waits without yielding instead, as a WebXR frame must. A page served over HTTPS from another host needs `wss://`,
+so a TLS proxy in front of the server. Any page can reach a WebSocket on localhost, so serve `ws://` only while you need
+it. A Vulkan server needs SPIR-V: the web examples carry it when the web build finds a native `tint`
+(`build/dawn/tint`, or `-DGFX_TINT=/path/to/tint`).
+
+`gfxCreateRemoteServer` (`gfx::createRemoteServer` in C++) serves in the background, as `gfx_remote_server` does,
+until `gfxRemoteServerDestroy` ends every client's session; an app's desktop build can serve its phone build this
+way. A server with a token refuses clients without it, but the token travels unencrypted: it keeps others on a
+network you trust away from the GPU, and nothing more, so serve other networks only through a TLS proxy. Client and
+server must be built from the same gfx: they compare a fingerprint of the wire format when they connect and refuse
+each other otherwise. `gfxCreateInstance` tells the failures apart: `GFX_RESULT_ERROR_NOT_FOUND` when no server
+answers within five seconds, `GFX_RESULT_ERROR_ACCESS_DENIED` when it refuses the token, and
+`GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED` when it was built from another gfx; a server likewise drops a client that
+has not greeted it by then.
+
+Both ends probe a silent connection. When the server's machine or network vanishes, a native client's calls fail
+with `GFX_RESULT_ERROR_DEVICE_LOST` within about ten seconds. A server drops a vanished client as quickly when nothing
+was in flight to it, and otherwise once the system stops retransmitting, about fifteen minutes on Linux, so that a
+client paused in a debugger keeps its session.
+
+The client validates each call before sending it, so a batched call fails at the call as it would locally; only
+failures on the server itself, such as running out of memory, arrive later, in the log. What the server logs while
+running a client's calls reaches that client's log callback. Native handles and imports are not available remotely.
+To add a transport, implement `Transport` and `Listener` in
+[transport/](gfx/src/backend/remote/transport) and give them a scheme in `Transport.cpp`; to add a frame encoding, give it a `Encoding`, an encoder and a
+decoder in [codec/](gfx/src/backend/remote/codec), and a line in each of `Codec.cpp`'s factories and names.
+
+## Device Links
+
+A device link repeats one copy between two devices, e.g. render on a remote GPU and compose locally. Its
+descriptor embeds one of the four copy descriptors and names a device and a queue on each side; the backends may differ.
+
+```c
+GfxTextureToTextureLinkDescriptor linkDescriptor = {
+    .sType = GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR,
+    .copy = {
+        .source = remoteColor, .sourceFinalLayout = GFX_TEXTURE_LAYOUT_COLOR_ATTACHMENT,
+        .destination = localColor, .destinationFinalLayout = GFX_TEXTURE_LAYOUT_SHADER_READ_ONLY,
+        .extent = { width, height, 1 }, .mipLevelCount = 1,
+    },
+    .sourceDevice = remoteDevice, .sourceQueue = remoteQueue,
+    .destinationDevice = localDevice, .destinationQueue = localQueue,
+};
+GfxDeviceLink link;
+gfxCreateTextureToTextureLink(&linkDescriptor, &link);
+
+// Each frame: wait for the remote render, signal the local composition
+GfxDeviceLinkTransferDescriptor transfer = {
+    .sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR,
+    .waitSemaphores = &remoteRendered, .waitSemaphoreCount = 1, // source device
+    .signalSemaphores = &localReady, .signalSemaphoreCount = 1, // destination device
+};
+gfxDeviceLinkTransfer(link, &transfer);
+```
+
+- Remote <-> local links go through the remote backend, encoded (`DELTA_LZ4` by default). `JPEG` is far smaller for
+  a rendered image but not exact, and takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture.
+  A download waits for its bytes; an upload returns once they are sent.
+- Other links go through host memory as raw bytes. On one device a plain copy is faster.
+- One destination per link: double buffering takes two links. `transfersInFlight` (default 2) bounds the copies
+  still running before a transfer waits. A WebGPU destination never waits: its queue orders each write after the
+  copies before it.
+- A transfer may read or write other resources than the link's, chaining `GfxDeviceLinkSourceDescriptor` or
+  `GfxDeviceLinkDestinationDescriptor`: the same region of a buffer the range fits in, or of a texture of the same
+  shape, such as the one a runtime hands out anew each frame.
+- Texture-to-texture links need one format that buffer copies carry both ways (of depth and stencil,
+  `DEPTH16_UNORM` and `STENCIL8`). Buffer ranges are multiples of 4 bytes.
+
+[examples/c/split](examples/c/split/SplitExample.c) does this every frame: the remote GPU draws the cube, a link brings
+the image over, and the local GPU adds a vignette and presents the image just rendered. Run it against a
+`gfx_remote_server` with `./split_example_c --remote gpu-host:7380 --token secret`; without `--remote` the server runs
+in its own process. In a browser, which composes with WebGPU and cannot host the server, open
+`split_example_web.html?remote=ws://gpu-host:7381` against a server listening on `ws://0.0.0.0:7381`.
 
 ## Error Handling
 

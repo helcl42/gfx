@@ -26,6 +26,17 @@ option(BUILD_TESTS "Build test suite" ON)
 option(BUILD_CPP_WRAPPER "Build C++ wrapper library" ON)
 option(BUILD_VULKAN_BACKEND "Build Vulkan backend" ON)
 option(BUILD_WEBGPU_BACKEND "Build WebGPU backend" ON)
+# On by default only when gfx is built on its own, not inside another project
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(GFX_REMOTE_BACKEND_DEFAULT ON)
+else()
+    set(GFX_REMOTE_BACKEND_DEFAULT OFF)
+endif()
+# On the web: the client alone, over a WebSocket
+option(BUILD_REMOTE_BACKEND "Build the remote backend (renders on a server, shows the frames locally)" ${GFX_REMOTE_BACKEND_DEFAULT})
+# Frame encodings that need a library of their own; raw always comes with the remote backend
+option(BUILD_REMOTE_LZ4 "Let the remote backend send frames LZ4-compressed (fetches lz4)" ON)
+option(BUILD_REMOTE_JPEG "Let the remote backend send frames as JPEG (builds libjpeg-turbo)" ON)
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" ON)
 option(ENABLE_ASAN "Enable Address Sanitizer" OFF)
 option(ENABLE_UBSAN "Enable Undefined Behavior Sanitizer" OFF)
@@ -356,6 +367,13 @@ set(GFX_C_SOURCES
     gfx/src/common/Extensions.cpp
     gfx/src/common/Logger.cpp
     gfx/src/common/Strings.cpp
+    gfx/src/common/Timeout.cpp
+    gfx/src/link/Destination.cpp
+    gfx/src/link/HostLink.cpp
+    gfx/src/link/Link.cpp
+    gfx/src/link/Plan.cpp
+    gfx/src/link/Source.cpp
+    gfx/src/link/Staging.cpp
     gfx/src/util/Utils.cpp
     gfx/src/validator/Validations.cpp
 )
@@ -465,6 +483,137 @@ if(BUILD_WEBGPU_BACKEND)
     )
 endif()
 
+if(BUILD_REMOTE_BACKEND)
+    if(NOT EMSCRIPTEN)
+        find_package(Threads REQUIRED)
+    endif()
+    if(BUILD_REMOTE_LZ4)
+        include(FetchContent)
+        FetchContent_Declare(
+            lz4
+            GIT_REPOSITORY https://github.com/lz4/lz4.git
+            GIT_TAG v1.10.0
+            GIT_SHALLOW TRUE
+        )
+        # lz4 keeps its CMake build in build/cmake, so this only downloads it; lz4.c compiles into gfx
+        FetchContent_MakeAvailable(lz4)
+        set(GFX_LZ4_INCLUDE_DIR ${lz4_SOURCE_DIR}/lib)
+        # Every frame goes through the delta and LZ4, so both stay optimized in debug builds. LZ4's symbols stay hidden
+        # from an app's own LZ4; a Windows DLL exports only what it marks
+        if(NOT MSVC)
+            set_source_files_properties(gfx/src/backend/remote/codec/DeltaLz4.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+            set_source_files_properties(${GFX_LZ4_INCLUDE_DIR}/lz4.c PROPERTIES COMPILE_OPTIONS "-O2;-fvisibility=hidden")
+        endif()
+        list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/codec/DeltaLz4.cpp
+            ${GFX_LZ4_INCLUDE_DIR}/lz4.c
+        )
+    endif()
+    if(BUILD_REMOTE_JPEG)
+        # libjpeg-turbo builds only as a project of its own; its static TurboJPEG library links into gfx, symbols hidden
+        include(ExternalProject)
+        set(GFX_JPEG_DIR ${CMAKE_BINARY_DIR}/libjpeg-turbo)
+        set(GFX_JPEG_ARGS
+            -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+            -DCMAKE_INSTALL_LIBDIR=lib
+            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+            -DCMAKE_C_VISIBILITY_PRESET=hidden
+            -DENABLE_SHARED=OFF
+            -DWITH_TOOLS=OFF
+        )
+        if(MSVC)
+            set(GFX_JPEG_LIBRARY ${GFX_JPEG_DIR}/lib/turbojpeg-static.lib)
+            # Built like gfx, as debug and release builds link different C run-time DLLs
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DWITH_CRT_DLL=ON)
+        else()
+            set(GFX_JPEG_LIBRARY ${GFX_JPEG_DIR}/lib/libturbojpeg.a)
+            # Every frame goes through it, so it stays optimized in debug builds too
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_BUILD_TYPE=Release)
+        endif()
+        # Built for gfx's target, named by a toolchain file (web, Android) or on the command line (iOS)
+        if(CMAKE_TOOLCHAIN_FILE)
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE})
+        elseif(IOS)
+            # libjpeg-turbo needs a processor, which an iOS build names only as its architecture
+            list(APPEND GFX_JPEG_ARGS -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_OSX_ARCHITECTURES})
+        endif()
+        foreach(variable ANDROID_ABI ANDROID_PLATFORM CMAKE_OSX_SYSROOT CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET)
+            if(${variable})
+                list(APPEND GFX_JPEG_ARGS -D${variable}=${${variable}})
+            endif()
+        endforeach()
+        if(EMSCRIPTEN)
+            list(APPEND GFX_JPEG_ARGS -DWITH_SIMD=OFF)
+        endif()
+        ExternalProject_Add(libjpeg-turbo
+            GIT_REPOSITORY https://github.com/libjpeg-turbo/libjpeg-turbo.git
+            GIT_TAG 3.2.1
+            GIT_SHALLOW TRUE
+            UPDATE_DISCONNECTED TRUE
+            INSTALL_DIR ${GFX_JPEG_DIR}
+            CMAKE_ARGS ${GFX_JPEG_ARGS}
+            BUILD_BYPRODUCTS ${GFX_JPEG_LIBRARY}
+        )
+        list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/Jpeg.cpp)
+        if(EMSCRIPTEN)
+            list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/BrowserJpeg.cpp)
+        endif()
+    endif()
+    list(APPEND GFX_C_SOURCES
+        gfx/src/backend/remote/Backend.cpp
+        gfx/src/backend/remote/client/Client.cpp
+        gfx/src/backend/remote/client/Connection.cpp
+        gfx/src/backend/remote/client/Display.cpp
+        gfx/src/backend/remote/client/DownloadLink.cpp
+        gfx/src/backend/remote/client/Link.cpp
+        gfx/src/backend/remote/client/Presenter.cpp
+        gfx/src/backend/remote/client/UploadLink.cpp
+        gfx/src/backend/remote/codec/Codec.cpp
+        gfx/src/backend/remote/codec/DecodingDestination.cpp
+        gfx/src/backend/remote/codec/EncodingSource.cpp
+        gfx/src/backend/remote/codec/Raw.cpp
+        gfx/src/backend/remote/component/CommandComponent.cpp
+        gfx/src/backend/remote/component/ComputeComponent.cpp
+        gfx/src/backend/remote/component/Facts.cpp
+        gfx/src/backend/remote/component/PresentationComponent.cpp
+        gfx/src/backend/remote/component/QueryComponent.cpp
+        gfx/src/backend/remote/component/RenderComponent.cpp
+        gfx/src/backend/remote/component/ResourceComponent.cpp
+        gfx/src/backend/remote/component/SyncComponent.cpp
+        gfx/src/backend/remote/component/SystemComponent.cpp
+        gfx/src/backend/remote/protocol/Handshake.cpp
+        gfx/src/backend/remote/protocol/Wire.cpp
+        gfx/src/backend/remote/transport/Transport.cpp
+    )
+    if(EMSCRIPTEN)
+        list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/transport/AsyncifyWebSocket.cpp
+            gfx/src/backend/remote/transport/BlockingWebSocket.cpp
+            gfx/src/backend/remote/transport/BrowserWebSocket.cpp
+        )
+    else()
+        list(APPEND GFX_C_SOURCES
+            gfx/src/backend/remote/server/Answer.cpp
+            gfx/src/backend/remote/server/Connection.cpp
+            gfx/src/backend/remote/server/Download.cpp
+            gfx/src/backend/remote/server/Links.cpp
+            gfx/src/backend/remote/server/Mappings.cpp
+            gfx/src/backend/remote/server/ObjectTable.cpp
+            gfx/src/backend/remote/server/Server.cpp
+            gfx/src/backend/remote/server/Service.cpp
+            gfx/src/backend/remote/server/Swapchains.cpp
+            gfx/src/backend/remote/server/SystemDispatch.cpp
+            gfx/src/backend/remote/server/Waits.cpp
+            gfx/src/backend/remote/server/Watcher.cpp
+            gfx/src/backend/remote/transport/Loopback.cpp
+            gfx/src/backend/remote/transport/Socket.cpp
+            gfx/src/backend/remote/transport/Tcp.cpp
+            gfx/src/backend/remote/transport/WebSocket.cpp
+        )
+    endif()
+endif()
+
 # Create library based on BUILD_SHARED_LIBS option
 if(BUILD_SHARED_LIBS)
     add_library(gfx SHARED ${GFX_C_SOURCES})
@@ -488,6 +637,35 @@ target_include_directories(gfx
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/gfx/src
 )
+
+if(BUILD_REMOTE_BACKEND)
+    target_compile_definitions(gfx PUBLIC GFX_ENABLE_REMOTE=1)
+    if(EMSCRIPTEN)
+        target_link_options(gfx PUBLIC -lwebsocket.js)
+    else()
+        target_link_libraries(gfx PUBLIC Threads::Threads)
+        target_compile_definitions(gfx PRIVATE GFX_REMOTE_SERVER=1)
+    endif()
+    if(BUILD_REMOTE_LZ4)
+        target_include_directories(gfx PRIVATE ${GFX_LZ4_INCLUDE_DIR})
+        # LZ4LIB_VISIBILITY empty, so lz4.h does not force its symbols visible again
+        target_compile_definitions(gfx PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
+    endif()
+    if(BUILD_REMOTE_JPEG)
+        add_dependencies(gfx libjpeg-turbo)
+        target_include_directories(gfx PRIVATE ${GFX_JPEG_DIR}/include)
+        target_link_libraries(gfx PRIVATE ${GFX_JPEG_LIBRARY})
+        target_compile_definitions(gfx PRIVATE GFX_REMOTE_JPEG=1)
+    endif()
+    if(WIN32)
+        target_link_libraries(gfx PRIVATE ws2_32)
+    endif()
+
+    if(NOT EMSCRIPTEN)
+        add_executable(gfx_remote_server tools/remote_server/RemoteServer.c)
+        target_link_libraries(gfx_remote_server PRIVATE gfx)
+    endif()
+endif()
 
 # Link Vulkan if available
 if(BUILD_VULKAN_BACKEND)
@@ -668,6 +846,12 @@ if(BUILD_CPP_WRAPPER)
         gfx_cpp/src/core/presentation/Surface.cpp
         gfx_cpp/src/core/presentation/Swapchain.h
         gfx_cpp/src/core/presentation/Swapchain.cpp
+        # Link
+        gfx_cpp/src/core/link/DeviceLink.h
+        gfx_cpp/src/core/link/DeviceLink.cpp
+        # Remote
+        gfx_cpp/src/core/remote/RemoteServer.h
+        gfx_cpp/src/core/remote/RemoteServer.cpp
         # System
         gfx_cpp/src/core/system/Queue.h
         gfx_cpp/src/core/system/Queue.cpp
@@ -782,6 +966,8 @@ gfx_apply_sanitizers(gfx)
 if(BUILD_FOR_WEB)
     target_compile_options(gfx PRIVATE 
         -sDISABLE_EXCEPTION_CATCHING=0
+        # Every browser with WebGPU runs WebAssembly SIMD; loops such as the remote codec's vectorize
+        -msimd128
         # -sUSE_GLFW=3
         # -sASYNCIFY=1
     )
@@ -815,6 +1001,23 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
         )
         
         # Apply same configuration as main gfx library
+        if(BUILD_REMOTE_BACKEND)
+            target_link_libraries(gfx_objects PUBLIC Threads::Threads)
+            target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_REMOTE=1 GFX_REMOTE_SERVER=1)
+            if(BUILD_REMOTE_LZ4)
+                target_include_directories(gfx_objects PRIVATE ${GFX_LZ4_INCLUDE_DIR})
+                target_compile_definitions(gfx_objects PRIVATE GFX_REMOTE_LZ4=1 LZ4LIB_VISIBILITY=)
+            endif()
+            if(BUILD_REMOTE_JPEG)
+                add_dependencies(gfx_objects libjpeg-turbo)
+                target_include_directories(gfx_objects PRIVATE ${GFX_JPEG_DIR}/include)
+                target_link_libraries(gfx_objects PUBLIC ${GFX_JPEG_LIBRARY})
+                target_compile_definitions(gfx_objects PRIVATE GFX_REMOTE_JPEG=1)
+            endif()
+            if(WIN32)
+                target_link_libraries(gfx_objects PUBLIC ws2_32)
+            endif()
+        endif()
         if(BUILD_VULKAN_BACKEND)
             target_link_libraries(gfx_objects PUBLIC ${Vulkan_LIBRARY})
             target_compile_definitions(gfx_objects PUBLIC GFX_ENABLE_VULKAN=1)

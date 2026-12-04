@@ -14,6 +14,7 @@ add_executable(gfx_cpp_api_test
     api/ComputePassEncoderTest.cpp
     api/ComputePipelineTest.cpp
     api/ConstantTest.cpp
+    api/DeviceLinkTest.cpp
     api/DeviceTest.cpp
     api/FenceTest.cpp
     api/FramebufferTest.cpp
@@ -25,6 +26,7 @@ add_executable(gfx_cpp_api_test
     api/RenderPipelineTest.cpp
     api/SamplerTest.cpp
     api/SemaphoreTest.cpp
+    api/ServerTest.cpp
     api/ShaderTest.cpp
     api/SurfaceTest.cpp
     api/SwapchainTest.cpp
@@ -75,6 +77,12 @@ gtest_discover_tests(gfx_cpp_api_test
     DISCOVERY_MODE PRE_TEST
     PROPERTIES ENVIRONMENT "VK_LAYER_VALIDATE_SYNC=1"
 )
+
+# The remote cases with every call batched, so an invalid call has to fail on the client
+if(BUILD_REMOTE_BACKEND)
+    add_test(NAME gfx_cpp_api_test.RemoteBatched COMMAND gfx_cpp_api_test "--gtest_filter=*Remote*")
+    set_tests_properties(gfx_cpp_api_test.RemoteBatched PROPERTIES ENVIRONMENT "VK_LAYER_VALIDATE_SYNC=1;GFX_REMOTE_SYNC=0")
+endif()
 
 # =============================================================================
 # Internal Tests - Always built

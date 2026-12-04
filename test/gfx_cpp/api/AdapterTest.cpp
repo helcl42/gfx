@@ -234,6 +234,8 @@ TEST_P(GfxCppAdapterTest, InstanceAndDeviceExtensionsAreDifferent)
 
 TEST_P(GfxCppAdapterTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     ASSERT_NE(adapter, nullptr);
 
     void* handle = adapter->getNativeHandle();

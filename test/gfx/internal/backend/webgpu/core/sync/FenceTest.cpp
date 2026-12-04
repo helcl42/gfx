@@ -2,7 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <cstdint>
 #include <memory>
+#include <thread>
 
 namespace {
 
@@ -63,6 +66,36 @@ TEST_F(WebGPUFenceTest, Destructor_CleansUpResources)
 
     // If we reach here without crashing, cleanup succeeded
     SUCCEED();
+}
+
+TEST_F(WebGPUFenceTest, Wait_LastsItsTimeoutUnsignaled)
+{
+    gfx::backend::webgpu::core::Fence fence(false);
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_FALSE(fence.wait(20'000'000));
+    EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(20));
+}
+
+TEST_F(WebGPUFenceTest, Wait_EndsOnceAnotherThreadSignals)
+{
+    gfx::backend::webgpu::core::Fence fence(false);
+    std::thread signaler([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        fence.signal();
+    });
+    EXPECT_TRUE(fence.wait(5'000'000'000)); // Fails rather than hangs
+    signaler.join();
+}
+
+TEST_F(WebGPUFenceTest, Wait_TakesATimeoutPastTheClockAsInfinite)
+{
+    gfx::backend::webgpu::core::Fence fence(false);
+    std::thread signaler([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        fence.signal();
+    });
+    EXPECT_TRUE(fence.wait(UINT64_MAX - 1));
+    signaler.join();
 }
 
 } // anonymous namespace

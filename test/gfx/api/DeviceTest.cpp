@@ -1,6 +1,8 @@
 #include "CommonTest.h"
 
+#include <chrono>
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 // C API tests compiled with C++ for GoogleTest compatibility
@@ -113,7 +115,7 @@ TEST_P(GfxDeviceTest, CreateDeviceRejectsOutOfRangeQueueFamily)
 // so it skips on single-family implementations (MoltenVK, most software Vulkan).
 TEST_P(GfxDeviceTest, MultiFamilyQueueFamilyOwnershipTransfer)
 {
-    if (GetParam() != GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) != GFX_BACKEND_VULKAN) {
         GTEST_SKIP() << "queue families / QFOT are a Vulkan concept";
     }
 
@@ -387,11 +389,6 @@ TEST_P(GfxDeviceTest, DeviceLimitsMatchAdapterLimits)
 
 TEST_P(GfxDeviceTest, MultipleDevices)
 {
-    // WebGPU backend doesn't support multiple devices from the same adapter
-    if (backend == GFX_BACKEND_WEBGPU) {
-        GTEST_SKIP() << "WebGPU doesn't support multiple devices from same adapter";
-    }
-
     GfxDeviceDescriptor desc = {};
 
     GfxDevice device1 = NULL;
@@ -432,6 +429,8 @@ inline std::vector<GfxBackend> GetActiveBackends()
 
 TEST_P(GfxDeviceTest, GetNativeHandle)
 {
+    SKIP_NATIVE_HANDLES_ON_REMOTE();
+
     GfxDeviceDescriptor desc = {};
     GfxResult result = gfxAdapterCreateDevice(adapter, &desc, &device);
     ASSERT_EQ(result, GFX_RESULT_SUCCESS);
@@ -503,7 +502,7 @@ TEST_P(GfxDeviceTest, SupportsShaderFormatWGSL)
 
     EXPECT_EQ(result, GFX_RESULT_SUCCESS);
     // Vulkan doesn't support WGSL, WebGPU does
-    if (backend == GFX_BACKEND_VULKAN) {
+    if (runningBackend(adapter) == GFX_BACKEND_VULKAN) {
         EXPECT_FALSE(supported);
     } else {
         EXPECT_TRUE(supported);
@@ -613,9 +612,63 @@ TEST_P(GfxDeviceTest, GetAccessFlagsForLayout)
     };
     // WebGPU synchronizes implicitly, so it reports no access for any layout
     for (const auto& c : cases) {
-        const GfxAccessFlags expected = (backend == GFX_BACKEND_VULKAN) ? c.vulkanAccess : GfxAccessFlags{ GFX_ACCESS_NONE };
+        const GfxAccessFlags expected = (runningBackend(adapter) == GFX_BACKEND_VULKAN) ? c.vulkanAccess : GfxAccessFlags{ GFX_ACCESS_NONE };
         EXPECT_EQ(gfxDeviceGetAccessFlagsForLayout(device, c.layout), expected) << "layout " << c.layout;
     }
+}
+
+TEST_P(GfxDeviceTest, ARemoteServerRefusesADeviceDestroyedBeforeItsObjects)
+{
+    if (backend != GFX_BACKEND_REMOTE) {
+        GTEST_SKIP() << "Only a remote server checks the order of destruction";
+    }
+    GfxDeviceDescriptor deviceDesc = {};
+    deviceDesc.sType = GFX_STRUCTURE_TYPE_DEVICE_DESCRIPTOR;
+    ASSERT_EQ(gfxAdapterCreateDevice(adapter, &deviceDesc, &device), GFX_RESULT_SUCCESS);
+    GfxBufferDescriptor bufferDesc = {};
+    bufferDesc.sType = GFX_STRUCTURE_TYPE_BUFFER_DESCRIPTOR;
+    bufferDesc.size = 256;
+    bufferDesc.usage = GFX_FLAGS(GFX_BUFFER_USAGE_MAP_WRITE | GFX_BUFFER_USAGE_COPY_SRC);
+    bufferDesc.memoryProperties = GFX_FLAGS(GFX_MEMORY_PROPERTY_HOST_VISIBLE | GFX_MEMORY_PROPERTY_HOST_COHERENT);
+    GfxBuffer buffer = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
+    void* mapped = nullptr;
+    ASSERT_EQ(gfxBufferMap(buffer, 0, bufferDesc.size, &mapped), GFX_RESULT_SUCCESS);
+
+    gfxDeviceDestroy(device);
+    EXPECT_EQ(gfxBufferUnmap(buffer), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxBufferDestroy(buffer), GFX_RESULT_SUCCESS);
+
+    ASSERT_EQ(gfxAdapterCreateDevice(adapter, &deviceDesc, &device), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxDeviceCreateBuffer(device, &bufferDesc, &buffer), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxBufferMap(buffer, 0, bufferDesc.size, &mapped), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxBufferUnmap(buffer), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxBufferDestroy(buffer), GFX_RESULT_SUCCESS);
+}
+
+TEST_P(GfxDeviceTest, ARemoteWaitOnADestroyedFenceEnds)
+{
+    if (backend != GFX_BACKEND_REMOTE) {
+        GTEST_SKIP() << "Only a remote server holds a wait while the client destroys its fence";
+    }
+    GfxDeviceDescriptor deviceDesc = {};
+    deviceDesc.sType = GFX_STRUCTURE_TYPE_DEVICE_DESCRIPTOR;
+    ASSERT_EQ(gfxAdapterCreateDevice(adapter, &deviceDesc, &device), GFX_RESULT_SUCCESS);
+    GfxFenceDescriptor fenceDesc = {};
+    fenceDesc.sType = GFX_STRUCTURE_TYPE_FENCE_DESCRIPTOR;
+    GfxFence fence = nullptr;
+    ASSERT_EQ(gfxDeviceCreateFence(device, &fenceDesc, &fence), GFX_RESULT_SUCCESS);
+
+    const auto start = std::chrono::steady_clock::now();
+    GfxResult waited = GFX_RESULT_SUCCESS;
+    std::thread waiter([&] { waited = gfxFenceWait(fence, std::chrono::nanoseconds(std::chrono::seconds(10)).count()); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    gfxFenceDestroy(fence);
+    // A call also sends the commands batched before it
+    EXPECT_EQ(gfxDeviceWaitIdle(device), GFX_RESULT_SUCCESS);
+    waiter.join();
+    EXPECT_EQ(waited, GFX_RESULT_ERROR_NOT_FOUND);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
 }
 
 } // namespace

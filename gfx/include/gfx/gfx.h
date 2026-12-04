@@ -50,6 +50,9 @@
 // No queue-family ownership transfer, for barrier src/dstQueueFamilyIndex. Matches VK_QUEUE_FAMILY_IGNORED.
 #define GFX_QUEUE_FAMILY_IGNORED 0xFFFFFFFFu
 
+// The longest token a remote server and its clients take, in bytes.
+#define GFX_REMOTE_MAX_TOKEN_SIZE 1024u
+
 // ============================================================================
 // ERROR HANDLING
 // ============================================================================
@@ -73,6 +76,7 @@
 //   GFX_RESULT_ERROR_BACKEND_NOT_LOADED = -7      → Backend DLL not available
 //   GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED = -8   → Feature not available
 //   GFX_RESULT_ERROR_UNKNOWN = -9                 → Internal error
+//   GFX_RESULT_ERROR_ACCESS_DENIED = -10          → A remote server refused the token
 //
 // CHECKING ERRORS:
 //
@@ -263,6 +267,11 @@
 //   → Framebuffer does NOT own the texture views
 //   → Texture views must outlive the framebuffer
 //
+// Texture views reference their texture:
+//   GfxTextureView view = create from texture
+//   → The texture may be destroyed before its views
+//   → A view of a destroyed texture can only be destroyed
+//
 // GPU SYNCHRONIZATION:
 //
 //   gfxQueueSubmit(queue, &submitDesc);
@@ -423,7 +432,9 @@ extern "C" {
 typedef enum {
     GFX_BACKEND_VULKAN = 0,
     GFX_BACKEND_WEBGPU = 1,
-    GFX_BACKEND_AUTO = 2,
+    // Runs every call on a server's GPU and shows the frames in the local window
+    GFX_BACKEND_REMOTE = 2,
+    GFX_BACKEND_AUTO = 3,
     GFX_BACKEND_MAX_ENUM = 0x7FFFFFFF
 } GfxBackend;
 
@@ -859,6 +870,9 @@ typedef enum GfxResult {
 
     // Unknown/generic
     GFX_RESULT_ERROR_UNKNOWN = -9,
+
+    // Remote errors
+    GFX_RESULT_ERROR_ACCESS_DENIED = -10, // A remote server refused the token
     GFX_RESULT_MAX_ENUM = 0x7FFFFFFF
 } GfxResult;
 
@@ -975,6 +989,15 @@ typedef enum {
     GFX_STRUCTURE_TYPE_NATIVE_EXTENSIONS_DESCRIPTOR = 30,
     GFX_STRUCTURE_TYPE_RENDER_BUNDLE_ENCODER_DESCRIPTOR = 31,
     GFX_STRUCTURE_TYPE_NATIVE_LAYERS_DESCRIPTOR = 32,
+    GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR = 33,
+    GFX_STRUCTURE_TYPE_BUFFER_TO_TEXTURE_LINK_DESCRIPTOR = 34,
+    GFX_STRUCTURE_TYPE_TEXTURE_TO_BUFFER_LINK_DESCRIPTOR = 35,
+    GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR = 36,
+    GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR = 37,
+    GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR = 38,
+    GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR = 39,
+    GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR = 40,
+    GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR = 41,
     GFX_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } GfxStructureType;
 
@@ -1034,6 +1057,8 @@ typedef struct GfxSemaphore_T* GfxSemaphore;
 typedef struct GfxRenderPass_T* GfxRenderPass;
 typedef struct GfxFramebuffer_T* GfxFramebuffer;
 typedef struct GfxQuerySet_T* GfxQuerySet;
+typedef struct GfxDeviceLink_T* GfxDeviceLink;
+typedef struct GfxRemoteServer_T* GfxRemoteServer;
 
 // ============================================================================
 // Callback Function Types
@@ -1887,6 +1912,149 @@ typedef struct {
 } GfxPresentDescriptor;
 
 // ============================================================================
+// Device Links
+// ============================================================================
+
+// A device link repeats one copy between two devices, which may use different backends:
+// - Each transfer copies the source's current contents; one destination per link
+// - Remote <-> local links travel encoded as encoding says; other links go through host memory as raw bytes
+// - GFX_IMAGE_ENCODING_JPEG takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture; a remote <->
+//   local link of anything else fails with GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED
+// - Texture-to-texture: one single-sampled format that buffer copies carry both ways (of depth and stencil,
+//   DEPTH16_UNORM and STENCIL8)
+// - Buffer ranges are whole multiples of 4 bytes
+typedef enum {
+    GFX_BUFFER_ENCODING_DEFAULT = 0, // DELTA_LZ4 where it is built, RAW otherwise
+    GFX_BUFFER_ENCODING_RAW = 1, // Uncompressed
+    GFX_BUFFER_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous transfer
+    GFX_BUFFER_ENCODING_MAX_ENUM = 0x7FFFFFFF
+} GfxBufferEncoding;
+
+typedef enum {
+    GFX_IMAGE_ENCODING_DEFAULT = 0, // DELTA_LZ4 where it is built, RAW otherwise
+    GFX_IMAGE_ENCODING_RAW = 1, // Uncompressed
+    GFX_IMAGE_ENCODING_DELTA_LZ4 = 2, // Lossless, compresses the change since the previous image
+    GFX_IMAGE_ENCODING_JPEG = 3, // Lossy, each image on its own, far smaller once the picture moves; 8-bit RGBA and BGRA only
+    GFX_IMAGE_ENCODING_MAX_ENUM = 0x7FFFFFFF
+} GfxImageEncoding;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyBufferToBufferDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxBufferEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxBufferToBufferLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyBufferToTextureDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxImageEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxBufferToTextureLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyTextureToBufferDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxImageEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxTextureToBufferLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+    const char* label;
+    GfxCopyTextureToTextureDescriptor copy;
+    GfxDevice sourceDevice;
+    GfxQueue sourceQueue; // A queue of sourceDevice
+    GfxDevice destinationDevice;
+    GfxQueue destinationQueue; // A queue of destinationDevice
+    GfxImageEncoding encoding;
+    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+} GfxTextureToTextureLinkDescriptor;
+
+typedef struct {
+    GfxStructureType sType;
+    const void* pNext;
+
+    // Source device, waited on before reading
+    const GfxSemaphore* waitSemaphores;
+    const uint64_t* waitValues; // For timeline semaphores, NULL for binary
+    uint32_t waitSemaphoreCount;
+
+    // Destination device, waited on before writing
+    const GfxSemaphore* destinationWaitSemaphores;
+    const uint64_t* destinationWaitValues; // For timeline semaphores, NULL for binary
+    uint32_t destinationWaitSemaphoreCount;
+
+    // Destination device, signaled once written
+    const GfxSemaphore* signalSemaphores;
+    const uint64_t* signalValues; // For timeline semaphores, NULL for binary
+    uint32_t signalSemaphoreCount;
+    GfxFence signalFence;
+} GfxDeviceLinkTransferDescriptor;
+
+// Chain to GfxDeviceLinkTransferDescriptor.pNext to read another resource in place of the link's source: the same
+// region of a buffer the range fits in, or of a texture of the same shape. The link's own is not touched then
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR
+    const void* pNext;
+    GfxBuffer buffer; // For a buffer source
+    GfxTexture texture; // For a texture source
+} GfxDeviceLinkSourceDescriptor;
+
+// Chain to GfxDeviceLinkTransferDescriptor.pNext to write another resource in place of the link's destination, such as
+// the texture a runtime hands out anew each frame; as for GfxDeviceLinkSourceDescriptor
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR
+    const void* pNext;
+    GfxBuffer buffer; // For a buffer destination
+    GfxTexture texture; // For a texture destination
+} GfxDeviceLinkDestinationDescriptor;
+
+// ============================================================================
+// Remote Rendering
+// ============================================================================
+
+// Where a GFX_BACKEND_REMOTE instance renders; chain to GfxInstanceDescriptor.pNext. Without an address the server
+// runs in this process, which a browser cannot do. GFX_REMOTE, GFX_REMOTE_TOKEN and GFX_REMOTE_ENCODING override the
+// fields. gfxCreateInstance fails with GFX_RESULT_ERROR_NOT_FOUND when no server answers within five seconds,
+// GFX_RESULT_ERROR_ACCESS_DENIED when it refuses the token and GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED when it was
+// built from another gfx. Calls fail with GFX_RESULT_ERROR_DEVICE_LOST once the connection ends.
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR
+    const void* pNext;
+    const char* address; // "host:port", "tcp://host:port" or "ws://host:port"
+    const char* token; // The server's token; NULL or empty for a server without one
+    GfxImageEncoding frameEncoding; // How the swapchains' frames travel from the server
+} GfxRemoteInstanceDescriptor;
+
+typedef struct {
+    GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR
+    const void* pNext;
+    GfxBackend backend; // Runs the clients' calls: VULKAN, WEBGPU, or AUTO for Vulkan where it is built, WebGPU otherwise
+    const char* address; // "host:port", "tcp://host:port" or "ws://host:port"; host 127.0.0.1 serves this machine only
+    const char* token; // Clients must present it; NULL or empty takes any client
+} GfxRemoteServerDescriptor;
+
+// ============================================================================
 // Platform Specific
 // ============================================================================
 
@@ -1996,6 +2164,13 @@ GFX_API GfxResult gfxLoadBackend(GfxBackend backend);
 GFX_API GfxResult gfxUnloadBackend(GfxBackend backend);
 GFX_API GfxResult gfxLoadAllBackends(void);
 GFX_API GfxResult gfxUnloadAllBackends(void);
+
+// Serves GFX_BACKEND_REMOTE clients in the background, each on its own thread, until destroyed. Fails with
+// GFX_RESULT_ERROR_UNKNOWN when it cannot listen at the address and GFX_RESULT_ERROR_BACKEND_NOT_LOADED when this
+// build lacks the remote backend or the one asked for. The token travels unencrypted: serve only trusted networks.
+GFX_API GfxResult gfxCreateRemoteServer(const GfxRemoteServerDescriptor* descriptor, GfxRemoteServer* outServer);
+// Stops listening and ends every client's session, waiting for each
+GFX_API GfxResult gfxRemoteServerDestroy(GfxRemoteServer server);
 
 // Extension enumeration functions
 // Vulkan-style enumeration: call with extensionNames=NULL to get count, then call again with allocated array
@@ -2215,6 +2390,17 @@ GFX_API GfxResult gfxSemaphoreGetValue(GfxSemaphore semaphore, uint64_t* outValu
 // QuerySet functions
 GFX_API GfxResult gfxDeviceCreateQuerySet(GfxDevice device, const GfxQuerySetDescriptor* descriptor, GfxQuerySet* outQuerySet);
 GFX_API GfxResult gfxQuerySetDestroy(GfxQuerySet querySet);
+
+// Device link functions
+// Destroy a link before either of its devices
+GFX_API GfxResult gfxCreateBufferToBufferLink(const GfxBufferToBufferLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+GFX_API GfxResult gfxCreateBufferToTextureLink(const GfxBufferToTextureLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+GFX_API GfxResult gfxCreateTextureToBufferLink(const GfxTextureToBufferLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+GFX_API GfxResult gfxCreateTextureToTextureLink(const GfxTextureToTextureLinkDescriptor* descriptor, GfxDeviceLink* outLink);
+// Waits for transfers in flight
+GFX_API GfxResult gfxDeviceLinkDestroy(GfxDeviceLink link);
+// descriptor may be NULL
+GFX_API GfxResult gfxDeviceLinkTransfer(GfxDeviceLink link, const GfxDeviceLinkTransferDescriptor* descriptor);
 
 // ============================================================================
 // Utility Functions

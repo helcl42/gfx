@@ -114,6 +114,9 @@ typedef struct {
     GfxBackend backend; // Graphics backend selection
     GfxSampleCount msaaSampleCount; // MSAA sample count
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
+    const char* remoteAddress; // The remote backend's server; NULL serves in this process
+    const char* remoteToken; // The remote server's token; NULL for a server without one
+    GfxImageEncoding frameEncoding; // How the remote backend's frames travel
 } Settings;
 
 // Per-frame-in-flight resources
@@ -275,7 +278,7 @@ static bool vectorNormalize(Vec3* v);
 static bool init(CubeApp* app);
 static void cleanup(CubeApp* app);
 static void update(CubeApp* app, float deltaTime);
-static void render(CubeApp* app);
+static bool render(CubeApp* app);
 static bool handleResize(CubeApp* app, uint32_t width, uint32_t height);
 
 // GLFW callbacks
@@ -300,6 +303,20 @@ static void keyCallback(GLFWwindow* window, int key, int scancode, int action, i
     }
 }
 
+static const char* backendName(GfxBackend backend)
+{
+    switch (backend) {
+    case GFX_BACKEND_VULKAN:
+        return "Vulkan";
+    case GFX_BACKEND_WEBGPU:
+        return "WebGPU";
+    case GFX_BACKEND_REMOTE:
+        return "Remote";
+    default:
+        return "Unknown";
+    }
+}
+
 static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
 {
     glfwSetErrorCallback(errorCallback);
@@ -314,12 +331,11 @@ static bool createWindow(CubeApp* app, uint32_t width, uint32_t height)
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
     // Create window title with backend name
-    const char* backendName = (app->settings.backend == GFX_BACKEND_VULKAN) ? "Vulkan" : "WebGPU";
     char windowTitle[128];
 #if USE_THREADING
-    snprintf(windowTitle, sizeof(windowTitle), "Cube Example Threaded - %s", backendName);
+    snprintf(windowTitle, sizeof(windowTitle), "Cube Example Threaded - %s", backendName(app->settings.backend));
 #else
-    snprintf(windowTitle, sizeof(windowTitle), "Cube Example SingleThreaded - %s", backendName);
+    snprintf(windowTitle, sizeof(windowTitle), "Cube Example SingleThreaded - %s", backendName(app->settings.backend));
 #endif
 
     app->window = glfwCreateWindow(width, height, windowTitle, NULL, NULL);
@@ -363,11 +379,18 @@ static bool createGraphics(CubeApp* app)
     }
     LOG_INFO("Graphics backend loaded successfully!");
 
-    // Create graphics instance
+    // Create graphics instance; only the remote backend reads remoteDesc
     const char* instanceExtensions[] = { GFX_INSTANCE_EXTENSION_SURFACE, GFX_INSTANCE_EXTENSION_DEBUG };
+    GfxRemoteInstanceDescriptor remoteDesc = {
+        .sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR,
+        .pNext = NULL,
+        .address = app->settings.remoteAddress,
+        .token = app->settings.remoteToken,
+        .frameEncoding = app->settings.frameEncoding
+    };
     GfxInstanceDescriptor instanceDesc = {
         .sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR,
-        .pNext = NULL,
+        .pNext = &remoteDesc,
         .backend = app->settings.backend,
         .applicationName = "Cube Example (C)",
         .applicationVersion = 1,
@@ -2296,7 +2319,8 @@ static void update(CubeApp* app, float deltaTime)
     }
 }
 
-static void render(CubeApp* app)
+// False once a frame cannot be shown, such as when the server goes away
+static bool render(CubeApp* app)
 {
     PerFrameResources* frame = &app->frameResources[app->currentFrame];
 
@@ -2309,9 +2333,13 @@ static void render(CubeApp* app)
     GfxResult result = gfxSwapchainAcquireNextImage(app->swapchain, GFX_TIMEOUT_INFINITE,
         frame->imageAvailableSemaphore, NULL, &imageIndex);
 
+    // The resize that follows rebuilds an out-of-date swapchain
+    if (result == GFX_RESULT_ERROR_OUT_OF_DATE) {
+        return true;
+    }
     if (result != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to acquire swapchain image");
-        return;
+        return false;
     }
 
     // Record clear commands (always done by main thread)
@@ -2484,10 +2512,15 @@ static void render(CubeApp* app)
         .waitSemaphores = &app->renderFinishedSemaphores[imageIndex],
         .waitSemaphoreCount = 1
     };
-    gfxSwapchainPresent(app->swapchain, &presentDescriptor);
+    result = gfxSwapchainPresent(app->swapchain, &presentDescriptor);
+    if (result != GFX_RESULT_SUCCESS && result != GFX_RESULT_ERROR_OUT_OF_DATE) {
+        LOG_ERROR("Failed to present swapchain image");
+        return false;
+    }
 
     // Move to next frame
     app->currentFrame = (app->currentFrame + 1) % app->swapchainInfo.imageCount;
+    return true;
 }
 
 static bool handleResize(CubeApp* app, uint32_t width, uint32_t height)
@@ -2549,9 +2582,7 @@ static bool mainLoopIteration(CubeApp* app)
     app->lastFrameTime = currentTime;
 
     update(app, deltaTime);
-    render(app);
-
-    return true;
+    return render(app);
 }
 
 #if defined(__EMSCRIPTEN__)
@@ -2574,9 +2605,30 @@ static bool parseBackend(const char* backendStr, GfxBackend* outBackend)
     } else if (strcmp(backendStr, "webgpu") == 0) {
         *outBackend = GFX_BACKEND_WEBGPU;
         return true;
+    } else if (strcmp(backendStr, "remote") == 0) {
+        *outBackend = GFX_BACKEND_REMOTE;
+        return true;
     } else {
         LOG_ERROR("Unknown backend: %s", backendStr);
-        LOG_ERROR("Valid values: vulkan, webgpu");
+        LOG_ERROR("Valid values: vulkan, webgpu, remote");
+        return false;
+    }
+}
+
+static bool parseFrameEncoding(const char* encodingStr, GfxImageEncoding* outEncoding)
+{
+    if (strcmp(encodingStr, "raw") == 0) {
+        *outEncoding = GFX_IMAGE_ENCODING_RAW;
+        return true;
+    } else if (strcmp(encodingStr, "delta-lz4") == 0) {
+        *outEncoding = GFX_IMAGE_ENCODING_DELTA_LZ4;
+        return true;
+    } else if (strcmp(encodingStr, "jpeg") == 0) {
+        *outEncoding = GFX_IMAGE_ENCODING_JPEG;
+        return true;
+    } else {
+        LOG_ERROR("Unknown frame encoding: %s", encodingStr);
+        LOG_ERROR("Valid values: raw, delta-lz4, jpeg");
         return false;
     }
 }
@@ -2634,7 +2686,10 @@ static void printHelp(const char* programName)
 {
     LOG_INFO("Usage: %s [options]", programName);
     LOG_INFO("Options:");
-    LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
+    LOG_INFO("  --backend [vulkan|webgpu|remote]  Select graphics backend");
+    LOG_INFO("  --remote <address>          The remote backend's server: host:port, tcp://host:port or ws://host:port");
+    LOG_INFO("  --token <token>             The remote server's token");
+    LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the remote backend's frames travel");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
@@ -2650,11 +2705,25 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
 #endif
     settings->msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings->vsync = true; // VSync on by default
+    settings->remoteAddress = NULL;
+    settings->remoteToken = NULL;
+    settings->frameEncoding = GFX_IMAGE_ENCODING_DEFAULT;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
             i++;
             if (!parseBackend(argv[i], &settings->backend)) {
+                return false;
+            }
+        } else if (strcmp(argv[i], "--remote") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteAddress = argv[i];
+        } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
+            i++;
+            settings->remoteToken = argv[i];
+        } else if (strcmp(argv[i], "--encoding") == 0 && i + 1 < argc) {
+            i++;
+            if (!parseFrameEncoding(argv[i], &settings->frameEncoding)) {
                 return false;
             }
         } else if (strcmp(argv[i], "--msaa") == 0 && i + 1 < argc) {

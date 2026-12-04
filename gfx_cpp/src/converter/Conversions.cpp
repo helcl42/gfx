@@ -9,6 +9,8 @@
 #include "../core/resource/TextureView.h"
 #include "../core/sync/Fence.h"
 #include "../core/sync/Semaphore.h"
+#include "../core/system/Device.h"
+#include "../core/system/Queue.h"
 #include "../core/util/HandleExtractor.h"
 
 #include <stdexcept>
@@ -81,13 +83,25 @@ static const GfxNativeExtensionsDescriptor* convertNativeExtensionsChain(
     return &out;
 }
 
-// Build the C pNext chain for instance creation, handling both NativeExtensionsDescriptor and
-// NativeLayersDescriptor (layers are instance-only). Returns the chain head (nullptr if neither
-// present). Populated C structs live in the caller-owned out-params.
+// Populate a C GfxRemoteInstanceDescriptor from the C++ form, pointing at its strings
+static void fillRemoteInstance(const RemoteInstanceDescriptor& src, GfxRemoteInstanceDescriptor& out)
+{
+    out = {};
+    out.sType = GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR;
+    out.pNext = nullptr;
+    out.address = src.address.empty() ? nullptr : src.address.c_str();
+    out.token = src.token.empty() ? nullptr : src.token.c_str();
+    out.frameEncoding = static_cast<GfxImageEncoding>(src.frameEncoding);
+}
+
+// Build the C pNext chain for instance creation, handling NativeExtensionsDescriptor,
+// NativeLayersDescriptor (layers are instance-only) and RemoteInstanceDescriptor. Returns the chain
+// head (nullptr if none present). Populated C structs live in the caller-owned out-params.
 static const void* buildInstancePNextChain(
     const ChainedStruct* chain,
     std::vector<const char*>& extStorage, GfxNativeExtensionsDescriptor& outExt,
-    std::vector<const char*>& layerStorage, GfxNativeLayersDescriptor& outLayers)
+    std::vector<const char*>& layerStorage, GfxNativeLayersDescriptor& outLayers,
+    GfxRemoteInstanceDescriptor& outRemote)
 {
     const void* head = nullptr;
     if (const auto* nativeLayers = utils::findInChain<NativeLayersDescriptor>(chain)) {
@@ -98,10 +112,15 @@ static const void* buildInstancePNextChain(
         outExt.pNext = head;
         head = &outExt;
     }
+    if (const auto* remote = utils::findInChain<RemoteInstanceDescriptor>(chain)) {
+        fillRemoteInstance(*remote, outRemote);
+        outRemote.pNext = head;
+        head = &outRemote;
+    }
     return head;
 }
 
-GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescriptor& descriptor, GfxBackend backend, std::vector<const char*>& extensionsStorage, std::vector<const char*>& nativeExtStorage, GfxNativeExtensionsDescriptor& outNativeExt, std::vector<const char*>& nativeLayerStorage, GfxNativeLayersDescriptor& outNativeLayers)
+GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescriptor& descriptor, GfxBackend backend, std::vector<const char*>& extensionsStorage, std::vector<const char*>& nativeExtStorage, GfxNativeExtensionsDescriptor& outNativeExt, std::vector<const char*>& nativeLayerStorage, GfxNativeLayersDescriptor& outNativeLayers, GfxRemoteInstanceDescriptor& outRemote)
 {
     // Convert enabled extensions
     extensionsStorage.clear();
@@ -112,7 +131,7 @@ GfxInstanceDescriptor cppInstanceDescriptorToCDescriptor(const InstanceDescripto
 
     GfxInstanceDescriptor cDesc = {};
     cDesc.sType = GFX_STRUCTURE_TYPE_INSTANCE_DESCRIPTOR;
-    cDesc.pNext = buildInstancePNextChain(descriptor.next, nativeExtStorage, outNativeExt, nativeLayerStorage, outNativeLayers);
+    cDesc.pNext = buildInstancePNextChain(descriptor.next, nativeExtStorage, outNativeExt, nativeLayerStorage, outNativeLayers, outRemote);
     cDesc.backend = backend;
     cDesc.applicationName = descriptor.applicationName.c_str();
     cDesc.applicationVersion = descriptor.applicationVersion;
@@ -640,6 +659,170 @@ void convertCopyTextureToTextureDescriptor(const CopyTextureToTextureDescriptor&
     output.destinationFinalLayout = cppLayoutToCLayout(input.destinationFinalLayout);
     output.extent = cppExtent3DToCExtent3D(input.extent);
     output.mipLevelCount = input.mipLevelCount;
+}
+
+namespace {
+
+    // Null handles are left for the C API to reject
+    GfxQueue queueHandle(const std::shared_ptr<Queue>& queue)
+    {
+        if (!queue) {
+            return nullptr;
+        }
+        auto impl = std::dynamic_pointer_cast<QueueImpl>(queue);
+        if (!impl) {
+            throw std::runtime_error("Invalid queue type");
+        }
+        return impl->getHandle();
+    }
+
+    GfxDevice deviceHandle(const std::shared_ptr<Device>& device)
+    {
+        if (!device) {
+            return nullptr;
+        }
+        auto impl = std::dynamic_pointer_cast<DeviceImpl>(device);
+        if (!impl) {
+            throw std::runtime_error("Invalid device type");
+        }
+        return impl->getHandle();
+    }
+
+    template <typename Input, typename Output>
+    void convertLinkFields(const Input& input, GfxStructureType type, Output& output)
+    {
+        output.sType = type;
+        output.pNext = nullptr;
+        output.label = input.label.c_str();
+        output.sourceDevice = deviceHandle(input.sourceDevice);
+        output.sourceQueue = queueHandle(input.sourceQueue);
+        output.destinationDevice = deviceHandle(input.destinationDevice);
+        output.destinationQueue = queueHandle(input.destinationQueue);
+        output.encoding = static_cast<decltype(output.encoding)>(input.encoding);
+        output.transfersInFlight = input.transfersInFlight;
+    }
+
+    void convertSemaphores(const std::vector<std::shared_ptr<Semaphore>>& input, std::vector<GfxSemaphore>& output)
+    {
+        output.clear();
+        for (const auto& semaphore : input) {
+            auto impl = std::dynamic_pointer_cast<SemaphoreImpl>(semaphore);
+            if (!impl) {
+                throw std::runtime_error("Invalid semaphore type");
+            }
+            output.push_back(impl->getHandle());
+        }
+    }
+
+} // namespace
+
+void convertBufferToBufferLinkDescriptor(const BufferToBufferLinkDescriptor& input, GfxBufferToBufferLinkDescriptor& output)
+{
+    output = {};
+    convertCopyBufferToBufferDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR, output);
+}
+
+void convertBufferToTextureLinkDescriptor(const BufferToTextureLinkDescriptor& input, GfxBufferToTextureLinkDescriptor& output)
+{
+    output = {};
+    convertCopyBufferToTextureDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_BUFFER_TO_TEXTURE_LINK_DESCRIPTOR, output);
+}
+
+void convertTextureToBufferLinkDescriptor(const TextureToBufferLinkDescriptor& input, GfxTextureToBufferLinkDescriptor& output)
+{
+    output = {};
+    convertCopyTextureToBufferDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_TEXTURE_TO_BUFFER_LINK_DESCRIPTOR, output);
+}
+
+void convertTextureToTextureLinkDescriptor(const TextureToTextureLinkDescriptor& input, GfxTextureToTextureLinkDescriptor& output)
+{
+    output = {};
+    convertCopyTextureToTextureDescriptor(input.copy, output.copy);
+    convertLinkFields(input, GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR, output);
+}
+
+void convertRemoteServerDescriptor(const RemoteServerDescriptor& input, GfxRemoteServerDescriptor& output)
+{
+    output = {};
+    output.sType = GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR;
+    output.backend = cppBackendToCBackend(input.backend);
+    output.address = input.address.c_str();
+    output.token = input.token.empty() ? nullptr : input.token.c_str();
+}
+
+namespace {
+
+    GfxBuffer bufferHandle(const std::shared_ptr<Buffer>& buffer)
+    {
+        if (!buffer) {
+            return nullptr;
+        }
+        auto bufferImpl = std::dynamic_pointer_cast<BufferImpl>(buffer);
+        if (!bufferImpl) {
+            throw std::runtime_error("Invalid buffer type");
+        }
+        return bufferImpl->getHandle();
+    }
+
+    GfxTexture textureHandle(const std::shared_ptr<Texture>& texture)
+    {
+        if (!texture) {
+            return nullptr;
+        }
+        auto textureImpl = std::dynamic_pointer_cast<TextureImpl>(texture);
+        if (!textureImpl) {
+            throw std::runtime_error("Invalid texture type");
+        }
+        return textureImpl->getHandle();
+    }
+
+    // Prepended to the transfer's chain
+    template <typename Resources, typename CResources>
+    void chainLinkResources(const Resources& input, GfxStructureType type, CResources& output, GfxDeviceLinkTransferDescriptor& transfer)
+    {
+        output = {};
+        output.sType = type;
+        output.pNext = transfer.pNext;
+        output.buffer = bufferHandle(input.buffer);
+        output.texture = textureHandle(input.texture);
+        transfer.pNext = &output;
+    }
+
+} // namespace
+
+void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores, GfxDeviceLinkSourceDescriptor& outSource, GfxDeviceLinkDestinationDescriptor& outDestination)
+{
+    convertSemaphores(input.waitSemaphores, waitSemaphores);
+    convertSemaphores(input.destinationWaitSemaphores, destinationWaitSemaphores);
+    convertSemaphores(input.signalSemaphores, signalSemaphores);
+
+    output = {};
+    output.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_TRANSFER_DESCRIPTOR;
+    output.waitSemaphores = waitSemaphores.empty() ? nullptr : waitSemaphores.data();
+    output.waitValues = input.waitValues.empty() ? nullptr : input.waitValues.data();
+    output.waitSemaphoreCount = static_cast<uint32_t>(waitSemaphores.size());
+    output.destinationWaitSemaphores = destinationWaitSemaphores.empty() ? nullptr : destinationWaitSemaphores.data();
+    output.destinationWaitValues = input.destinationWaitValues.empty() ? nullptr : input.destinationWaitValues.data();
+    output.destinationWaitSemaphoreCount = static_cast<uint32_t>(destinationWaitSemaphores.size());
+    output.signalSemaphores = signalSemaphores.empty() ? nullptr : signalSemaphores.data();
+    output.signalValues = input.signalValues.empty() ? nullptr : input.signalValues.data();
+    output.signalSemaphoreCount = static_cast<uint32_t>(signalSemaphores.size());
+    if (input.signalFence) {
+        auto fenceImpl = std::dynamic_pointer_cast<FenceImpl>(input.signalFence);
+        if (!fenceImpl) {
+            throw std::runtime_error("Invalid fence type");
+        }
+        output.signalFence = fenceImpl->getHandle();
+    }
+    if (const auto* source = utils::findInChain<DeviceLinkSourceDescriptor>(input.next)) {
+        chainLinkResources(*source, GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR, outSource, output);
+    }
+    if (const auto* destination = utils::findInChain<DeviceLinkDestinationDescriptor>(input.next)) {
+        chainLinkResources(*destination, GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR, outDestination, output);
+    }
 }
 
 void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor& input, GfxBlitTextureToTextureDescriptor& output)

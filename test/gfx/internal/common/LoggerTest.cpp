@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <thread>
 #include <vector>
 
 // Test Logger functionality
@@ -33,6 +34,7 @@ protected:
     {
         // Clean up after each test
         gfx::common::Logger::instance().setCallback(nullptr, nullptr);
+        gfx::common::Logger::instance().setThreadCallback(nullptr, nullptr);
         capturedLogs.clear();
     }
 
@@ -363,6 +365,50 @@ TEST_F(LoggerTest, LogMessage_VeryLongMessage_HandlesCorrectly)
     ASSERT_EQ(capturedLogs.size(), 1u);
     EXPECT_EQ(capturedLogs[0].message.size(), 10000u);
     EXPECT_EQ(capturedLogs[0].message, longMessage);
+}
+
+// ============================================================================
+// Thread Callback Tests
+// ============================================================================
+
+TEST_F(LoggerTest, ThreadCallback_TakesOnlyThisThreadsMessages)
+{
+    std::vector<LogEntry> threadLogs;
+    gfx::common::Logger::instance().setCallback(captureCallback, &capturedLogs);
+    gfx::common::Logger::instance().setThreadCallback(captureCallback, &threadLogs);
+
+    gfx::common::Logger::instance().logError("here");
+    std::thread([] { gfx::common::Logger::instance().logError("elsewhere"); }).join();
+
+    ASSERT_EQ(threadLogs.size(), 1u);
+    EXPECT_EQ(threadLogs[0].message, "here");
+    ASSERT_EQ(capturedLogs.size(), 1u);
+    EXPECT_EQ(capturedLogs[0].message, "elsewhere");
+}
+
+TEST_F(LoggerTest, ThreadCallback_ClearedGivesMessagesBack)
+{
+    std::vector<LogEntry> threadLogs;
+    gfx::common::Logger::instance().setCallback(captureCallback, &capturedLogs);
+    gfx::common::Logger::instance().setThreadCallback(captureCallback, &threadLogs);
+    gfx::common::Logger::instance().setThreadCallback(nullptr, nullptr);
+
+    gfx::common::Logger::instance().logWarning("back");
+
+    EXPECT_TRUE(threadLogs.empty());
+    ASSERT_EQ(capturedLogs.size(), 1u);
+    EXPECT_EQ(capturedLogs[0].message, "back");
+}
+
+TEST_F(LoggerTest, Log_PassesAFormattedMessageAsItIs)
+{
+    gfx::common::Logger::instance().setCallback(captureCallback, &capturedLogs);
+
+    gfx::common::Logger::instance().log(GFX_LOG_LEVEL_INFO, "sent {} as it is");
+
+    ASSERT_EQ(capturedLogs.size(), 1u);
+    EXPECT_EQ(capturedLogs[0].level, GFX_LOG_LEVEL_INFO);
+    EXPECT_EQ(capturedLogs[0].message, "sent {} as it is");
 }
 
 } // namespace

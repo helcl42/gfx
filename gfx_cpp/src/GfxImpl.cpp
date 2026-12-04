@@ -40,6 +40,12 @@
 // Query implementations
 #include "core/query/QuerySet.h"
 
+// Link implementations
+#include "core/link/DeviceLink.h"
+
+// Remote implementations
+#include "core/remote/RemoteServer.h"
+
 // System implementations
 #include "core/system/Adapter.h"
 #include "core/system/Device.h"
@@ -70,8 +76,9 @@ std::shared_ptr<Instance> createInstance(const InstanceDescriptor& descriptor)
     std::vector<const char*> nativeLayerStorage;
     GfxNativeExtensionsDescriptor cNativeExt = {};
     GfxNativeLayersDescriptor cNativeLayers = {};
+    GfxRemoteInstanceDescriptor cRemote = {};
     GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(
-        descriptor, cBackend, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers);
+        descriptor, cBackend, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers, cRemote);
 
     GfxInstance instance = nullptr;
     GfxResult result = gfxCreateInstance(&cDesc, &instance);
@@ -80,6 +87,61 @@ std::shared_ptr<Instance> createInstance(const InstanceDescriptor& descriptor)
     }
 
     return std::make_shared<InstanceImpl>(instance);
+}
+
+std::shared_ptr<DeviceLink> createBufferToBufferLink(const BufferToBufferLinkDescriptor& descriptor)
+{
+    GfxBufferToBufferLinkDescriptor cDesc;
+    convertBufferToBufferLinkDescriptor(descriptor, cDesc);
+    GfxDeviceLink link = nullptr;
+    if (gfxCreateBufferToBufferLink(&cDesc, &link) != GFX_RESULT_SUCCESS || !link) {
+        throw std::runtime_error("Failed to create buffer-to-buffer link");
+    }
+    return std::make_shared<DeviceLinkImpl>(link);
+}
+
+std::shared_ptr<DeviceLink> createBufferToTextureLink(const BufferToTextureLinkDescriptor& descriptor)
+{
+    GfxBufferToTextureLinkDescriptor cDesc;
+    convertBufferToTextureLinkDescriptor(descriptor, cDesc);
+    GfxDeviceLink link = nullptr;
+    if (gfxCreateBufferToTextureLink(&cDesc, &link) != GFX_RESULT_SUCCESS || !link) {
+        throw std::runtime_error("Failed to create buffer-to-texture link");
+    }
+    return std::make_shared<DeviceLinkImpl>(link);
+}
+
+std::shared_ptr<DeviceLink> createTextureToBufferLink(const TextureToBufferLinkDescriptor& descriptor)
+{
+    GfxTextureToBufferLinkDescriptor cDesc;
+    convertTextureToBufferLinkDescriptor(descriptor, cDesc);
+    GfxDeviceLink link = nullptr;
+    if (gfxCreateTextureToBufferLink(&cDesc, &link) != GFX_RESULT_SUCCESS || !link) {
+        throw std::runtime_error("Failed to create texture-to-buffer link");
+    }
+    return std::make_shared<DeviceLinkImpl>(link);
+}
+
+std::shared_ptr<DeviceLink> createTextureToTextureLink(const TextureToTextureLinkDescriptor& descriptor)
+{
+    GfxTextureToTextureLinkDescriptor cDesc;
+    convertTextureToTextureLinkDescriptor(descriptor, cDesc);
+    GfxDeviceLink link = nullptr;
+    if (gfxCreateTextureToTextureLink(&cDesc, &link) != GFX_RESULT_SUCCESS || !link) {
+        throw std::runtime_error("Failed to create texture-to-texture link");
+    }
+    return std::make_shared<DeviceLinkImpl>(link);
+}
+
+std::shared_ptr<RemoteServer> createRemoteServer(const RemoteServerDescriptor& descriptor)
+{
+    GfxRemoteServerDescriptor cDesc;
+    convertRemoteServerDescriptor(descriptor, cDesc);
+    GfxRemoteServer server = nullptr;
+    if (gfxCreateRemoteServer(&cDesc, &server) != GFX_RESULT_SUCCESS || !server) {
+        throw std::runtime_error("Failed to create remote server");
+    }
+    return std::make_shared<RemoteServerImpl>(server);
 }
 
 Result loadBackend(Backend backend)

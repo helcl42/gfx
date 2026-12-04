@@ -942,7 +942,8 @@ TEST(ConversionsTest, CppInstanceDescriptorToCDescriptor_NativeExtensionsAndLaye
     std::vector<const char*> extensionsStorage, nativeExtStorage, nativeLayerStorage;
     GfxNativeExtensionsDescriptor cNativeExt;
     GfxNativeLayersDescriptor cNativeLayers;
-    GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(desc, GFX_BACKEND_VULKAN, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers);
+    GfxRemoteInstanceDescriptor cRemote;
+    GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(desc, GFX_BACKEND_VULKAN, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers, cRemote);
 
     ASSERT_EQ(cDesc.pNext, &cNativeExt);
     EXPECT_EQ(cNativeExt.pNext, &cNativeLayers);
@@ -966,12 +967,56 @@ TEST(ConversionsTest, CppInstanceDescriptorToCDescriptor_DuplicateNativeExtensio
     std::vector<const char*> extensionsStorage, nativeExtStorage, nativeLayerStorage;
     GfxNativeExtensionsDescriptor cNativeExt;
     GfxNativeLayersDescriptor cNativeLayers;
-    GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(desc, GFX_BACKEND_VULKAN, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers);
+    GfxRemoteInstanceDescriptor cRemote;
+    GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(desc, GFX_BACKEND_VULKAN, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers, cRemote);
 
     ASSERT_EQ(cDesc.pNext, &cNativeExt);
     EXPECT_EQ(cNativeExt.pNext, nullptr);
     ASSERT_EQ(cNativeExt.nativeExtensionCount, 1u);
     EXPECT_STREQ(cNativeExt.nativeExtensions[0], "VK_EXT_first");
+}
+
+// An empty string stays NULL, so an empty address serves in this process
+TEST(ConversionsTest, CppInstanceDescriptorToCDescriptor_RemoteInstance_Chained)
+{
+    RemoteInstanceDescriptor remoteDesc;
+    remoteDesc.address = "gpu-host:7380";
+    remoteDesc.frameEncoding = ImageEncoding::Jpeg;
+    InstanceDescriptor desc{ .next = &remoteDesc };
+
+    std::vector<const char*> extensionsStorage, nativeExtStorage, nativeLayerStorage;
+    GfxNativeExtensionsDescriptor cNativeExt;
+    GfxNativeLayersDescriptor cNativeLayers;
+    GfxRemoteInstanceDescriptor cRemote;
+    GfxInstanceDescriptor cDesc = cppInstanceDescriptorToCDescriptor(desc, GFX_BACKEND_REMOTE, extensionsStorage, nativeExtStorage, cNativeExt, nativeLayerStorage, cNativeLayers, cRemote);
+
+    ASSERT_EQ(cDesc.pNext, &cRemote);
+    EXPECT_EQ(cRemote.sType, GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR);
+    EXPECT_EQ(cRemote.pNext, nullptr);
+    EXPECT_STREQ(cRemote.address, "gpu-host:7380");
+    EXPECT_EQ(cRemote.token, nullptr);
+    EXPECT_EQ(cRemote.frameEncoding, GFX_IMAGE_ENCODING_JPEG);
+}
+
+TEST(ConversionsTest, ConvertRemoteServerDescriptor_CarriesEveryField)
+{
+    RemoteServerDescriptor desc;
+    desc.backend = Backend::WebGPU;
+    desc.address = "0.0.0.0:7380";
+    desc.token = "secret";
+
+    GfxRemoteServerDescriptor cDesc;
+    convertRemoteServerDescriptor(desc, cDesc);
+
+    EXPECT_EQ(cDesc.sType, GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR);
+    EXPECT_EQ(cDesc.pNext, nullptr);
+    EXPECT_EQ(cDesc.backend, GFX_BACKEND_WEBGPU);
+    EXPECT_STREQ(cDesc.address, "0.0.0.0:7380");
+    EXPECT_STREQ(cDesc.token, "secret");
+
+    desc.token.clear();
+    convertRemoteServerDescriptor(desc, cDesc);
+    EXPECT_EQ(cDesc.token, nullptr);
 }
 
 TEST(ConversionsTest, ConvertRenderPassDescriptor_ChainedMultiview_LinksPNext)

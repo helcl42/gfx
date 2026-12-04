@@ -1,5 +1,8 @@
 #include "CommonTest.h"
 
+#include <cstdlib>
+#include <cstring>
+
 namespace {
 
 class GfxTextureViewTest : public ::testing::TestWithParam<GfxBackend> {
@@ -97,6 +100,80 @@ TEST_P(GfxTextureViewTest, CreateDestroy2DView)
     EXPECT_EQ(result, GFX_RESULT_SUCCESS);
 
     gfxTextureDestroy(texture);
+}
+
+TEST_P(GfxTextureViewTest, TextureCanBeDestroyedBeforeItsView)
+{
+    GfxTexture texture = createBasicTexture();
+    ASSERT_NE(texture, nullptr);
+
+    GfxTextureViewDescriptor viewDesc = {};
+    viewDesc.viewType = GFX_TEXTURE_VIEW_TYPE_2D;
+    viewDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    viewDesc.mipLevelCount = 1;
+    viewDesc.arrayLayerCount = 1;
+
+    GfxTextureView view = nullptr;
+    ASSERT_EQ(gfxTextureCreateView(texture, &viewDesc, &view), GFX_RESULT_SUCCESS);
+
+    EXPECT_EQ(gfxTextureDestroy(texture), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(gfxTextureViewDestroy(view), GFX_RESULT_SUCCESS);
+    // Both are gone: a remote server refuses to destroy a device that still has objects
+    EXPECT_EQ(gfxDeviceDestroy(device), GFX_RESULT_SUCCESS);
+    device = nullptr;
+}
+
+// The remote server refuses what is undefined behavior elsewhere, rather than run it
+TEST_P(GfxTextureViewTest, RemoteRefusesUsingAViewOfADestroyedTexture)
+{
+    if (GetParam() != GFX_BACKEND_REMOTE) {
+        GTEST_SKIP() << "Undefined behavior on this backend";
+    }
+    if (const char* sync = std::getenv("GFX_REMOTE_SYNC"); sync && std::strcmp(sync, "0") == 0) {
+        GTEST_SKIP() << "A batched create returns before the server refuses it";
+    }
+    GfxTexture texture = createBasicTexture();
+    ASSERT_NE(texture, nullptr);
+
+    GfxTextureViewDescriptor viewDesc = {};
+    viewDesc.viewType = GFX_TEXTURE_VIEW_TYPE_2D;
+    viewDesc.format = GFX_FORMAT_R8G8B8A8_UNORM;
+    viewDesc.mipLevelCount = 1;
+    viewDesc.arrayLayerCount = 1;
+
+    GfxTextureView view = nullptr;
+    ASSERT_EQ(gfxTextureCreateView(texture, &viewDesc, &view), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxTextureDestroy(texture), GFX_RESULT_SUCCESS);
+
+    GfxBindGroupLayoutEntry layoutEntry = {};
+    layoutEntry.binding = 0;
+    layoutEntry.visibility = GFX_SHADER_STAGE_FRAGMENT;
+    layoutEntry.type = GFX_BINDING_TYPE_TEXTURE;
+    layoutEntry.texture.sampleType = GFX_TEXTURE_SAMPLE_TYPE_FLOAT;
+    layoutEntry.texture.viewDimension = GFX_TEXTURE_VIEW_TYPE_2D;
+
+    GfxBindGroupLayoutDescriptor layoutDesc = {};
+    layoutDesc.entries = &layoutEntry;
+    layoutDesc.entryCount = 1;
+
+    GfxBindGroupLayout layout = nullptr;
+    ASSERT_EQ(gfxDeviceCreateBindGroupLayout(device, &layoutDesc, &layout), GFX_RESULT_SUCCESS);
+
+    GfxBindGroupEntry entry = {};
+    entry.binding = 0;
+    entry.type = GFX_BIND_GROUP_ENTRY_TYPE_TEXTURE_VIEW;
+    entry.resource.textureView = view;
+
+    GfxBindGroupDescriptor bindGroupDesc = {};
+    bindGroupDesc.layout = layout;
+    bindGroupDesc.entries = &entry;
+    bindGroupDesc.entryCount = 1;
+
+    GfxBindGroup bindGroup = nullptr;
+    EXPECT_EQ(gfxDeviceCreateBindGroup(device, &bindGroupDesc, &bindGroup), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(gfxTextureViewDestroy(view), GFX_RESULT_SUCCESS);
+
+    gfxBindGroupLayoutDestroy(layout);
 }
 
 TEST_P(GfxTextureViewTest, CreateViewWithNullDescriptor)
@@ -274,7 +351,7 @@ TEST_P(GfxTextureViewTest, CreateViewCube)
 
 TEST_P(GfxTextureViewTest, CreateView1DArray)
 {
-    if (GetParam() == GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) == GFX_BACKEND_WEBGPU) {
         GTEST_SKIP() << "WebGPU has no 1D array textures";
     }
 
@@ -311,7 +388,7 @@ TEST_P(GfxTextureViewTest, CreateView1DArray)
 // WebGPU has neither 1D array textures nor 1D array views
 TEST_P(GfxTextureViewTest, OneDimensionalArraysAreUnsupportedOnWebGPU)
 {
-    if (GetParam() != GFX_BACKEND_WEBGPU) {
+    if (runningBackend(adapter) != GFX_BACKEND_WEBGPU) {
         GTEST_SKIP() << "Vulkan supports 1D arrays";
     }
 
