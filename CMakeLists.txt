@@ -966,6 +966,8 @@ gfx_apply_sanitizers(gfx)
 if(BUILD_FOR_WEB)
     target_compile_options(gfx PRIVATE 
         -sDISABLE_EXCEPTION_CATCHING=0
+        # Every browser with WebGPU runs WebAssembly SIMD; loops such as the remote codec's vectorize
+        -msimd128
         # -sUSE_GLFW=3
         # -sASYNCIFY=1
     )
