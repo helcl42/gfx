@@ -1,6 +1,23 @@
 #include "Utils.h"
 
+#include "common/Timeout.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <thread>
+
 namespace gfx::backend::webgpu::core {
+
+#ifndef __EMSCRIPTEN__
+namespace {
+
+    // Pauses between polls double up to the longest, the most a wait ends late
+    constexpr uint64_t MIN_POLL_PAUSE_NS = 10'000;
+    constexpr uint64_t MAX_POLL_PAUSE_NS = 500'000;
+
+} // namespace
+#endif
 
 WGPUStringView toStringView(const char* str)
 {
@@ -273,11 +290,30 @@ WGPUFuture queueWorkDoneFuture(WGPUQueue queue)
     return wgpuQueueOnSubmittedWorkDone(queue, callbackInfo);
 }
 
+// Dawn's WaitAny holds the device lock while it blocks, stalling other threads' calls, so a native wait polls
+// instead and sleeps outside the lock
 bool waitForFuture(WGPUInstance instance, WGPUFuture future, uint64_t timeoutNs)
 {
     WGPUFutureWaitInfo waitInfo = WGPU_FUTURE_WAIT_INFO_INIT;
     waitInfo.future = future;
+#ifdef __EMSCRIPTEN__
     return wgpuInstanceWaitAny(instance, 1, &waitInfo, timeoutNs) == WGPUWaitStatus_Success;
+#else
+    const auto start = std::chrono::steady_clock::now();
+    uint64_t pauseNs = MIN_POLL_PAUSE_NS;
+    while (true) {
+        const WGPUWaitStatus status = wgpuInstanceWaitAny(instance, 1, &waitInfo, 0);
+        if (status != WGPUWaitStatus_TimedOut) {
+            return status == WGPUWaitStatus_Success;
+        }
+        const uint64_t remainingNs = gfx::common::remainingNs(start, timeoutNs);
+        if (remainingNs == 0) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::nanoseconds(std::min(pauseNs, remainingNs)));
+        pauseNs = std::min(pauseNs * 2, MAX_POLL_PAUSE_NS);
+    }
+#endif
 }
 
 } // namespace gfx::backend::webgpu::core
