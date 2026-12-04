@@ -68,6 +68,31 @@ TEST_F(RemoteObjectTableTest, TellsWhetherAnObjectHasDescendants)
     EXPECT_FALSE(objects.hasDescendants(1));
 }
 
+// A texture (5) of the device, with a view (6) that outlives it
+TEST_F(RemoteObjectTableTest, OrphansMoveToTheirGrandparentWhichStillOutlivesThem)
+{
+    own(5, 3);
+    own(6, 5);
+    objects.erase(4);
+    objects.orphanChildren(5);
+    EXPECT_FALSE(objects.hasDescendants(5));
+    objects.erase(5);
+    EXPECT_TRUE(objects.hasDescendants(3));
+    objects.releaseAll();
+    EXPECT_EQ(released, (std::vector<uint64_t>{ 6, 3, 1 }));
+}
+
+// The same texture (5) and view (6)
+TEST_F(RemoteObjectTableTest, AnOrphanCanOnlyBeTaken)
+{
+    own(5, 3);
+    own(6, 5);
+    objects.orphanChildren(5);
+    EXPECT_EQ(objects.get<int*>(6), nullptr);
+    EXPECT_EQ(objects.take<int*>(6), &object);
+    EXPECT_EQ(objects.take<int*>(6), nullptr);
+}
+
 TEST_F(RemoteObjectTableTest, IsEmptyAfterReleasing)
 {
     objects.releaseAll();

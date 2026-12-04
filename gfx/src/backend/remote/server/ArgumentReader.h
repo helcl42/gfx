@@ -39,7 +39,7 @@ public:
         m_unknown = m_unknown || (id != 0 && !handle);
     }
 
-    // Whether a handle named an object this connection does not have, such as one of another connection
+    // Whether a handle named no usable object: another connection's, or an orphan
     bool unknown() const
     {
         return m_unknown;
