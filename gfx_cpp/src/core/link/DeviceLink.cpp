@@ -24,7 +24,9 @@ Result DeviceLinkImpl::transfer(const DeviceLinkTransferDescriptor& descriptor)
     std::vector<GfxSemaphore> destinationWaitSemaphores;
     std::vector<GfxSemaphore> signalSemaphores;
     GfxDeviceLinkTransferDescriptor cDescriptor{};
-    convertDeviceLinkTransferDescriptor(descriptor, cDescriptor, waitSemaphores, destinationWaitSemaphores, signalSemaphores);
+    GfxDeviceLinkSourceDescriptor source{};
+    GfxDeviceLinkDestinationDescriptor destination{};
+    convertDeviceLinkTransferDescriptor(descriptor, cDescriptor, waitSemaphores, destinationWaitSemaphores, signalSemaphores, source, destination);
     return cResultToCppResult(gfxDeviceLinkTransfer(m_handle, &cDescriptor));
 }
 

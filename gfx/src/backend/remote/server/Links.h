@@ -27,21 +27,16 @@ class Links {
 public:
     Links(ObjectTable& objects, Connection& connection, Answer& answer, Watcher& watcher);
 
-    void createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region);
-    void createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region);
+    void createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count);
+    void createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count);
     void destroy(uint64_t id);
-    void download(uint64_t id, gfx::link::Semaphores waits);
-    GfxResult upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded);
+    void download(uint64_t id, gfx::link::Region region, gfx::link::Semaphores waits);
+    GfxResult upload(uint64_t id, gfx::link::Region region, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded);
 
     // Replies to the downloads whose reads finished
     void poll();
 
 private:
-    struct DownloadSide {
-        gfx::link::Region region;
-        std::unique_ptr<Download> download;
-    };
-
     void releaseDownload(uint64_t id);
     void releaseUpload(uint64_t id);
 
@@ -49,7 +44,7 @@ private:
     Connection& m_connection;
     Answer& m_answer;
     Watcher& m_watcher;
-    std::unordered_map<uint64_t, DownloadSide> m_downloads;
+    std::unordered_map<uint64_t, std::unique_ptr<Download>> m_downloads;
     std::unordered_map<uint64_t, std::unique_ptr<codec::DecodingDestination>> m_uploads;
 };
 

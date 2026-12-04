@@ -358,17 +358,17 @@ struct Signature<Command::QuerySetDestroy> : Destroys<GfxQuerySet> {};
 
 // The server's queue, encoding, size, transfers in flight and the region it reads or writes
 template <>
-struct Signature<Command::DeviceCreateDownloadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::Region> {};
+struct Signature<Command::DeviceCreateDownloadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t> {};
 template <>
-struct Signature<Command::DeviceCreateUploadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t, gfx::link::Region> {};
+struct Signature<Command::DeviceCreateUploadLink> : Carries<uint64_t, uint64_t, GfxQueue, codec::Encoding, codec::Layout, uint32_t> {};
 template <>
 struct Signature<Command::DeviceLinkDestroy> : Carries<uint64_t> {};
 // The semaphores the read waits for; the reply carries the encoded bytes
 template <>
-struct Signature<Command::DeviceLinkDownload> : Carries<uint64_t, gfx::link::Semaphores> {};
+struct Signature<Command::DeviceLinkDownload> : Carries<uint64_t, gfx::link::Region, gfx::link::Semaphores> {};
 // The semaphores the write waits for and signals, its fence and the encoded bytes
 template <>
-struct Signature<Command::DeviceLinkUpload> : Carries<uint64_t, gfx::link::Semaphores, gfx::link::Semaphores, GfxFence, Bytes> {};
+struct Signature<Command::DeviceLinkUpload> : Carries<uint64_t, gfx::link::Region, gfx::link::Semaphores, gfx::link::Semaphores, GfxFence, Bytes> {};
 
 static_assert([]<size_t... I>(std::index_sequence<I...>) {
     return (requires { typename Signature<static_cast<Command>(I + 1)>::Parameters; } && ...);

@@ -6,16 +6,9 @@
 #include <gfx/gfx.h>
 
 #include <cstdint>
+#include <optional>
 
 namespace gfx::link {
-
-// What a GfxDeviceLink points to
-class Link {
-public:
-    virtual ~Link() = default;
-
-    virtual GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) = 0;
-};
 
 struct Side {
     GfxDevice device;
@@ -31,10 +24,43 @@ struct Semaphores {
 // A link descriptor, its copy split into a plan
 struct LinkInfo {
     Plan plan;
+    // The shapes a texture a transfer names in their place must have; none for a buffer
+    std::optional<GfxTextureInfo> sourceTexture;
+    std::optional<GfxTextureInfo> destinationTexture;
     Side source;
     Side destination;
     GfxImageEncoding encoding;
     uint32_t transfersInFlight;
+};
+
+// One transfer: the regions it reads and writes, what it waits on and what it signals
+struct Transfer {
+    Region read;
+    Region write;
+    Semaphores waits; // on the source device
+    Semaphores destinationWaits;
+    Semaphores signals;
+    GfxFence fence;
+};
+
+// What a GfxDeviceLink points to
+class Link {
+public:
+    virtual ~Link() = default;
+
+    // The link's own regions, or the same ones of the resources chained to the descriptor
+    GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor);
+
+protected:
+    explicit Link(const LinkInfo& info);
+
+    virtual GfxResult run(const Transfer& transfer) = 0;
+
+private:
+    const Region m_read;
+    const Region m_write;
+    const std::optional<GfxTextureInfo> m_sourceTexture;
+    const std::optional<GfxTextureInfo> m_destinationTexture;
 };
 
 GfxResult describe(const GfxBufferToBufferLinkDescriptor& descriptor, LinkInfo& outInfo);

@@ -23,7 +23,7 @@ Links::Links(ObjectTable& objects, Connection& connection, Answer& answer, Watch
 {
 }
 
-void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region)
+void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!describesLink(device, queue, count, layout)) {
@@ -36,10 +36,10 @@ void Links::createDownload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec
         return;
     }
     m_objects.put(id, deviceId, download.get(), [this, id] { releaseDownload(id); });
-    m_downloads[id] = { region, std::move(download) };
+    m_downloads[id] = std::move(download);
 }
 
-void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count, gfx::link::Region region)
+void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::Encoding encoding, codec::Layout layout, uint32_t count)
 {
     const auto device = m_objects.get<GfxDevice>(deviceId);
     if (!describesLink(device, queue, count, layout)) {
@@ -47,7 +47,7 @@ void Links::createUpload(uint64_t deviceId, uint64_t id, GfxQueue queue, codec::
         return;
     }
     std::unique_ptr<codec::DecodingDestination> destination;
-    const GfxResult result = codec::DecodingDestination::create({ device, queue }, region, encoding, layout, count, destination);
+    const GfxResult result = codec::DecodingDestination::create({ device, queue }, encoding, layout, count, destination);
     if (!m_answer.check(result)) {
         return;
     }
@@ -61,7 +61,7 @@ void Links::releaseDownload(uint64_t id)
     if (it == m_downloads.end()) {
         return;
     }
-    it->second.download->cancel(GFX_RESULT_ERROR_NOT_FOUND);
+    it->second->cancel(GFX_RESULT_ERROR_NOT_FOUND);
     m_downloads.erase(it);
 }
 
@@ -77,30 +77,30 @@ void Links::destroy(uint64_t id)
     releaseUpload(id);
 }
 
-void Links::download(uint64_t id, gfx::link::Semaphores waits)
+void Links::download(uint64_t id, gfx::link::Region region, gfx::link::Semaphores waits)
 {
     const auto it = m_downloads.find(id);
     if (it == m_downloads.end()) {
         m_answer.reply(GFX_RESULT_ERROR_INVALID_ARGUMENT);
         return;
     }
-    it->second.download->read(it->second.region, waits);
+    it->second->read(region, waits);
 }
 
-GfxResult Links::upload(uint64_t id, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded)
+GfxResult Links::upload(uint64_t id, gfx::link::Region region, gfx::link::Semaphores waits, gfx::link::Semaphores signals, GfxFence fence, protocol::Bytes encoded)
 {
     const auto it = m_uploads.find(id);
     if (it == m_uploads.end() || !encoded.data) {
         return GFX_RESULT_ERROR_INVALID_ARGUMENT;
     }
     const std::span<const uint8_t> bytes(static_cast<const uint8_t*>(encoded.data), static_cast<size_t>(encoded.size));
-    return it->second->write(bytes, waits, signals, fence);
+    return it->second->write(bytes, region, waits, signals, fence);
 }
 
 void Links::poll()
 {
-    for (auto& [id, link] : m_downloads) {
-        link.download->poll();
+    for (auto& [id, download] : m_downloads) {
+        download->poll();
     }
 }
 

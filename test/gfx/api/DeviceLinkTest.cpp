@@ -278,6 +278,109 @@ TEST_P(GfxDeviceLinkTest, TextureToTextureCarriesEveryLevelAndLayer)
     gfxTextureDestroy(sourceTexture);
 }
 
+TEST_P(GfxDeviceLinkTest, TransferReadsAndWritesTheTexturesItNames)
+{
+    constexpr uint32_t kSize = 16;
+    const Layout layout = rgba8Layout(kSize, 1, 1);
+    const std::vector<uint8_t> pixels = pattern(layout.size, 3);
+    GfxTexture linkedSource = createTexture(source, GFX_FORMAT_R8G8B8A8_UNORM, kSize, 1, 1);
+    GfxTexture linkedDestination = createTexture(destination, GFX_FORMAT_R8G8B8A8_UNORM, kSize, 1, 1);
+    GfxTexture namedSource = createTexture(source, GFX_FORMAT_R8G8B8A8_UNORM, kSize, 1, 1);
+    GfxTexture namedDestination = createTexture(destination, GFX_FORMAT_R8G8B8A8_UNORM, kSize, 1, 1);
+    GfxTexture smaller = createTexture(destination, GFX_FORMAT_R8G8B8A8_UNORM, kSize / 2, 1, 1);
+    upload(source, namedSource, kSize, 1, 1, pixels);
+
+    GfxTextureToTextureLinkDescriptor linkDesc = {};
+    linkDesc.sType = GFX_STRUCTURE_TYPE_TEXTURE_TO_TEXTURE_LINK_DESCRIPTOR;
+    linkDesc.copy.source = linkedSource;
+    linkDesc.copy.sourceFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    linkDesc.copy.destination = linkedDestination;
+    linkDesc.copy.destinationFinalLayout = GFX_TEXTURE_LAYOUT_TRANSFER_SRC;
+    linkDesc.copy.extent = { kSize, kSize, 1 };
+    linkDesc.copy.mipLevelCount = 1;
+    linkDesc.sourceDevice = source.device;
+    linkDesc.sourceQueue = source.queue;
+    linkDesc.destinationDevice = destination.device;
+    linkDesc.destinationQueue = destination.queue;
+    GfxDeviceLink link = nullptr;
+    ASSERT_EQ(gfxCreateTextureToTextureLink(&linkDesc, &link), GFX_RESULT_SUCCESS);
+    gfxTextureDestroy(linkedDestination); // untouched by transfers that name others
+    gfxTextureDestroy(linkedSource);
+
+    GfxDeviceLinkSourceDescriptor named = {};
+    named.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR;
+    named.texture = namedSource;
+    GfxDeviceLinkDestinationDescriptor written = {};
+    written.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR;
+    written.pNext = &named;
+    written.texture = smaller;
+    GfxFence fence = createFence(destination);
+    GfxDeviceLinkTransferDescriptor transfer = transferSignaling(fence);
+    transfer.pNext = &written;
+    EXPECT_EQ(gfxDeviceLinkTransfer(link, &transfer), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    written.texture = namedDestination;
+    ASSERT_EQ(gfxDeviceLinkTransfer(link, &transfer), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxFenceWait(fence, GFX_TIMEOUT_INFINITE), GFX_RESULT_SUCCESS);
+    expectRows(layout, download(destination, namedDestination, kSize, 1, 1, layout.size), pixels);
+
+    EXPECT_EQ(gfxDeviceLinkDestroy(link), GFX_RESULT_SUCCESS);
+    gfxFenceDestroy(fence);
+    gfxTextureDestroy(smaller);
+    gfxTextureDestroy(namedDestination);
+    gfxTextureDestroy(namedSource);
+}
+
+TEST_P(GfxDeviceLinkTest, TransferReadsAndWritesTheBuffersItNames)
+{
+    constexpr uint64_t kSize = 256;
+    const std::vector<uint8_t> bytes = pattern(kSize, 5);
+    GfxBuffer linkedSource = createBuffer(source, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST));
+    GfxBuffer linkedDestination = createBuffer(destination, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST));
+    GfxBuffer namedSource = createBuffer(source, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_COPY_SRC | GFX_BUFFER_USAGE_COPY_DST));
+    GfxBuffer namedDestination = createBuffer(destination, kSize, GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST));
+    GfxBuffer smaller = createBuffer(destination, kSize / 2, GFX_FLAGS(GFX_BUFFER_USAGE_MAP_READ | GFX_BUFFER_USAGE_COPY_DST));
+    ASSERT_EQ(gfxQueueWriteBuffer(source.queue, namedSource, 0, bytes.data(), kSize), GFX_RESULT_SUCCESS);
+
+    GfxBufferToBufferLinkDescriptor linkDesc = {};
+    linkDesc.sType = GFX_STRUCTURE_TYPE_BUFFER_TO_BUFFER_LINK_DESCRIPTOR;
+    linkDesc.copy = { linkedSource, 0, linkedDestination, 0, kSize };
+    linkDesc.sourceDevice = source.device;
+    linkDesc.sourceQueue = source.queue;
+    linkDesc.destinationDevice = destination.device;
+    linkDesc.destinationQueue = destination.queue;
+    GfxDeviceLink link = nullptr;
+    ASSERT_EQ(gfxCreateBufferToBufferLink(&linkDesc, &link), GFX_RESULT_SUCCESS);
+
+    GfxDeviceLinkSourceDescriptor named = {};
+    named.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR;
+    named.buffer = namedSource;
+    GfxDeviceLinkDestinationDescriptor written = {};
+    written.sType = GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR;
+    written.pNext = &named;
+    written.buffer = smaller; // the range does not fit
+    GfxFence fence = createFence(destination);
+    GfxDeviceLinkTransferDescriptor transfer = transferSignaling(fence);
+    transfer.pNext = &written;
+    EXPECT_EQ(gfxDeviceLinkTransfer(link, &transfer), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    written.buffer = nullptr;
+    written.texture = createTexture(destination, GFX_FORMAT_R8G8B8A8_UNORM, 8, 1, 1); // a buffer link writes no texture
+    EXPECT_EQ(gfxDeviceLinkTransfer(link, &transfer), GFX_RESULT_ERROR_INVALID_ARGUMENT);
+    gfxTextureDestroy(written.texture);
+    written.texture = nullptr;
+    written.buffer = namedDestination;
+    ASSERT_EQ(gfxDeviceLinkTransfer(link, &transfer), GFX_RESULT_SUCCESS);
+    ASSERT_EQ(gfxFenceWait(fence, GFX_TIMEOUT_INFINITE), GFX_RESULT_SUCCESS);
+    EXPECT_EQ(readBuffer(namedDestination, kSize), bytes);
+
+    EXPECT_EQ(gfxDeviceLinkDestroy(link), GFX_RESULT_SUCCESS);
+    gfxFenceDestroy(fence);
+    gfxBufferDestroy(smaller);
+    gfxBufferDestroy(namedDestination);
+    gfxBufferDestroy(namedSource);
+    gfxBufferDestroy(linkedDestination);
+    gfxBufferDestroy(linkedSource);
+}
+
 TEST_P(GfxDeviceLinkTest, BufferToTextureAndTextureToBufferKeepTheBufferLayout)
 {
     constexpr uint32_t kSize = 16;

@@ -127,7 +127,7 @@ void convertBufferToBufferLinkDescriptor(const BufferToBufferLinkDescriptor& inp
 void convertBufferToTextureLinkDescriptor(const BufferToTextureLinkDescriptor& input, GfxBufferToTextureLinkDescriptor& output);
 void convertTextureToBufferLinkDescriptor(const TextureToBufferLinkDescriptor& input, GfxTextureToBufferLinkDescriptor& output);
 void convertTextureToTextureLinkDescriptor(const TextureToTextureLinkDescriptor& input, GfxTextureToTextureLinkDescriptor& output);
-void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores);
+void convertDeviceLinkTransferDescriptor(const DeviceLinkTransferDescriptor& input, GfxDeviceLinkTransferDescriptor& output, std::vector<GfxSemaphore>& waitSemaphores, std::vector<GfxSemaphore>& destinationWaitSemaphores, std::vector<GfxSemaphore>& signalSemaphores, GfxDeviceLinkSourceDescriptor& outSource, GfxDeviceLinkDestinationDescriptor& outDestination);
 void convertBlitTextureToTextureDescriptor(const BlitTextureToTextureDescriptor& input, GfxBlitTextureToTextureDescriptor& output);
 
 // Remote server conversion: output points at input's strings

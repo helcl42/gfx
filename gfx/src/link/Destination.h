@@ -11,18 +11,18 @@
 
 namespace gfx::link {
 
-// A link's destination side: copies bytes into the region from an upload buffer
+// A link's destination side: copies bytes into a region from an upload buffer
 class Destination {
 public:
     // A ring of uploadCount mapped buffers, each refilled once its copy finishes. WebGPU writes one buffer through its
     // queue, which orders it after earlier copies: nothing waits or maps, which a browser does only from its event loop
-    static GfxResult create(const Side& side, const Region& region, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination);
+    static GfxResult create(const Side& side, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination);
 
     Destination(const Destination&) = delete;
     Destination& operator=(const Destination&) = delete;
     virtual ~Destination() = default;
 
-    virtual GfxResult write(const uint8_t* bytes, const Semaphores& waits, const Semaphores& signals, GfxFence fence) = 0;
+    virtual GfxResult write(const uint8_t* bytes, const Region& region, const Semaphores& waits, const Semaphores& signals, GfxFence fence) = 0;
 
 protected:
     Destination() = default;

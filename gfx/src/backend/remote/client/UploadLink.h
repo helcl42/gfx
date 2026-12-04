@@ -20,13 +20,12 @@ class UploadLink : public Link {
 public:
     static GfxResult create(const gfx::link::LinkInfo& info, std::unique_ptr<gfx::link::Link>& outLink);
 
-    // Returns once the bytes are sent
-    GfxResult transfer(const GfxDeviceLinkTransferDescriptor& descriptor) override;
-
 private:
-    UploadLink(Connection& connection, const gfx::link::Region& read);
+    UploadLink(Connection& connection, const gfx::link::LinkInfo& info);
 
-    const gfx::link::Region m_read;
+    // Returns once the bytes are sent
+    GfxResult run(const gfx::link::Transfer& transfer) override;
+
     std::unique_ptr<codec::EncodingSource> m_source;
 };
 

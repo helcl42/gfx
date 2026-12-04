@@ -1760,6 +1760,20 @@ struct DeviceLinkTransferDescriptor {
     std::shared_ptr<Fence> signalFence;
 };
 
+// Chain to DeviceLinkTransferDescriptor::next to read another resource in place of the link's source. Mirrors
+// GfxDeviceLinkSourceDescriptor
+struct DeviceLinkSourceDescriptor : public ChainedStruct {
+    std::shared_ptr<Buffer> buffer; // For a buffer source
+    std::shared_ptr<Texture> texture; // For a texture source
+};
+
+// Chain to DeviceLinkTransferDescriptor::next to write another resource in place of the link's destination. Mirrors
+// GfxDeviceLinkDestinationDescriptor
+struct DeviceLinkDestinationDescriptor : public ChainedStruct {
+    std::shared_ptr<Buffer> buffer; // For a buffer destination
+    std::shared_ptr<Texture> texture; // For a texture destination
+};
+
 struct PipelineBarrierDescriptor {
     const ChainedStruct* next = nullptr;
     std::vector<MemoryBarrier> memoryBarriers = {};

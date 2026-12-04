@@ -7,9 +7,8 @@
 
 namespace gfx::backend::remote::client {
 
-UploadLink::UploadLink(Connection& connection, const gfx::link::Region& read)
-    : Link(connection)
-    , m_read(read)
+UploadLink::UploadLink(Connection& connection, const gfx::link::LinkInfo& info)
+    : Link(connection, info)
 {
 }
 
@@ -21,14 +20,14 @@ GfxResult UploadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<gf
         return GFX_RESULT_ERROR_FEATURE_NOT_SUPPORTED;
     }
     auto* device = toObject<Device>(info.destination.device);
-    std::unique_ptr<UploadLink> link(new UploadLink(device->connection, info.plan.read));
+    std::unique_ptr<UploadLink> link(new UploadLink(device->connection, info));
     // One readback buffer: each upload waits for its read
     GfxResult result = codec::EncodingSource::create(info.source, encoding, layout, 1, link->m_source);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    // The server writes the region from its own staging buffer
-    result = post<protocol::Command::DeviceCreateUploadLink>(link->m_connection, device->id, link->m_id, info.destination.queue, encoding, layout, info.transfersInFlight, info.plan.write);
+    // The server writes each transfer's region from its own staging buffer
+    result = post<protocol::Command::DeviceCreateUploadLink>(link->m_connection, device->id, link->m_id, info.destination.queue, encoding, layout, info.transfersInFlight);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -36,10 +35,10 @@ GfxResult UploadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<gf
     return GFX_RESULT_SUCCESS;
 }
 
-GfxResult UploadLink::transfer(const GfxDeviceLinkTransferDescriptor& descriptor)
+GfxResult UploadLink::run(const gfx::link::Transfer& transfer)
 {
     uint32_t readback = 0;
-    GfxResult result = m_source->read(m_read, { descriptor.waitSemaphores, descriptor.waitValues, descriptor.waitSemaphoreCount }, readback);
+    GfxResult result = m_source->read(transfer.read, transfer.waits, readback);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
@@ -49,10 +48,7 @@ GfxResult UploadLink::transfer(const GfxDeviceLinkTransferDescriptor& descriptor
         result = m_source->encode(readback, encoded);
     }
     if (result == GFX_RESULT_SUCCESS) {
-        result = post<protocol::Command::DeviceLinkUpload>(m_connection, m_id,
-            gfx::link::Semaphores{ descriptor.destinationWaitSemaphores, descriptor.destinationWaitValues, descriptor.destinationWaitSemaphoreCount },
-            gfx::link::Semaphores{ descriptor.signalSemaphores, descriptor.signalValues, descriptor.signalSemaphoreCount }, descriptor.signalFence,
-            protocol::Bytes{ encoded.data(), encoded.size() });
+        result = post<protocol::Command::DeviceLinkUpload>(m_connection, m_id, transfer.write, transfer.destinationWaits, transfer.signals, transfer.fence, protocol::Bytes{ encoded.data(), encoded.size() });
     }
     const GfxResult released = m_source->release(readback);
     return result == GFX_RESULT_SUCCESS ? released : result;
