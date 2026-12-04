@@ -8,36 +8,24 @@
 
 #include <cstdint>
 #include <memory>
-#include <vector>
 
 namespace gfx::link {
 
-// A link's destination side: writes bytes through a ring of upload buffers
+// A link's destination side: copies bytes into the region from an upload buffer
 class Destination {
 public:
+    // A ring of uploadCount mapped buffers, each refilled once its copy finishes. WebGPU writes one buffer through its
+    // queue, which orders it after earlier copies: nothing waits or maps, which a browser does only from its event loop
     static GfxResult create(const Side& side, const Region& region, uint64_t size, uint32_t uploadCount, std::unique_ptr<Destination>& outDestination);
 
     Destination(const Destination&) = delete;
     Destination& operator=(const Destination&) = delete;
-    ~Destination();
+    virtual ~Destination() = default;
 
-    GfxResult write(const uint8_t* bytes, const Semaphores& waits, const Semaphores& signals, GfxFence fence);
+    virtual GfxResult write(const uint8_t* bytes, const Semaphores& waits, const Semaphores& signals, GfxFence fence) = 0;
 
-private:
-    struct Upload {
-        GfxBuffer buffer{};
-        GfxCommandEncoder encoder{};
-        GfxFence fence{};
-        bool copying{};
-    };
-
-    Destination(const Side& side, const Region& region, uint64_t size);
-
-    Side m_side;
-    Region m_region;
-    uint64_t m_size;
-    std::vector<Upload> m_uploads;
-    uint32_t m_next{};
+protected:
+    Destination() = default;
 };
 
 } // namespace gfx::link
