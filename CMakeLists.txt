@@ -1093,6 +1093,7 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
         if(GFX_HAS_EMSCRIPTEN)
             target_compile_definitions(gfx_objects PUBLIC GFX_HAS_EMSCRIPTEN=1)
         endif()
+        gfx_apply_sanitizers(gfx_objects)
     endif()
     
     # ========================================================================
@@ -1136,6 +1137,7 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
         endif()
         
         target_link_libraries(gfx_cpp_objects PUBLIC ${PLATFORM_LIBS})
+        gfx_apply_sanitizers(gfx_cpp_objects)
     endif()
     
     add_subdirectory(test/gfx)
