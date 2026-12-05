@@ -1,27 +1,29 @@
 #include "WebSocket.h"
 
+#include "Sha1.h"
 #include "Tcp.h"
 
 #include "common/Logger.h"
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
-#include <deque>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <vector>
 
-// RFC 6455 over another stream; clients mask their frames
+// RFC 6455 over another stream
 namespace gfx::backend::remote::transport {
 
 namespace {
 
     constexpr const char* ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    constexpr size_t MAX_HEADER_BYTES = 8192;
+    constexpr size_t MAX_HTTP_HEADER_SIZE = 8192;
+    constexpr size_t MAX_FRAME_HEADER_SIZE = 14;
+    constexpr size_t MAX_CONTROL_PAYLOAD_SIZE = 125;
 
     enum Opcode : uint8_t {
         Continuation = 0x0,
@@ -31,64 +33,6 @@ namespace {
         Ping = 0x9,
         Pong = 0xA,
     };
-
-    std::array<uint8_t, 20> sha1(const std::string& message)
-    {
-        uint32_t h[5] = { 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 };
-        std::vector<uint8_t> data(message.begin(), message.end());
-        const uint64_t bits = uint64_t{ data.size() } * 8;
-        data.push_back(0x80);
-        while (data.size() % 64 != 56) {
-            data.push_back(0);
-        }
-        for (int shift = 56; shift >= 0; shift -= 8) {
-            data.push_back(static_cast<uint8_t>(bits >> shift));
-        }
-        for (size_t chunk = 0; chunk < data.size(); chunk += 64) {
-            uint32_t w[80];
-            for (int i = 0; i < 16; ++i) {
-                const uint8_t* word = &data[chunk + 4 * i];
-                w[i] = uint32_t{ word[0] } << 24 | uint32_t{ word[1] } << 16 | uint32_t{ word[2] } << 8 | word[3];
-            }
-            for (int i = 16; i < 80; ++i) {
-                w[i] = std::rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
-            }
-            uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
-            for (int i = 0; i < 80; ++i) {
-                uint32_t f = 0;
-                uint32_t k = 0;
-                if (i < 20) {
-                    f = (b & c) | (~b & d);
-                    k = 0x5A827999;
-                } else if (i < 40) {
-                    f = b ^ c ^ d;
-                    k = 0x6ED9EBA1;
-                } else if (i < 60) {
-                    f = (b & c) | (b & d) | (c & d);
-                    k = 0x8F1BBCDC;
-                } else {
-                    f = b ^ c ^ d;
-                    k = 0xCA62C1D6;
-                }
-                const uint32_t next = std::rotl(a, 5) + f + e + k + w[i];
-                e = d;
-                d = c;
-                c = std::rotl(b, 30);
-                b = a;
-                a = next;
-            }
-            h[0] += a;
-            h[1] += b;
-            h[2] += c;
-            h[3] += d;
-            h[4] += e;
-        }
-        std::array<uint8_t, 20> digest{};
-        for (int i = 0; i < 20; ++i) {
-            digest[i] = static_cast<uint8_t>(h[i / 4] >> (24 - 8 * (i % 4)));
-        }
-        return digest;
-    }
 
     std::string base64(const uint8_t* data, size_t size)
     {
@@ -104,12 +48,12 @@ namespace {
         return text;
     }
 
-    // The HTTP header; empty if the stream ends or it runs too long
-    std::string readHeader(Transport& stream)
+    // The upgrade's HTTP header; empty if the stream ends or it runs too long
+    std::string readHttpHeader(Transport& stream)
     {
         std::string header;
         char byte = 0;
-        while (header.size() < MAX_HEADER_BYTES && stream.receive(&byte, 1)) {
+        while (header.size() < MAX_HTTP_HEADER_SIZE && stream.receive(&byte, 1)) {
             header += byte;
             if (header.ends_with("\r\n\r\n")) {
                 return header;
@@ -136,36 +80,104 @@ namespace {
         return header.substr(begin, end - begin);
     }
 
-    enum class Side {
-        // Masks its frames; connectWebSocket upgraded the stream
-        Client,
-        // Answers the client's upgrade request in open()
-        Server,
-    };
+    using MaskKey = std::array<uint8_t, 4>;
 
-    class WebSocketTransport : public Transport {
+    // XORs a frame's payload with its key, across however many reads take it; without a key it does nothing
+    class Mask {
     public:
-        WebSocketTransport(std::unique_ptr<Transport> stream, Side side)
-            : m_stream(std::move(stream))
-            , m_side(side)
+        Mask() = default;
+
+        explicit Mask(const MaskKey& key)
+            : m_key(key)
         {
         }
 
-        bool open() override
+        const std::optional<MaskKey>& key() const
         {
-            if (m_side == Side::Client) {
-                return true;
+            return m_key;
+        }
+
+        void apply(uint8_t* bytes, size_t size)
+        {
+            if (!m_key) {
+                return;
             }
-            const std::string key = headerValue(readHeader(*m_stream), "Sec-WebSocket-Key");
-            if (key.empty()) {
-                const std::string refusal = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
-                m_stream->send(refusal.data(), refusal.size());
-                m_stream->close();
+            for (size_t i = 0; i < size; ++i, ++m_offset) {
+                bytes[i] ^= (*m_key)[m_offset % m_key->size()];
+            }
+        }
+
+    private:
+        std::optional<MaskKey> m_key;
+        size_t m_offset{};
+    };
+
+    struct FrameHeader {
+        Opcode opcode{};
+        uint64_t size{};
+        Mask mask;
+    };
+
+    bool receiveFrameHeader(Transport& stream, FrameHeader& header)
+    {
+        uint8_t head[2];
+        if (!stream.receive(head, sizeof(head))) {
+            return false;
+        }
+        header.opcode = static_cast<Opcode>(head[0] & 0x0F);
+        header.size = head[1] & 0x7F;
+        if (header.size >= 126) {
+            uint8_t length[8];
+            const size_t bytes = header.size == 126 ? 2 : 8;
+            if (!stream.receive(length, bytes)) {
                 return false;
             }
-            const std::string response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
-                + webSocketAccept(key) + "\r\n\r\n";
-            return m_stream->send(response.data(), response.size());
+            header.size = 0;
+            for (size_t i = 0; i < bytes; ++i) {
+                header.size = header.size << 8 | length[i];
+            }
+        }
+        header.mask = {};
+        if ((head[1] & 0x80) == 0) {
+            return true;
+        }
+        MaskKey key{};
+        if (!stream.receive(key.data(), key.size())) {
+            return false;
+        }
+        header.mask = Mask(key);
+        return true;
+    }
+
+    // The final-fragment bit, the opcode, the size in the smallest length field it fits and the mask's key, if any
+    void appendFrameHeader(std::vector<uint8_t>& frame, const FrameHeader& header)
+    {
+        frame.push_back(static_cast<uint8_t>(0x80 | header.opcode));
+        const uint8_t masked = header.mask.key() ? 0x80 : 0;
+        if (header.size < 126) {
+            frame.push_back(static_cast<uint8_t>(masked | header.size));
+        } else if (header.size <= 0xFFFF) {
+            frame.push_back(masked | 126);
+            frame.push_back(static_cast<uint8_t>(header.size >> 8));
+            frame.push_back(static_cast<uint8_t>(header.size));
+        } else {
+            frame.push_back(masked | 127);
+            for (int shift = 56; shift >= 0; shift -= 8) {
+                frame.push_back(static_cast<uint8_t>(header.size >> shift));
+            }
+        }
+        if (const auto& key = header.mask.key()) {
+            frame.insert(frame.end(), key->begin(), key->end());
+        }
+    }
+
+    // Frames over an upgraded stream; a client masks the frames it sends
+    class WebSocketTransport : public Transport {
+    public:
+        WebSocketTransport(std::unique_ptr<Transport> stream, bool masking)
+            : m_stream(std::move(stream))
+            , m_masking(masking)
+        {
         }
 
         bool send(const void* data, size_t size) override
@@ -173,22 +185,29 @@ namespace {
             return sendFrame(Binary, static_cast<const uint8_t*>(data), size);
         }
 
+        // Reads a data frame's payload as it is asked for, so the size a frame claims allocates nothing
         bool receive(void* data, size_t size) override
         {
             auto* out = static_cast<uint8_t*>(data);
-            while (m_payload.size() < size) {
-                if (!receiveFrame()) {
+            while (size > 0) {
+                if (m_frame.size == 0 && !receiveDataFrameHeader()) {
                     return false;
                 }
+                const auto part = static_cast<size_t>(std::min<uint64_t>(size, m_frame.size));
+                if (!m_stream->receive(out, part)) {
+                    return false;
+                }
+                m_frame.mask.apply(out, part);
+                m_frame.size -= part;
+                out += part;
+                size -= part;
             }
-            std::copy_n(m_payload.begin(), size, out);
-            m_payload.erase(m_payload.begin(), m_payload.begin() + static_cast<std::ptrdiff_t>(size));
             return true;
         }
 
         bool readable(std::chrono::milliseconds timeout) override
         {
-            return !m_payload.empty() || m_stream->readable(timeout);
+            return m_stream->readable(timeout);
         }
 
         void wake() override
@@ -211,6 +230,12 @@ namespace {
             m_stream->setDeadline(deadline);
         }
 
+    protected:
+        Transport& stream()
+        {
+            return *m_stream;
+        }
+
     private:
         // Pongs come from the receiving thread, so sends take turns
         bool sendFrame(Opcode opcode, const uint8_t* data, size_t size)
@@ -222,94 +247,93 @@ namespace {
         // With m_sendMutex held, which guards m_random too
         bool writeFrame(Opcode opcode, const uint8_t* data, size_t size)
         {
+            FrameHeader header{ opcode, size, m_masking ? Mask(randomKey()) : Mask() };
             std::vector<uint8_t> frame;
-            frame.reserve(size + 14);
-            frame.push_back(static_cast<uint8_t>(0x80 | opcode));
-            const bool masking = m_side == Side::Client;
-            const uint8_t mask = masking ? 0x80 : 0;
-            if (size < 126) {
-                frame.push_back(static_cast<uint8_t>(mask | size));
-            } else if (size <= 0xFFFF) {
-                frame.push_back(mask | 126);
-                frame.push_back(static_cast<uint8_t>(size >> 8));
-                frame.push_back(static_cast<uint8_t>(size));
-            } else {
-                frame.push_back(mask | 127);
-                for (int shift = 56; shift >= 0; shift -= 8) {
-                    frame.push_back(static_cast<uint8_t>(uint64_t{ size } >> shift));
-                }
-            }
-            uint8_t key[4] = {};
-            if (masking) {
-                const uint32_t random = m_random();
-                std::memcpy(key, &random, sizeof(key));
-                frame.insert(frame.end(), key, key + 4);
-            }
-            const size_t start = frame.size();
+            frame.reserve(MAX_FRAME_HEADER_SIZE + size);
+            appendFrameHeader(frame, header);
+            const size_t payload = frame.size();
             frame.insert(frame.end(), data, data + size);
-            if (masking) {
-                for (size_t i = 0; i < size; ++i) {
-                    frame[start + i] ^= key[i % 4];
-                }
-            }
+            header.mask.apply(frame.data() + payload, size);
             return m_stream->send(frame.data(), frame.size());
         }
 
-        // Buffers data frames, answers pings, ends at a close
-        bool receiveFrame()
+        MaskKey randomKey()
         {
-            uint8_t head[2];
-            if (!m_stream->receive(head, sizeof(head))) {
-                return false;
-            }
-            const auto opcode = static_cast<Opcode>(head[0] & 0x0F);
-            const bool masked = (head[1] & 0x80) != 0;
-            uint64_t size = head[1] & 0x7F;
-            if (size >= 126) {
-                uint8_t length[8];
-                const size_t bytes = size == 126 ? 2 : 8;
-                if (!m_stream->receive(length, bytes)) {
+            const uint32_t random = m_random();
+            MaskKey key{};
+            std::memcpy(key.data(), &random, key.size());
+            return key;
+        }
+
+        // Reads the control frames before it; a close ends the stream
+        bool receiveDataFrameHeader()
+        {
+            FrameHeader header;
+            while (receiveFrameHeader(*m_stream, header)) {
+                switch (header.opcode) {
+                case Continuation:
+                case Text:
+                case Binary:
+                    m_frame = header;
+                    return true;
+                case Ping:
+                case Pong:
+                    if (!receiveControlFrame(header)) {
+                        return false;
+                    }
+                    break;
+                default:
+                    m_stream->close();
                     return false;
                 }
-                size = 0;
-                for (size_t i = 0; i < bytes; ++i) {
-                    size = size << 8 | length[i];
-                }
             }
-            uint8_t key[4] = {};
-            if (masked && !m_stream->receive(key, sizeof(key))) {
-                return false;
-            }
-            std::vector<uint8_t> payload(size);
-            if (size > 0 && !m_stream->receive(payload.data(), size)) {
-                return false;
-            }
-            if (masked) {
-                for (size_t i = 0; i < payload.size(); ++i) {
-                    payload[i] ^= key[i % 4];
-                }
-            }
-            switch (opcode) {
-            case Continuation:
-            case Text:
-            case Binary:
-                m_payload.insert(m_payload.end(), payload.begin(), payload.end());
-                return true;
-            case Ping:
-                return sendFrame(Pong, payload.data(), payload.size());
-            case Pong:
-                return true;
-            default:
+            return false;
+        }
+
+        // Answers a ping; an oversized one ends the stream
+        bool receiveControlFrame(FrameHeader& header)
+        {
+            uint8_t payload[MAX_CONTROL_PAYLOAD_SIZE];
+            if (header.size > sizeof(payload)) {
                 m_stream->close();
                 return false;
             }
+            if (header.size > 0 && !m_stream->receive(payload, header.size)) {
+                return false;
+            }
+            header.mask.apply(payload, header.size);
+            return header.opcode == Pong || sendFrame(Pong, payload, header.size);
         }
 
         std::unique_ptr<Transport> m_stream;
-        const Side m_side;
-        std::deque<uint8_t> m_payload;
+        const bool m_masking;
+        // The data frame being received: its size counts down as receive reads its payload
+        FrameHeader m_frame;
         std::mutex m_sendMutex;
         std::minstd_rand m_random{ std::random_device{}() };
+    };
+
+    // A listener's end, which answers the client's upgrade request in open(), on the client's own thread
+    class AcceptedWebSocket : public WebSocketTransport {
+    public:
+        explicit AcceptedWebSocket(std::unique_ptr<Transport> stream)
+            : WebSocketTransport(std::move(stream), false)
+        {
+        }
+
+        bool open() override
+        {
+            const std::string key = headerValue(readHttpHeader(stream()), "Sec-WebSocket-Key");
+            if (key.empty()) {
+                const std::string refusal = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
+                stream().send(refusal.data(), refusal.size());
+                stream().close();
+                return false;
+            }
+            const std::string response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+                + webSocketAccept(key) + "\r\n\r\n";
+            return stream().send(response.data(), response.size());
+        }
     };
 
     class WebSocketListener : public Listener {
@@ -322,7 +346,7 @@ namespace {
         std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) override
         {
             auto stream = m_listener->accept(timeout);
-            return stream ? std::make_unique<WebSocketTransport>(std::move(stream), Side::Server) : nullptr;
+            return stream ? std::make_unique<AcceptedWebSocket>(std::move(stream)) : nullptr;
         }
 
     private:
@@ -363,12 +387,13 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline dea
     if (!stream->send(request.data(), request.size())) {
         return nullptr;
     }
-    const std::string response = readHeader(*stream);
+    const std::string response = readHttpHeader(*stream);
     if (!response.starts_with("HTTP/1.1 101") || headerValue(response, "Sec-WebSocket-Accept") != webSocketAccept(key)) {
         common::Logger::instance().logError("remote: {} refused the WebSocket upgrade", hostPort);
         return nullptr;
     }
-    return std::make_unique<WebSocketTransport>(std::move(stream), Side::Client);
+    // A client masks the frames it sends
+    return std::make_unique<WebSocketTransport>(std::move(stream), true);
 }
 
 std::unique_ptr<Listener> listenWebSocket(const std::string& location)
