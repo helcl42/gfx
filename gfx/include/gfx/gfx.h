@@ -1616,6 +1616,7 @@ typedef enum {
     GFX_CONSTANT_TYPE_I32 = 1,
     GFX_CONSTANT_TYPE_U32 = 2,
     GFX_CONSTANT_TYPE_F32 = 3,
+    GFX_CONSTANT_TYPE_MAX_ENUM = 0x7FFFFFFF
 } GfxConstantType;
 
 typedef union {

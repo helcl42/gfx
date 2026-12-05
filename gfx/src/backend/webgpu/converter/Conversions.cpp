@@ -624,6 +624,8 @@ namespace {
             case GFX_CONSTANT_TYPE_F32:
                 entry.value = static_cast<double>(constants[i].value.f32);
                 break;
+            default:
+                break;
             }
 
             result.push_back(std::move(entry));

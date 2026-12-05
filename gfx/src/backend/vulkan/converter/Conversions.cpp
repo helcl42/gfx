@@ -1979,6 +1979,8 @@ namespace {
             case GFX_CONSTANT_TYPE_F32:
                 std::memcpy(&word, &constants[i].value.f32, sizeof(word));
                 break;
+            default:
+                break;
             }
 
             std::memcpy(result.data.data() + offset, &word, sizeof(word));
