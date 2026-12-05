@@ -125,6 +125,7 @@ typedef struct {
     GfxBackend backend; // Graphics backend selection
     GfxSampleCount msaaSampleCount; // MSAA sample count
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
+    bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG)
     bool prerecord; // Prerecord draw commands into render bundles
 } Settings;
 
@@ -395,7 +396,7 @@ static bool createGraphics(CubeApp* app)
         .applicationName = "Cube Example (C)",
         .applicationVersion = 1,
         .enabledExtensions = instanceExtensions,
-        .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
+        .enabledExtensionCount = app->settings.validation ? ARRAY_SIZE(instanceExtensions) : 1
     };
 
     if (gfxCreateInstance(&instanceDesc, &app->instance) != GFX_RESULT_SUCCESS) {
@@ -2711,6 +2712,7 @@ void android_main(struct android_app* state)
     app.settings.backend = GFX_BACKEND_VULKAN;
     app.settings.msaaSampleCount = GFX_SAMPLE_COUNT_4;
     app.settings.vsync = true;
+    app.settings.validation = true;
     app.animating = false;
 
     state->userData = &app;
@@ -2753,6 +2755,7 @@ void* cubeAppCreate(void* metalLayer, int width, int height)
     app->settings.backend = GFX_BACKEND_VULKAN; // iOS uses Metal backend
     app->settings.msaaSampleCount = GFX_SAMPLE_COUNT_4;
     app->settings.vsync = true;
+    app->settings.validation = true;
     app->windowWidth = width;
     app->windowHeight = height;
 
@@ -2930,6 +2933,7 @@ static void printHelp(const char* programName)
     LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
+    LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --prerecord [0|1]           Prerecord draw commands into render bundles");
     LOG_INFO("  --help                      Show this help message");
 }
@@ -2943,6 +2947,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
 #endif
     settings->msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings->vsync = true; // VSync on by default
+    settings->validation = true;
     settings->prerecord = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -2961,6 +2966,9 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
             if (!parseVsync(argv[i], &settings->vsync)) {
                 return false;
             }
+        } else if (strcmp(argv[i], "--validation") == 0 && i + 1 < argc) {
+            i++;
+            settings->validation = atoi(argv[i]) != 0;
         } else if (strcmp(argv[i], "--prerecord") == 0 && i + 1 < argc) {
             i++;
             settings->prerecord = (atoi(argv[i]) != 0);

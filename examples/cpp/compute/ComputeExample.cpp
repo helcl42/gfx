@@ -116,6 +116,7 @@ struct RenderUniformData {
 struct Settings {
     gfx::Backend backend;
     bool vsync;
+    bool validation = true; // Validation layers (INSTANCE_EXTENSION_DEBUG)
 };
 
 // Per-frame resources
@@ -408,8 +409,11 @@ bool ComputeApp::createGraphics()
             .backend = settings.backend,
             .applicationName = "Compute & Postprocess Example (C++)",
             .applicationVersion = 1,
-            .enabledExtensions = { gfx::INSTANCE_EXTENSION_SURFACE, gfx::INSTANCE_EXTENSION_DEBUG }
+            .enabledExtensions = { gfx::INSTANCE_EXTENSION_SURFACE }
         };
+        if (settings.validation) {
+            instanceDesc.enabledExtensions.push_back(gfx::INSTANCE_EXTENSION_DEBUG);
+        }
 
         instance = gfx::createInstance(instanceDesc);
         if (!instance) {
@@ -1941,6 +1945,7 @@ static void printHelp(const char* programName)
     LOG_INFO("Options:");
     LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
+    LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }
 
@@ -1964,6 +1969,9 @@ static bool parseArguments(int argc, char** argv, Settings& settings)
             if (!parseVsync(argv[i], settings.vsync)) {
                 return false;
             }
+        } else if (std::strcmp(argv[i], "--validation") == 0 && i + 1 < argc) {
+            i++;
+            settings.validation = std::atoi(argv[i]) != 0;
         } else if (std::strcmp(argv[i], "--help") == 0) {
             printHelp(argv[0]);
             return false;

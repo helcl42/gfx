@@ -110,6 +110,7 @@ typedef struct {
 typedef struct {
     GfxBackend backend; // Graphics backend selection
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
+    bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG)
 } Settings;
 
 typedef struct {
@@ -345,7 +346,7 @@ static bool createGraphics(ComputeApp* app)
         .applicationName = "Compute Example (C)",
         .applicationVersion = 1,
         .enabledExtensions = instanceExtensions,
-        .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
+        .enabledExtensionCount = app->settings.validation ? ARRAY_SIZE(instanceExtensions) : 1
     };
 
     if (gfxCreateInstance(&instanceDesc, &app->instance) != GFX_RESULT_SUCCESS) {
@@ -2127,6 +2128,7 @@ void android_main(struct android_app* state)
     app.androidApp = state;
     app.settings.backend = GFX_BACKEND_VULKAN;
     app.settings.vsync = true;
+    app.settings.validation = true;
     app.animating = false;
 
     state->userData = &app;
@@ -2168,6 +2170,7 @@ void* computeAppCreate(void* metalLayer, int width, int height)
     // Set up app settings
     app->settings.backend = GFX_BACKEND_VULKAN; // iOS uses Metal backend
     app->settings.vsync = true;
+    app->settings.validation = true;
     app->windowWidth = width;
     app->windowHeight = height;
 
@@ -2309,6 +2312,7 @@ static void printHelp(const char* programName)
     LOG_INFO("Options:");
     LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
+    LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }
 
@@ -2320,6 +2324,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
     settings->backend = GFX_BACKEND_VULKAN;
 #endif
     settings->vsync = true; // VSync on by default
+    settings->validation = true;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
@@ -2332,6 +2337,9 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
             if (!parseVsync(argv[i], &settings->vsync)) {
                 return false;
             }
+        } else if (strcmp(argv[i], "--validation") == 0 && i + 1 < argc) {
+            i++;
+            settings->validation = atoi(argv[i]) != 0;
         } else if (strcmp(argv[i], "--help") == 0) {
             printHelp(argv[0]);
             return false;

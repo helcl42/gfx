@@ -114,6 +114,7 @@ typedef struct {
     GfxBackend backend; // Graphics backend selection
     GfxSampleCount msaaSampleCount; // MSAA sample count
     bool vsync; // VSync enabled (FIFO) or disabled (IMMEDIATE)
+    bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG)
 } Settings;
 
 // Per-frame-in-flight resources
@@ -372,7 +373,7 @@ static bool createGraphics(CubeApp* app)
         .applicationName = "Cube Example (C)",
         .applicationVersion = 1,
         .enabledExtensions = instanceExtensions,
-        .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
+        .enabledExtensionCount = app->settings.validation ? ARRAY_SIZE(instanceExtensions) : 1
     };
 
     if (gfxCreateInstance(&instanceDesc, &app->instance) != GFX_RESULT_SUCCESS) {
@@ -2637,6 +2638,7 @@ static void printHelp(const char* programName)
     LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
     LOG_INFO("  --msaa [1|2|4|8]            Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
+    LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }
 
@@ -2650,6 +2652,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
 #endif
     settings->msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings->vsync = true; // VSync on by default
+    settings->validation = true;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
@@ -2667,6 +2670,9 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
             if (!parseVsync(argv[i], &settings->vsync)) {
                 return false;
             }
+        } else if (strcmp(argv[i], "--validation") == 0 && i + 1 < argc) {
+            i++;
+            settings->validation = atoi(argv[i]) != 0;
         } else if (strcmp(argv[i], "--help") == 0) {
             printHelp(argv[0]);
             return false;

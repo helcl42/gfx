@@ -191,6 +191,7 @@ struct Settings {
     GfxBackend backend;
     GfxSampleCount msaaSampleCount;
     bool vsync;
+    bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG)
 };
 
 // Per-frame resources for threaded rendering
@@ -522,7 +523,7 @@ bool CubeApp::createGraphics()
         .applicationName = "Cube Example (C++ ThreadPool)",
         .applicationVersion = 1,
         .enabledExtensions = instanceExtensions,
-        .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
+        .enabledExtensionCount = static_cast<uint32_t>(settings.validation ? ARRAY_SIZE(instanceExtensions) : 1)
     };
 
     if (gfxCreateInstance(&instanceDesc, &instance) != GFX_RESULT_SUCCESS) {
@@ -2324,6 +2325,7 @@ static void printHelp(const char* programName)
     LOG_INFO("  --backend [vulkan|webgpu]   Select graphics backend");
     LOG_INFO("  --msaa [1|2|4|8|16|32|64]   Select MSAA sample count");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
+    LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }
 
@@ -2336,6 +2338,7 @@ bool parseArguments(int argc, char** argv, Settings& settings)
 #endif
     settings.msaaSampleCount = GFX_SAMPLE_COUNT_4;
     settings.vsync = true;
+    settings.validation = true;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
@@ -2353,6 +2356,9 @@ bool parseArguments(int argc, char** argv, Settings& settings)
             if (!parseVsync(argv[i], settings.vsync)) {
                 return false;
             }
+        } else if (std::strcmp(argv[i], "--validation") == 0 && i + 1 < argc) {
+            i++;
+            settings.validation = std::atoi(argv[i]) != 0;
         } else if (std::strcmp(argv[i], "--help") == 0) {
             printHelp(argv[0]);
             return false;
