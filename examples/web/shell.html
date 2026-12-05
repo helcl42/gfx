@@ -142,7 +142,7 @@
         // ?backend=remote&remote=ws://host:port&token=...&encoding=jpeg becomes --backend remote --remote ws://... and so on
         var query = new URLSearchParams(window.location.search);
         var launchArguments = [];
-        ['backend', 'remote', 'token', 'encoding'].forEach(function (name) {
+        ['backend', 'remote', 'token', 'encoding', 'validation'].forEach(function (name) {
             if (query.has(name)) {
                 launchArguments.push('--' + name, query.get(name));
             }

@@ -36,8 +36,8 @@ adb shell am start -n com.example.gfx.cube.cpp/android.app.NativeActivity \
 ```
 
 `backend` is `vulkan` (default) or `remote`; `remote` is the server's address; `token` is the server's token;
-`encoding` is `delta-lz4` (default), `jpeg` or `raw`. The packages are `com.example.gfx.cube`,
-`com.example.gfx.compute`, `com.example.gfx.cube.cpp` and `com.example.gfx.compute.cpp`.
+`encoding` is `delta-lz4` (default), `jpeg` or `raw`; `validation` is `1` (default) or `0`. The packages are
+`com.example.gfx.cube`, `com.example.gfx.compute`, `com.example.gfx.cube.cpp` and `com.example.gfx.compute.cpp`.
 
 ## View Logs
 

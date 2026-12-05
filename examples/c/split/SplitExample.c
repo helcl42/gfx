@@ -83,6 +83,7 @@ typedef struct {
     const char* remoteToken; // The remote server's token; NULL for a server without one
     GfxImageEncoding encoding; // How the image travels
     bool vsync;
+    bool validation; // Validation layers (GFX_INSTANCE_EXTENSION_DEBUG) on both GPUs
 } Settings;
 
 // Draws the scene into its image. One encoder, semaphore and image suffice: a transfer returns once the remote GPU
@@ -585,7 +586,7 @@ static bool createRemote(SplitApp* app)
         .applicationName = "Split Example (C)",
         .applicationVersion = 1,
         .enabledExtensions = instanceExtensions,
-        .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
+        .enabledExtensionCount = app->settings.validation ? ARRAY_SIZE(instanceExtensions) : 0
     };
     if (gfxCreateInstance(&instanceDesc, &remote->instance) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to create the remote instance");
@@ -856,7 +857,7 @@ static bool createLocal(SplitApp* app)
         .applicationName = "Split Example (C)",
         .applicationVersion = 1,
         .enabledExtensions = instanceExtensions,
-        .enabledExtensionCount = ARRAY_SIZE(instanceExtensions)
+        .enabledExtensionCount = app->settings.validation ? ARRAY_SIZE(instanceExtensions) : 1
     };
     if (gfxCreateInstance(&instanceDesc, &local->instance) != GFX_RESULT_SUCCESS) {
         LOG_ERROR("Failed to create the local instance");
@@ -1620,6 +1621,7 @@ static void printHelp(const char* programName)
     LOG_INFO("  --token <token>             The remote server's token");
     LOG_INFO("  --encoding [raw|delta-lz4|jpeg]  How the image travels");
     LOG_INFO("  --vsync [0|1]               VSync: 0=off, 1=on");
+    LOG_INFO("  --validation [0|1]          Validation: 0=off, 1=on");
     LOG_INFO("  --help                      Show this help message");
 }
 
@@ -1634,6 +1636,7 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
     settings->remoteToken = NULL;
     settings->encoding = GFX_IMAGE_ENCODING_DEFAULT;
     settings->vsync = true;
+    settings->validation = true;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) {
@@ -1655,6 +1658,9 @@ static bool parseArguments(int argc, char** argv, Settings* settings)
         } else if (strcmp(argv[i], "--vsync") == 0 && i + 1 < argc) {
             i++;
             settings->vsync = atoi(argv[i]) != 0;
+        } else if (strcmp(argv[i], "--validation") == 0 && i + 1 < argc) {
+            i++;
+            settings->validation = atoi(argv[i]) != 0;
         } else if (strcmp(argv[i], "--help") == 0) {
             printHelp(argv[0]);
             return false;
