@@ -138,8 +138,7 @@ bool Connection::readMessage(Message& outMessage)
     const auto header = protocol::Reader(bytes, sizeof(bytes)).value<protocol::MessageHeader>();
     m_received += protocol::MESSAGE_HEADER_SIZE + header.size;
     outMessage.kind = header.kind;
-    outMessage.payload.resize(header.size);
-    return header.size == 0 || m_transport->receive(outMessage.payload.data(), header.size);
+    return transport::receiveBytes(*m_transport, outMessage.payload, header.size);
 }
 
 bool Connection::handleMessage(Message& message)

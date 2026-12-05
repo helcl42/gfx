@@ -607,6 +607,7 @@ if(BUILD_REMOTE_BACKEND)
             gfx/src/backend/remote/server/Waits.cpp
             gfx/src/backend/remote/server/Watcher.cpp
             gfx/src/backend/remote/transport/Loopback.cpp
+            gfx/src/backend/remote/transport/Sha1.cpp
             gfx/src/backend/remote/transport/Socket.cpp
             gfx/src/backend/remote/transport/Tcp.cpp
             gfx/src/backend/remote/transport/WebSocket.cpp

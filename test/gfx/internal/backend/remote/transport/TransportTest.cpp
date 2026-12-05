@@ -180,7 +180,9 @@ TEST(RemoteWebSocketTest, CarriesBytesBothWays)
         ASSERT_TRUE(client->send(sent.data(), sent.size()));
         EXPECT_TRUE(server->readable(std::chrono::milliseconds(1000)));
         std::vector<uint8_t> received(size);
-        ASSERT_TRUE(server->receive(received.data(), received.size()));
+        // Three bytes stop inside the 4-byte mask key: the second read unmasks from the key's last byte
+        ASSERT_TRUE(server->receive(received.data(), 3));
+        ASSERT_TRUE(server->receive(received.data() + 3, received.size() - 3));
         EXPECT_EQ(received, sent) << size;
         ASSERT_TRUE(server->send(sent.data(), sent.size()));
         ASSERT_TRUE(client->receive(received.data(), received.size()));
@@ -211,6 +213,33 @@ TEST(RemoteWebSocketTest, ARequestWithoutAKeyIsRefused)
     EXPECT_STREQ(status, "HTTP/1.1 40");
     accepting.join();
     EXPECT_FALSE(opened);
+}
+
+// Only the bytes asked for are read, never the size a frame claims
+TEST(RemoteWebSocketTest, AFrameClaimingMoreThanArrivesEndsTheReceive)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47398");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    bool opened = false;
+    std::thread accepting([&] {
+        server = listener->accept(ACCEPT_TIMEOUT);
+        opened = server && server->open();
+    });
+    const auto plain = gfx::backend::remote::transport::openTransport("tcp://127.0.0.1:47398");
+    ASSERT_NE(plain, nullptr);
+    const std::string request = "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+    ASSERT_TRUE(plain->send(request.data(), request.size()));
+    accepting.join();
+    ASSERT_TRUE(opened);
+
+    // A masked binary frame claiming 2^62 bytes, of which one comes
+    const uint8_t frame[] = { 0x82, 0xFF, 0x40, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 'x' };
+    ASSERT_TRUE(plain->send(frame, sizeof(frame)));
+    plain->close();
+    char bytes[8];
+    EXPECT_FALSE(server->receive(bytes, sizeof(bytes)));
 }
 
 TEST(RemoteWebSocketTest, AnUpgradeThatNeverComesEndsAtTheDeadline)

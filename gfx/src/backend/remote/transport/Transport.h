@@ -3,8 +3,10 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace gfx::backend::remote::transport {
 
@@ -61,6 +63,9 @@ Address parseAddress(const std::string& address);
 // openTransport gives up at the deadline, which the stream keeps until cleared
 std::unique_ptr<Transport> openTransport(const std::string& address, Deadline deadline = NO_DEADLINE);
 std::unique_ptr<Listener> openListener(const std::string& address);
+
+// Receives size bytes into bytes, which grows only as they arrive, however many the other end claims to send
+bool receiveBytes(Transport& transport, std::vector<uint8_t>& bytes, size_t size);
 
 } // namespace gfx::backend::remote::transport
 

@@ -28,8 +28,7 @@ bool Connection::receive(protocol::Command& command, uint32_t& request, std::spa
     const auto header = protocol::Reader(bytes, sizeof(bytes)).value<protocol::CommandHeader>();
     command = header.command;
     request = header.request;
-    m_input.resize(header.size);
-    if (header.size > 0 && !m_transport.receive(m_input.data(), header.size)) {
+    if (!transport::receiveBytes(m_transport, m_input, header.size)) {
         return false;
     }
     arguments = { m_input.data(), header.size };
