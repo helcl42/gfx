@@ -457,7 +457,7 @@ The environment variables override what the app chose, so a developer can point 
 | `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` or `webgpu`; by default Vulkan where built, WebGPU otherwise |
 | `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` or `webgpu`; by default as above |
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
-| `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
+| `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and round trips per frame each second |
 
 An Android example takes the same options as launch extras, `-e backend remote -e remote gpu-host:7380`; see
 [examples/platform/android](examples/platform/android/README.md). Browsers connect over WebSocket: run the server

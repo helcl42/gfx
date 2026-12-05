@@ -76,7 +76,7 @@ void Connection::flush()
 
 Traffic Connection::traffic() const
 {
-    return { m_sent.load(), m_received.load(), m_calls.load() };
+    return { m_sent.load(), m_received.load(), m_roundTrips.load() };
 }
 
 size_t Connection::begin(protocol::Command command, uint32_t request)

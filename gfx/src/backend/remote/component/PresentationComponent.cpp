@@ -37,13 +37,13 @@ namespace {
         }
         const client::Traffic traffic = swapchain.connection.traffic();
         const double presents = statistics.presents;
-        common::Logger::instance().logInfo("remote: {:.1f} fps, present blocks {:.1f} ms, down {:.2f} MB/s ({:.1f}% of the raw frames), up {:.2f} MB/s, {:.1f} calls per frame",
+        common::Logger::instance().logInfo("remote: {:.1f} fps, present blocks {:.1f} ms, down {:.2f} MB/s ({:.1f}% of the raw frames), up {:.2f} MB/s, {:.1f} round trips per frame",
             statistics.frames / seconds,
             std::chrono::duration<double, std::milli>(statistics.blocked).count() / presents,
             (traffic.received - statistics.traffic.received) / seconds / 1e6,
             100.0 * (traffic.received - statistics.traffic.received) / statistics.frameBytes,
             (traffic.sent - statistics.traffic.sent) / seconds / 1e6,
-            (traffic.calls - statistics.traffic.calls) / presents);
+            (traffic.roundTrips - statistics.traffic.roundTrips) / presents);
         statistics = { now, traffic };
     }
 

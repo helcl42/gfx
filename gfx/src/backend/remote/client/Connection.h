@@ -24,7 +24,7 @@ namespace gfx::backend::remote::client {
 struct Traffic {
     uint64_t sent;
     uint64_t received;
-    uint64_t calls;
+    uint64_t roundTrips;
 };
 
 // The client's end: calls without output batch unless synchronous; a call waits for its own reply, which a reader
@@ -80,7 +80,7 @@ public:
         write(m_pending);
         end(start);
         send();
-        ++m_calls;
+        ++m_roundTrips;
         return id;
     }
 
@@ -164,7 +164,7 @@ private:
 
     std::atomic<uint64_t> m_sent{};
     std::atomic<uint64_t> m_received{};
-    std::atomic<uint64_t> m_calls{};
+    std::atomic<uint64_t> m_roundTrips{};
 
     std::thread m_reader;
 };
