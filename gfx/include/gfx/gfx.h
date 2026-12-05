@@ -2043,7 +2043,7 @@ typedef struct {
 typedef struct {
     GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_REMOTE_INSTANCE_DESCRIPTOR
     const void* pNext;
-    const char* address; // "host:port", "tcp://host:port" or "ws://host:port"
+    const char* address; // "host:port", "tcp://host:port", "ws://host:port" or "loopback://name" in this process
     const char* token; // The server's token; NULL or empty for a server without one
     GfxImageEncoding frameEncoding; // How the swapchains' frames travel from the server
 } GfxRemoteInstanceDescriptor;
@@ -2052,7 +2052,8 @@ typedef struct {
     GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR
     const void* pNext;
     GfxBackend backend; // Runs the clients' calls: VULKAN, WEBGPU, or AUTO for Vulkan where it is built, WebGPU otherwise
-    const char* address; // "host:port", "tcp://host:port" or "ws://host:port"; host 127.0.0.1 serves this machine only
+    const char* address; // "host:port", "tcp://host:port", "ws://host:port" or "loopback://name" for this process only;
+                         // host 127.0.0.1 serves this machine only
     const char* token; // Clients must present it; NULL or empty takes any client
 } GfxRemoteServerDescriptor;
 

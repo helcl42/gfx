@@ -51,6 +51,16 @@ TEST(RemoteServiceTest, StoppingEndsEverySession)
     readToTheEnd(*client);
 }
 
+TEST(RemoteServiceTest, ServesALoopbackAddressInThisProcess)
+{
+    const auto service = gfx::backend::remote::server::Service::start(GFX_BACKEND_MAX_ENUM, "loopback://service", {});
+    ASSERT_NE(service, nullptr);
+    const auto client = gfx::backend::remote::transport::openTransport("loopback://service");
+    ASSERT_NE(client, nullptr);
+    GfxBackend serverBackend{};
+    EXPECT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
+}
+
 // The WebSocket upgrade waits on the client's own thread
 TEST(RemoteServiceTest, ASilentClientHoldsUpNoOne)
 {

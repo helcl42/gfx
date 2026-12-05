@@ -454,7 +454,7 @@ Environment variables override the app's settings:
 
 | Variable | Meaning |
 |----------|---------|
-| `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port` or `ws://host:port`; `loopback` serves in this process |
+| `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port`, `ws://host:port` or `loopback://name` in this process; `loopback` starts a server in this process |
 | `GFX_REMOTE_TOKEN` | The token to present |
 | `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4`, `jpeg` or `raw` |
 | `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` or `webgpu`; by default Vulkan where built, WebGPU otherwise |

@@ -46,9 +46,11 @@ class Listener {
 public:
     virtual ~Listener() = default;
 
-    // Waits up to timeout for a client to connect; null when none did. Slower steps, such as a WebSocket upgrade, wait
-    // for the Transport's open() on the client's own thread
+    // Waits up to timeout for a client to connect; null when none did, or once woken. Slower steps, such as a WebSocket
+    // upgrade, wait for the Transport's open() on the client's own thread
     virtual std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) = 0;
+    // Ends an accept on another thread at once, or the next one
+    virtual void wake() = 0;
 };
 
 // "scheme://location", or a bare location, which is TCP
@@ -59,8 +61,8 @@ struct Address {
 
 Address parseAddress(const std::string& address);
 
-// Each transport adds its scheme to both: tcp://host:port, ws://host:port. Null when the address cannot be reached or served.
-// openTransport gives up at the deadline, which the stream keeps until cleared
+// Each transport adds its scheme to both: tcp://host:port, ws://host:port, loopback://name within this process. Null
+// when the address cannot be reached or served. openTransport gives up at the deadline, which the stream keeps until cleared
 std::unique_ptr<Transport> openTransport(const std::string& address, Deadline deadline = NO_DEADLINE);
 std::unique_ptr<Listener> openListener(const std::string& address);
 

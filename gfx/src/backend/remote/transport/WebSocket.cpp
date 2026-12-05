@@ -349,6 +349,11 @@ namespace {
             return stream ? std::make_unique<AcceptedWebSocket>(std::move(stream)) : nullptr;
         }
 
+        void wake() override
+        {
+            m_listener->wake();
+        }
+
     private:
         std::unique_ptr<Listener> m_listener;
     };

@@ -89,6 +89,11 @@ namespace {
             return nullptr;
         }
 
+        void wake() override
+        {
+            m_socket.wake();
+        }
+
     private:
         Socket m_socket;
         bool m_failing = false;

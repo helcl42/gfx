@@ -7,12 +7,10 @@
 #include "../codec/Codec.h"
 #include "../protocol/Handshake.h"
 #include "../transport/Transport.h"
-#ifdef GFX_REMOTE_SERVER
-#include "../server/Server.h"
-#include "../transport/Loopback.h"
-#endif
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -81,26 +79,68 @@ namespace {
         return GFX_RESULT_ERROR_NOT_FOUND;
     }
 
-    bool isSynchronous(bool loopback)
+    bool isSynchronous(bool inProcess)
     {
         const char* value = std::getenv("GFX_REMOTE_SYNC");
-        return value ? std::strcmp(value, "0") != 0 : loopback;
+        return value ? std::strcmp(value, "0") != 0 : inProcess;
+    }
+
+    // A stream to the server at address that finished the handshake; on failure the stream closes again
+    GfxResult openStream(const std::string& address, const std::string& token, std::unique_ptr<transport::Transport>& outStream, GfxBackend& outServerBackend)
+    {
+        auto stream = transport::openTransport(address, std::chrono::steady_clock::now() + protocol::HANDSHAKE_TIMEOUT);
+        if (!stream) {
+            common::Logger::instance().logError("remote: cannot connect to {}", address);
+            return GFX_RESULT_ERROR_NOT_FOUND;
+        }
+        const GfxResult greeted = greet(*stream, address.c_str(), token, outServerBackend);
+        if (greeted != GFX_RESULT_SUCCESS) {
+            return greeted;
+        }
+        stream->setDeadline(transport::NO_DEADLINE);
+        common::Logger::instance().logInfo("remote: connected to {}", address);
+        outStream = std::move(stream);
+        return GFX_RESULT_SUCCESS;
+    }
+
+    // A new address for the next in-process server
+    std::string nextInProcessAddress()
+    {
+        static std::atomic<uint64_t> served{};
+        return "loopback://in-process-" + std::to_string(++served);
+    }
+
+    // Starts a server at address in this process, as an app starts one
+    GfxResult serveInProcess(const std::string& address, GfxRemoteServer& outServer)
+    {
+        const GfxRemoteServerDescriptor descriptor{
+            .sType = GFX_STRUCTURE_TYPE_REMOTE_SERVER_DESCRIPTOR,
+            .pNext = nullptr,
+            .backend = localBackend("GFX_REMOTE_BACKEND"),
+            .address = address.c_str(),
+            .token = nullptr,
+        };
+        const GfxResult started = gfxCreateRemoteServer(&descriptor, &outServer);
+        if (started != GFX_RESULT_SUCCESS) {
+            common::Logger::instance().logError("remote: cannot serve in this process ({}); name a server in GfxRemoteInstanceDescriptor or GFX_REMOTE", gfxResultToString(started));
+        }
+        return started;
     }
 
 } // namespace
 
-Client::Client(std::unique_ptr<Connection> connection, std::thread server)
+Client::Client(std::unique_ptr<Connection> connection, GfxRemoteServer server)
     : m_connection(std::move(connection))
-    , m_server(std::move(server))
+    , m_server(server)
 {
 }
 
-// The connection closes first, which ends an in-process server's session
+// The connection closes first, which ends the session of a server started in this process
 Client::~Client()
 {
     m_connection.reset();
-    if (m_server.joinable()) {
-        m_server.join();
+    if (m_server) {
+        gfxRemoteServerDestroy(m_server);
     }
 }
 
@@ -111,40 +151,27 @@ GfxResult Client::connect(const GfxInstanceDescriptor* descriptor, std::unique_p
     if (read != GFX_RESULT_SUCCESS) {
         return read;
     }
+    std::string address = settings.address ? settings.address : "loopback";
+    GfxRemoteServer server = nullptr;
+    if (address == "loopback") {
+        address = nextInProcessAddress();
+        const GfxResult served = serveInProcess(address, server);
+        if (served != GFX_RESULT_SUCCESS) {
+            return served;
+        }
+    }
+    std::unique_ptr<transport::Transport> stream;
     GfxBackend serverBackend{};
-    if (settings.address && std::strcmp(settings.address, "loopback") != 0) {
-        auto stream = transport::openTransport(settings.address, std::chrono::steady_clock::now() + protocol::HANDSHAKE_TIMEOUT);
-        if (!stream) {
-            common::Logger::instance().logError("remote: cannot connect to {}", settings.address);
-            return GFX_RESULT_ERROR_NOT_FOUND;
+    const GfxResult opened = openStream(address, settings.token, stream, serverBackend);
+    if (opened != GFX_RESULT_SUCCESS) {
+        if (server) {
+            gfxRemoteServerDestroy(server);
         }
-        const GfxResult greeted = greet(*stream, settings.address, settings.token, serverBackend);
-        if (greeted != GFX_RESULT_SUCCESS) {
-            return greeted;
-        }
-        stream->setDeadline(transport::NO_DEADLINE);
-        common::Logger::instance().logInfo("remote: connected to {}", settings.address);
-        outClient.reset(new Client(std::make_unique<Connection>(std::move(stream), serverBackend, settings.frameEncoding, isSynchronous(false)), std::thread()));
-        return GFX_RESULT_SUCCESS;
+        return opened;
     }
-
-#ifdef GFX_REMOTE_SERVER
-    auto [clientEnd, serverEnd] = transport::createLoopback();
-    std::thread thread([stream = std::move(serverEnd), backend = localBackend("GFX_REMOTE_BACKEND")]() mutable {
-        server::Server(std::move(stream), backend, {}).run();
-    });
-    const GfxResult greeted = greet(*clientEnd, "the loopback server", {}, serverBackend);
-    if (greeted != GFX_RESULT_SUCCESS) {
-        clientEnd->close();
-        thread.join();
-        return greeted;
-    }
-    outClient.reset(new Client(std::make_unique<Connection>(std::move(clientEnd), serverBackend, settings.frameEncoding, isSynchronous(true)), std::move(thread)));
+    const bool inProcess = transport::parseAddress(address).scheme == "loopback";
+    outClient.reset(new Client(std::make_unique<Connection>(std::move(stream), serverBackend, settings.frameEncoding, isSynchronous(inProcess)), server));
     return GFX_RESULT_SUCCESS;
-#else
-    common::Logger::instance().logError("remote: a browser needs the server's address, from GfxRemoteInstanceDescriptor or GFX_REMOTE");
-    return GFX_RESULT_ERROR_INVALID_ARGUMENT;
-#endif
 }
 
 Connection& Client::connection()
