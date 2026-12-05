@@ -173,42 +173,18 @@ static const Vertex CUBE_VERTICES[] = {
 };
 
 static const uint16_t CUBE_INDICES[] = {
-    0,
-    1,
-    2,
-    2,
-    3,
-    0, // Front
-    5,
-    4,
-    7,
-    7,
-    6,
-    5, // Back
-    4,
-    0,
-    3,
-    3,
-    7,
-    4, // Left
-    1,
-    5,
-    6,
-    6,
-    2,
-    1, // Right
-    3,
-    2,
-    6,
-    6,
-    7,
-    3, // Top
-    4,
-    5,
-    1,
-    1,
-    0,
-    4, // Bottom
+    // Front face (Z+)
+    0, 1, 2, 2, 3, 0,
+    // Back face (Z-)
+    5, 4, 7, 7, 6, 5,
+    // Left face (X-)
+    4, 0, 3, 3, 7, 4,
+    // Right face (X+)
+    1, 5, 6, 6, 2, 1,
+    // Top face (Y+)
+    3, 2, 6, 6, 7, 3,
+    // Bottom face (Y-)
+    4, 5, 1, 1, 0, 4
 };
 
 // Private function declarations
