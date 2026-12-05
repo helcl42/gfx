@@ -1940,6 +1940,9 @@ void android_main(struct android_app* state)
     if (const std::string encoding = extra("encoding"); !encoding.empty()) {
         parseFrameEncoding(encoding.c_str(), settings.frameEncoding);
     }
+    if (const std::string validation = extra("validation"); !validation.empty()) {
+        settings.validation = std::atoi(validation.c_str()) != 0;
+    }
     settings.remoteAddress = extra("remote");
     settings.remoteToken = extra("token");
 

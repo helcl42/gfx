@@ -485,6 +485,8 @@ Environment variables override the app's settings:
   networks only, others through a TLS proxy. Any web page can reach a `ws://` server, so run one only while needed.
 - **Errors:** the client validates each call, so a batched call fails where it is made; failures on the server, such
   as running out of memory, arrive later in the log. The server's log messages reach the client's log callback.
+- **Validation:** with `GFX_INSTANCE_EXTENSION_DEBUG` the server validates as well. The examples leave the extension
+  out with `--validation 0` (`validation=0` in a URL, `-e validation 0` on Android).
 - **Dropped clients:** a server drops a client that does not greet it within five seconds, and a vanished one within
   about ten seconds when nothing was in flight to it, otherwise once the system stops retransmitting (about fifteen
   minutes on Linux).

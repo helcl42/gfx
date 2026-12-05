@@ -2789,11 +2789,15 @@ void android_main(struct android_app* state)
     char* remote = launchExtra(state, "remote");
     char* token = launchExtra(state, "token");
     char* encoding = launchExtra(state, "encoding");
+    char* validation = launchExtra(state, "validation");
     if (backend) {
         parseBackend(backend, &app.settings.backend);
     }
     if (encoding) {
         parseFrameEncoding(encoding, &app.settings.frameEncoding);
+    }
+    if (validation) {
+        app.settings.validation = atoi(validation) != 0;
     }
     app.settings.remoteAddress = remote;
     app.settings.remoteToken = token;
@@ -2813,6 +2817,7 @@ void android_main(struct android_app* state)
     free(encoding);
     free(remote);
     free(token);
+    free(validation);
 }
 
 #elif TARGET_OS_IOS
