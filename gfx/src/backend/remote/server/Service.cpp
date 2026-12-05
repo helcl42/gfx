@@ -12,7 +12,7 @@ namespace gfx::backend::remote::server {
 
 namespace {
 
-    // The longest a stop waits for the accepting thread to notice
+    // How often the accepting thread joins the sessions whose clients left
     constexpr std::chrono::milliseconds ACCEPT_TIMEOUT{ 100 };
 
 } // namespace
@@ -39,6 +39,7 @@ Service::Service(std::unique_ptr<transport::Listener> listener, GfxBackend backe
 Service::~Service()
 {
     m_stopping = true;
+    m_listener->wake();
     m_acceptor.join();
     {
         std::scoped_lock lock(m_mutex);

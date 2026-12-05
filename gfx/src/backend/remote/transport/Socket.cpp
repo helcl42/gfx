@@ -338,6 +338,9 @@ Socket Socket::listen(const std::string& host, const std::string& port)
     if (found) {
         freeaddrinfo(found);
     }
+    if (listening.valid() && !openWake(listening.m_wake)) {
+        return {};
+    }
     return listening;
 }
 

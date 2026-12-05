@@ -1,4 +1,5 @@
-#include <backend/remote/transport/Loopback.h>
+#include "../common/CommonTest.h"
+
 #include <backend/remote/transport/Transport.h>
 #include <backend/remote/transport/WebSocket.h>
 
@@ -18,7 +19,7 @@ constexpr std::chrono::seconds ACCEPT_TIMEOUT{ 10 };
 
 TEST(RemoteLoopbackTest, DeliversBytesInOrder)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     ASSERT_TRUE(client->send("abc", 3));
     ASSERT_TRUE(client->send("def", 3));
     char received[7]{};
@@ -28,7 +29,7 @@ TEST(RemoteLoopbackTest, DeliversBytesInOrder)
 
 TEST(RemoteLoopbackTest, ReadableOnceBytesArrive)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     EXPECT_FALSE(server->readable(std::chrono::milliseconds(1)));
     ASSERT_TRUE(client->send("x", 1));
     EXPECT_TRUE(server->readable(std::chrono::milliseconds(1)));
@@ -36,7 +37,7 @@ TEST(RemoteLoopbackTest, ReadableOnceBytesArrive)
 
 TEST(RemoteLoopbackTest, CloseEndsTheStreamForBothEnds)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     client->close();
     EXPECT_TRUE(server->readable(std::chrono::milliseconds(1)));
     char byte = 0;
@@ -46,7 +47,7 @@ TEST(RemoteLoopbackTest, CloseEndsTheStreamForBothEnds)
 
 TEST(RemoteLoopbackTest, CloseWakesABlockedReceive)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     bool received = true;
     std::thread reader([&, &server = server] {
         char byte = 0;
@@ -56,6 +57,51 @@ TEST(RemoteLoopbackTest, CloseWakesABlockedReceive)
     client->close();
     reader.join();
     EXPECT_FALSE(received);
+}
+
+TEST(RemoteLoopbackTest, ANameNoListenerHoldsRefusesTheClient)
+{
+    EXPECT_EQ(gfx::backend::remote::transport::openTransport("loopback://nobody"), nullptr);
+}
+
+TEST(RemoteLoopbackTest, OneListenerHoldsAName)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("loopback://held");
+    ASSERT_NE(listener, nullptr);
+    EXPECT_EQ(gfx::backend::remote::transport::openListener("loopback://held"), nullptr);
+    const auto client = gfx::backend::remote::transport::openTransport("loopback://held");
+    ASSERT_NE(client, nullptr);
+    EXPECT_NE(listener->accept(ACCEPT_TIMEOUT), nullptr);
+}
+
+TEST(RemoteLoopbackTest, ADestroyedListenerReleasesItsName)
+{
+    auto listener = gfx::backend::remote::transport::openListener("loopback://released");
+    ASSERT_NE(listener, nullptr);
+    listener.reset();
+    EXPECT_EQ(gfx::backend::remote::transport::openTransport("loopback://released"), nullptr);
+    EXPECT_NE(gfx::backend::remote::transport::openListener("loopback://released"), nullptr);
+}
+
+TEST(RemoteLoopbackTest, AClientNotYetAcceptedEndsWithTheListener)
+{
+    auto listener = gfx::backend::remote::transport::openListener("loopback://unaccepted");
+    const auto client = gfx::backend::remote::transport::openTransport("loopback://unaccepted");
+    ASSERT_NE(client, nullptr);
+    listener.reset();
+    char byte = 0;
+    EXPECT_FALSE(client->receive(&byte, 1));
+}
+
+TEST(RemoteLoopbackTest, AWakeEndsAWaitingAccept)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("loopback://woken");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> accepted;
+    std::thread accepting([&] { accepted = listener->accept(gfx::backend::remote::transport::NO_TIMEOUT); });
+    listener->wake();
+    accepting.join();
+    EXPECT_EQ(accepted, nullptr);
 }
 
 TEST(RemoteAddressTest, AnAddressWithoutASchemeIsTcp)
@@ -76,6 +122,17 @@ TEST(RemoteAddressTest, AnUnknownSchemeHasNoTransport)
 {
     EXPECT_EQ(gfx::backend::remote::transport::openTransport("pigeon://loft"), nullptr);
     EXPECT_EQ(gfx::backend::remote::transport::openListener("pigeon://loft"), nullptr);
+}
+
+TEST(RemoteTcpTest, AWakeEndsAWaitingAccept)
+{
+    const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47396");
+    ASSERT_NE(listener, nullptr);
+    std::unique_ptr<gfx::backend::remote::transport::Transport> accepted;
+    std::thread accepting([&] { accepted = listener->accept(gfx::backend::remote::transport::NO_TIMEOUT); });
+    listener->wake();
+    accepting.join();
+    EXPECT_EQ(accepted, nullptr);
 }
 
 TEST(RemoteTcpTest, CarriesBytesBothWays)

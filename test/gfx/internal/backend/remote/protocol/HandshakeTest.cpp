@@ -1,5 +1,6 @@
+#include "../common/CommonTest.h"
+
 #include <backend/remote/protocol/Handshake.h>
-#include <backend/remote/transport/Loopback.h>
 #include <backend/remote/transport/Transport.h>
 
 #include <gtest/gtest.h>
@@ -28,7 +29,7 @@ struct Greetings {
 
 Greetings greet(const std::string& clientToken, const std::string& serverToken)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     Greetings greetings{};
     std::thread thread([&, &server = server] { greetings.server = gfx::backend::remote::protocol::greetClient(*server, serverToken, GFX_BACKEND_WEBGPU); });
     greetings.client = gfx::backend::remote::protocol::greetServer(*client, clientToken, greetings.serverBackend);
@@ -69,7 +70,7 @@ TEST(RemoteHandshakeTest, AServerWithoutATokenTakesAnyClient)
 
 TEST(RemoteHandshakeTest, RefusesAnotherLayoutBeforeItsToken)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     sendHello(*client, "GFXR", gfx::backend::remote::protocol::layoutFingerprint() ^ 1);
     EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, "secret", GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Refused);
     uint8_t answer = 1;
@@ -79,14 +80,14 @@ TEST(RemoteHandshakeTest, RefusesAnotherLayoutBeforeItsToken)
 
 TEST(RemoteHandshakeTest, RefusesAnotherProtocol)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     sendHello(*client, "HTTP", gfx::backend::remote::protocol::layoutFingerprint());
     EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, {}, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Refused);
 }
 
 TEST(RemoteHandshakeTest, TheClientLearnsOfTheRefusal)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     const uint8_t refused = 0;
     ASSERT_TRUE(server->send(&refused, sizeof(refused)));
     GfxBackend serverBackend{};
@@ -95,7 +96,7 @@ TEST(RemoteHandshakeTest, TheClientLearnsOfTheRefusal)
 
 TEST(RemoteHandshakeTest, AClosedStreamIsLost)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     client->close();
     EXPECT_EQ(gfx::backend::remote::protocol::greetClient(*server, {}, GFX_BACKEND_VULKAN), gfx::backend::remote::protocol::Greeting::Lost);
     GfxBackend serverBackend{};

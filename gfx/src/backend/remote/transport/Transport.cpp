@@ -2,6 +2,7 @@
 
 #include "WebSocket.h"
 #ifndef GFX_HAS_EMSCRIPTEN
+#include "Loopback.h"
 #include "Tcp.h"
 #endif
 
@@ -40,6 +41,9 @@ std::unique_ptr<Transport> openTransport(const std::string& address, Deadline de
     if (parsed.scheme == "tcp") {
         return connectTcp(parsed.location, deadline);
     }
+    if (parsed.scheme == "loopback") {
+        return connectLoopback(parsed.location);
+    }
 #endif
     common::Logger::instance().logError("remote: no transport for {}", address);
     return nullptr;
@@ -54,6 +58,9 @@ std::unique_ptr<Listener> openListener(const std::string& address)
     }
     if (parsed.scheme == "ws") {
         return listenWebSocket(parsed.location);
+    }
+    if (parsed.scheme == "loopback") {
+        return listenLoopback(parsed.location);
     }
 #endif
     common::Logger::instance().logError("remote server: no transport for {}", address);

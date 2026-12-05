@@ -1,7 +1,8 @@
+#include "../common/CommonTest.h"
+
 #include <backend/remote/protocol/Handshake.h>
 #include <backend/remote/protocol/Wire.h>
 #include <backend/remote/server/Server.h>
-#include <backend/remote/transport/Loopback.h>
 #include <backend/remote/transport/Transport.h>
 
 #include <gtest/gtest.h>
@@ -16,7 +17,7 @@ namespace {
 
 TEST(RemoteServerTest, AnswersAndEndsTheSessionOnAMalformedCommand)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     std::thread session([transport = std::move(server)]() mutable {
         gfx::backend::remote::server::Server(std::move(transport), GFX_BACKEND_VULKAN, {}).run();
     });
@@ -43,7 +44,7 @@ TEST(RemoteServerTest, AnswersAndEndsTheSessionOnAMalformedCommand)
 
 TEST(RemoteServerTest, SendsWhatItLogsToTheClient)
 {
-    auto [client, server] = gfx::backend::remote::transport::createLoopback();
+    auto [client, server] = connectThroughLoopback();
     std::thread session([transport = std::move(server)]() mutable {
         gfx::backend::remote::server::Server(std::move(transport), GFX_BACKEND_MAX_ENUM, {}).run();
     });
