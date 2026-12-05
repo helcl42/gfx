@@ -98,7 +98,11 @@ void Swapchains::destroy(uint64_t id)
 void Swapchains::acquire(uint64_t id, GfxSemaphore semaphore, GfxFence fence)
 {
     const auto it = m_swapchains.find(id);
-    if (it == m_swapchains.end() || (!semaphore && !fence)) {
+    if (it == m_swapchains.end()) {
+        m_answer.check(GFX_RESULT_ERROR_INVALID_ARGUMENT);
+        return;
+    }
+    if (!semaphore && !fence) {
         return;
     }
     // The image is free once the previous present has read it back, so acquiring only signals
