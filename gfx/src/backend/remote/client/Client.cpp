@@ -1,4 +1,5 @@
 #include "Client.h"
+#include "LocalBackend.h"
 
 #include "common/Logger.h"
 #include "util/Utils.h"
@@ -20,14 +21,6 @@
 namespace gfx::backend::remote::client {
 
 namespace {
-
-#ifdef GFX_REMOTE_SERVER
-    GfxBackend loopbackBackend()
-    {
-        const char* name = std::getenv("GFX_REMOTE_BACKEND");
-        return name && std::strcmp(name, "webgpu") == 0 ? GFX_BACKEND_WEBGPU : GFX_BACKEND_VULKAN;
-    }
-#endif
 
     // What an instance connects to: its GfxRemoteInstanceDescriptor, each field overridden by its environment variable
     struct Settings {
@@ -137,7 +130,7 @@ GfxResult Client::connect(const GfxInstanceDescriptor* descriptor, std::unique_p
 
 #ifdef GFX_REMOTE_SERVER
     auto [clientEnd, serverEnd] = transport::createLoopback();
-    std::thread thread([stream = std::move(serverEnd), backend = loopbackBackend()]() mutable {
+    std::thread thread([stream = std::move(serverEnd), backend = localBackend("GFX_REMOTE_BACKEND")]() mutable {
         server::Server(std::move(stream), backend, {}).run();
     });
     const GfxResult greeted = greet(*clientEnd, "the loopback server", {}, serverBackend);

@@ -9,7 +9,7 @@
 
 namespace gfx::backend::remote::client {
 
-// A local device that owns the app's windows; GFX_REMOTE_PRESENTER picks vulkan (default) or webgpu
+// A local device that owns the app's windows, on the backend GFX_REMOTE_PRESENTER picks
 class Presenter {
 public:
     // debug turns validation on, as the app asked for its own instance

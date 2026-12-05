@@ -454,8 +454,8 @@ The environment variables override what the app chose, so a developer can point 
 | `GFX_REMOTE` | The server's address, `host:port`, `tcp://host:port` or `ws://host:port`; `loopback` serves in this process |
 | `GFX_REMOTE_TOKEN` | The token to present |
 | `GFX_REMOTE_ENCODING` | How frames travel: `delta-lz4`, `jpeg` or `raw` |
-| `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` (default) or `webgpu` |
-| `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` (default) or `webgpu` |
+| `GFX_REMOTE_BACKEND` | The in-process server's API: `vulkan` or `webgpu`; by default Vulkan where built, WebGPU otherwise |
+| `GFX_REMOTE_PRESENTER` | The API that shows frames in the local window: `vulkan` or `webgpu`; by default as above |
 | `GFX_REMOTE_SYNC` | `1` makes every call wait for the server's result, `0` batches them; in-process defaults to `1`, TCP to `0` |
 | `GFX_REMOTE_STATS` | Logs frame rate, bandwidth and calls per frame each second |
 
