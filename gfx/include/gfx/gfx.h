@@ -2012,8 +2012,9 @@ typedef struct {
     GfxFence signalFence;
 } GfxDeviceLinkTransferDescriptor;
 
-// Chain to GfxDeviceLinkTransferDescriptor.pNext to read another resource in place of the link's source: the same
-// region of a buffer the range fits in, or of a texture of the same shape. The link's own is not touched then
+// Chain to GfxDeviceLinkTransferDescriptor.pNext to read another resource of sourceDevice in place of the link's source,
+// at the link's region: a buffer that holds the link's range (offset plus size), or a texture that matches the link's
+// in type, format, extent, array layers, mip levels and sample count. The link's own source is not read then
 typedef struct {
     GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_DEVICE_LINK_SOURCE_DESCRIPTOR
     const void* pNext;
@@ -2021,8 +2022,8 @@ typedef struct {
     GfxTexture texture; // For a texture source
 } GfxDeviceLinkSourceDescriptor;
 
-// Chain to GfxDeviceLinkTransferDescriptor.pNext to write another resource in place of the link's destination, such as
-// the texture a runtime hands out anew each frame; as for GfxDeviceLinkSourceDescriptor
+// Chain to GfxDeviceLinkTransferDescriptor.pNext to write another resource of destinationDevice in place of the link's
+// destination, by the rules of GfxDeviceLinkSourceDescriptor. The link's own destination is not written then
 typedef struct {
     GfxStructureType sType; // Must be GFX_STRUCTURE_TYPE_DEVICE_LINK_DESTINATION_DESCRIPTOR
     const void* pNext;
