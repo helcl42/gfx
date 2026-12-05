@@ -699,7 +699,7 @@ namespace {
         output.destinationDevice = deviceHandle(input.destinationDevice);
         output.destinationQueue = queueHandle(input.destinationQueue);
         output.encoding = static_cast<decltype(output.encoding)>(input.encoding);
-        output.transfersInFlight = input.transfersInFlight;
+        output.writesInFlight = input.writesInFlight;
     }
 
     void convertSemaphores(const std::vector<std::shared_ptr<Semaphore>>& input, std::vector<GfxSemaphore>& output)

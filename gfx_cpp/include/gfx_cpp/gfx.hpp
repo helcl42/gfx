@@ -1704,7 +1704,7 @@ struct BufferToBufferLinkDescriptor {
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
     BufferEncoding encoding = BufferEncoding::Default;
-    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight = 0; // Writes into the destination still running before a transfer waits, 0 = 2
 };
 
 struct BufferToTextureLinkDescriptor {
@@ -1716,7 +1716,7 @@ struct BufferToTextureLinkDescriptor {
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
     ImageEncoding encoding = ImageEncoding::Default;
-    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight = 0; // Writes into the destination still running before a transfer waits, 0 = 2
 };
 
 struct TextureToBufferLinkDescriptor {
@@ -1728,7 +1728,7 @@ struct TextureToBufferLinkDescriptor {
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
     ImageEncoding encoding = ImageEncoding::Default;
-    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight = 0; // Writes into the destination still running before a transfer waits, 0 = 2
 };
 
 struct TextureToTextureLinkDescriptor {
@@ -1740,7 +1740,7 @@ struct TextureToTextureLinkDescriptor {
     std::shared_ptr<Device> destinationDevice;
     std::shared_ptr<Queue> destinationQueue; // A queue of destinationDevice
     ImageEncoding encoding = ImageEncoding::Default;
-    uint32_t transfersInFlight = 0; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight = 0; // Writes into the destination still running before a transfer waits, 0 = 2
 };
 
 struct DeviceLinkTransferDescriptor {

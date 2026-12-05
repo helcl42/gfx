@@ -1948,7 +1948,7 @@ typedef struct {
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
     GfxBufferEncoding encoding;
-    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight; // Writes into the destination still running before a transfer waits, 0 = 2
 } GfxBufferToBufferLinkDescriptor;
 
 typedef struct {
@@ -1961,7 +1961,7 @@ typedef struct {
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
     GfxImageEncoding encoding;
-    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight; // Writes into the destination still running before a transfer waits, 0 = 2
 } GfxBufferToTextureLinkDescriptor;
 
 typedef struct {
@@ -1974,7 +1974,7 @@ typedef struct {
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
     GfxImageEncoding encoding;
-    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight; // Writes into the destination still running before a transfer waits, 0 = 2
 } GfxTextureToBufferLinkDescriptor;
 
 typedef struct {
@@ -1987,7 +1987,7 @@ typedef struct {
     GfxDevice destinationDevice;
     GfxQueue destinationQueue; // A queue of destinationDevice
     GfxImageEncoding encoding;
-    uint32_t transfersInFlight; // In flight before the next transfer waits, 0 = 2
+    uint32_t writesInFlight; // Writes into the destination still running before a transfer waits, 0 = 2
 } GfxTextureToTextureLinkDescriptor;
 
 typedef struct {

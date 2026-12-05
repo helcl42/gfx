@@ -30,7 +30,7 @@ struct LinkInfo {
     Side source;
     Side destination;
     GfxImageEncoding encoding;
-    uint32_t transfersInFlight;
+    uint32_t writesInFlight;
 };
 
 // One transfer: the regions it reads and writes, what it waits on and what it signals

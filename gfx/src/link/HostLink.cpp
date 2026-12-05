@@ -15,7 +15,7 @@ GfxResult HostLink::create(const LinkInfo& info, std::unique_ptr<Link>& outLink)
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    result = Destination::create(info.destination, info.plan.size, info.transfersInFlight, link->m_destination);
+    result = Destination::create(info.destination, info.plan.size, info.writesInFlight, link->m_destination);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
