@@ -1,25 +1,13 @@
 #include "Presenter.h"
+#include "LocalBackend.h"
 
 #include "shaders/PresentShaders.h"
 
 #include "common/Logger.h"
 
-#include <cstdlib>
-#include <cstring>
-
 namespace gfx::backend::remote::client {
 
 namespace {
-
-    GfxBackend presenterBackend()
-    {
-#ifdef GFX_HAS_EMSCRIPTEN
-        return GFX_BACKEND_WEBGPU;
-#else
-        const char* name = std::getenv("GFX_REMOTE_PRESENTER");
-        return name && std::strcmp(name, "webgpu") == 0 ? GFX_BACKEND_WEBGPU : GFX_BACKEND_VULKAN;
-#endif
-    }
 
     bool succeeded(GfxResult result, const char* what)
     {
@@ -34,7 +22,7 @@ namespace {
 
 std::unique_ptr<Presenter> Presenter::create(bool debug)
 {
-    const GfxBackend backend = presenterBackend();
+    const GfxBackend backend = localBackend("GFX_REMOTE_PRESENTER");
     if (!succeeded(gfxLoadBackend(backend), "loading the backend")) {
         return nullptr;
     }
