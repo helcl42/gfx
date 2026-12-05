@@ -1,6 +1,6 @@
 #include "Presenter.h"
 
-#include "PresentShaders.h"
+#include "shaders/PresentShaders.h"
 
 #include "common/Logger.h"
 
@@ -158,15 +158,15 @@ bool Presenter::createShaders()
     descriptor.entryPoint = "main";
 
     descriptor.label = "remote present vertex";
-    descriptor.code = spirv ? static_cast<const void*>(PRESENT_VERTEX_SPIRV) : PRESENT_VERTEX_WGSL;
-    descriptor.codeSize = spirv ? sizeof(PRESENT_VERTEX_SPIRV) : std::strlen(PRESENT_VERTEX_WGSL);
+    descriptor.code = spirv ? static_cast<const void*>(PRESENT_VERTEX_SPIRV.data()) : PRESENT_VERTEX_WGSL.data();
+    descriptor.codeSize = spirv ? PRESENT_VERTEX_SPIRV.size() * sizeof(uint32_t) : PRESENT_VERTEX_WGSL.size();
     if (!succeeded(gfxDeviceCreateShader(m_device, &descriptor, &m_vertexShader), "creating the vertex shader")) {
         return false;
     }
 
     descriptor.label = "remote present fragment";
-    descriptor.code = spirv ? static_cast<const void*>(PRESENT_FRAGMENT_SPIRV) : PRESENT_FRAGMENT_WGSL;
-    descriptor.codeSize = spirv ? sizeof(PRESENT_FRAGMENT_SPIRV) : std::strlen(PRESENT_FRAGMENT_WGSL);
+    descriptor.code = spirv ? static_cast<const void*>(PRESENT_FRAGMENT_SPIRV.data()) : PRESENT_FRAGMENT_WGSL.data();
+    descriptor.codeSize = spirv ? PRESENT_FRAGMENT_SPIRV.size() * sizeof(uint32_t) : PRESENT_FRAGMENT_WGSL.size();
     return succeeded(gfxDeviceCreateShader(m_device, &descriptor, &m_fragmentShader), "creating the fragment shader");
 }
 

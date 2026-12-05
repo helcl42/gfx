@@ -614,6 +614,18 @@ if(BUILD_REMOTE_BACKEND)
     endif()
 endif()
 
+# The shaders gfx draws with, embedded from their files
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GfxShaders.cmake)
+if(BUILD_WEBGPU_BACKEND)
+    gfx_embed_shaders(shaders/BlitShaders.h NAMESPACE gfx::backend::webgpu::core
+        SHADERS BLIT=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/webgpu/core/util/shaders/blit.wgsl)
+endif()
+if(BUILD_REMOTE_BACKEND)
+    gfx_embed_shaders(shaders/PresentShaders.h NAMESPACE gfx::backend::remote::client SPIRV
+        SHADERS PRESENT_VERTEX=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/remote/client/shaders/present.vert.wgsl
+                PRESENT_FRAGMENT=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/remote/client/shaders/present.frag.wgsl)
+endif()
+
 # Create library based on BUILD_SHARED_LIBS option
 if(BUILD_SHARED_LIBS)
     add_library(gfx SHARED ${GFX_C_SOURCES})
@@ -636,6 +648,7 @@ target_include_directories(gfx
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/gfx/src
+        ${GFX_GENERATED_DIR}
 )
 
 if(BUILD_REMOTE_BACKEND)
@@ -998,6 +1011,7 @@ if(BUILD_TESTS AND NOT BUILD_FOR_WEB)
                 $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/gfx/include>
             PRIVATE
                 ${CMAKE_CURRENT_SOURCE_DIR}/gfx/src
+                ${GFX_GENERATED_DIR}
         )
         
         # Apply same configuration as main gfx library

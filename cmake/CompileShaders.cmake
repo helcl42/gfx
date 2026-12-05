@@ -1,0 +1,30 @@
+# Compiles to SPIR-V each WGSL file under SOURCES that has a .spv beside it: UPDATE rewrites each .spv that differs,
+# otherwise this fails naming them
+#   cmake -DTINT=<tint> -DSOURCES=<dir> [-DUPDATE=ON] -P CompileShaders.cmake
+
+file(GLOB_RECURSE spirvs "${SOURCES}/*.spv")
+set(compiled "${CMAKE_CURRENT_BINARY_DIR}/compiled.spv")
+set(stale "")
+foreach(spirv IN LISTS spirvs)
+    string(REGEX REPLACE "\\.spv$" ".wgsl" wgsl "${spirv}")
+    execute_process(COMMAND "${TINT}" "${wgsl}" -o "${compiled}" --format spirv --entry-point main RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "${TINT} could not compile ${wgsl}")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${compiled}" "${spirv}" RESULT_VARIABLE differs)
+    if(NOT differs)
+        continue()
+    endif()
+    if(UPDATE)
+        configure_file("${compiled}" "${spirv}" COPYONLY)
+        message(STATUS "Updated ${spirv}")
+    else()
+        list(APPEND stale "${spirv}")
+    endif()
+endforeach()
+file(REMOVE "${compiled}")
+
+if(stale)
+    list(JOIN stale "\n  " stale)
+    message(FATAL_ERROR "Not what their WGSL compiles to, until you build gfx_update_shaders:\n  ${stale}")
+endif()

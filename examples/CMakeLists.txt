@@ -40,12 +40,8 @@ if(NOT BUILD_FOR_WEB AND NOT ANDROID AND NOT IOS)
     endif()
 endif()
 
-# A web build has no tint of its own: a native one compiles the SPIR-V a Vulkan remote server needs
-if(BUILD_FOR_WEB)
-    find_program(GFX_TINT tint HINTS "${PROJECT_SOURCE_DIR}/build/dawn" DOC "Native tint for the web examples' SPIR-V")
-    if(NOT GFX_TINT)
-        message(STATUS "Web examples carry WGSL only: set GFX_TINT to a native tint to add SPIR-V")
-    endif()
+if(NOT GFX_HOST_TINT)
+    message(STATUS "Examples carry WGSL only: set GFX_TINT to a native tint to add the SPIR-V Vulkan needs")
 endif()
 
 # Gives an example its own directory holding its WGSL shaders with their SPIR-V compiled by tint
@@ -53,14 +49,6 @@ endif()
 function(add_example_assets target)
     cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "SHADERS;TEXTURES")
     set(example_dir "${CMAKE_CURRENT_BINARY_DIR}/${target}")
-    if(BUILD_FOR_WEB)
-        set(tint "${GFX_TINT}")
-    elseif(BUILD_WEBGPU_BACKEND)
-        set(tint "$<TARGET_FILE:tint_cmd_tint_cmd>")
-        set(tint_target tint_cmd_tint_cmd)
-    else()
-        message(WARNING "No SPIR-V shaders for ${target}: compiling WGSL needs tint from the WebGPU backend")
-    endif()
 
     set(outputs "")
     foreach(shader IN LISTS ARG_SHADERS)
@@ -74,14 +62,14 @@ function(add_example_assets target)
         )
         list(APPEND outputs "${wgsl_output}")
 
-        if(tint)
+        if(GFX_HOST_TINT)
             string(REGEX REPLACE "\\.wgsl$" ".spv" spirv_name "${shader_name}")
             set(spirv_output "${example_dir}/shaders/${spirv_name}")
             add_custom_command(
                 OUTPUT "${spirv_output}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${example_dir}/shaders"
-                COMMAND "${tint}" "${shader}" -o "${spirv_output}" --format spirv --entry-point main
-                DEPENDS "${shader}" ${tint_target}
+                COMMAND "${GFX_HOST_TINT}" "${shader}" -o "${spirv_output}" --format spirv --entry-point main
+                DEPENDS "${shader}" ${GFX_HOST_TINT_TARGET}
                 COMMENT "Compiling WGSL shader for ${target}: ${shader_name} -> ${spirv_name}"
                 VERBATIM
             )
