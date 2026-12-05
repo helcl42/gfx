@@ -6,7 +6,7 @@ namespace gfx::link {
 
 namespace {
 
-    constexpr uint32_t DEFAULT_TRANSFERS_IN_FLIGHT = 2;
+    constexpr uint32_t DEFAULT_WRITES_IN_FLIGHT = 2;
 
     bool toImageEncoding(GfxBufferEncoding encoding, GfxImageEncoding& outEncoding)
     {
@@ -62,7 +62,7 @@ namespace {
         }
         outInfo.source = { descriptor.sourceDevice, descriptor.sourceQueue };
         outInfo.destination = { descriptor.destinationDevice, descriptor.destinationQueue };
-        outInfo.transfersInFlight = descriptor.transfersInFlight == 0 ? DEFAULT_TRANSFERS_IN_FLIGHT : descriptor.transfersInFlight;
+        outInfo.writesInFlight = descriptor.writesInFlight == 0 ? DEFAULT_WRITES_IN_FLIGHT : descriptor.writesInFlight;
         GfxResult result = makePlan(descriptor.copy, outInfo.plan);
         if (result != GFX_RESULT_SUCCESS) {
             return result;

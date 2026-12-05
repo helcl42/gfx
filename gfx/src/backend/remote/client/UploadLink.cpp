@@ -27,7 +27,7 @@ GfxResult UploadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<gf
         return result;
     }
     // The server writes each transfer's region from its own staging buffer
-    result = post<protocol::Command::DeviceCreateUploadLink>(link->m_connection, device->id, link->m_id, info.destination.queue, encoding, layout, info.transfersInFlight);
+    result = post<protocol::Command::DeviceCreateUploadLink>(link->m_connection, device->id, link->m_id, info.destination.queue, encoding, layout, info.writesInFlight);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }

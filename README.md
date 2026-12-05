@@ -524,9 +524,9 @@ gfxDeviceLinkTransfer(link, &transfer);
   a rendered image but not exact, and takes one 2D region of one level and layer of an 8-bit RGBA or BGRA texture.
   A download waits for its bytes; an upload returns once they are sent.
 - Other links go through host memory as raw bytes. On one device a plain copy is faster.
-- One destination per link: double buffering takes two links. `transfersInFlight` (default 2) bounds the copies
-  still running before a transfer waits. A WebGPU destination never waits: its queue orders each write after the
-  copies before it.
+- One destination per link: double buffering takes two links. `writesInFlight` (default 2) bounds the writes into
+  the destination still running before a transfer waits. A WebGPU destination never waits: its queue orders each
+  write after the ones before it.
 - A transfer may read or write other resources than the link's, chaining `GfxDeviceLinkSourceDescriptor` or
   `GfxDeviceLinkDestinationDescriptor`: the same region of a buffer the range fits in, or of a texture of the same
   shape, such as the one a runtime hands out anew each frame.

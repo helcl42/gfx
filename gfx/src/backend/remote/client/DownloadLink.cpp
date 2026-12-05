@@ -21,12 +21,12 @@ GfxResult DownloadLink::create(const gfx::link::LinkInfo& info, std::unique_ptr<
     }
     auto* device = toObject<Device>(info.source.device);
     std::unique_ptr<DownloadLink> link(new DownloadLink(device->connection, info));
-    GfxResult result = codec::DecodingDestination::create(info.destination, encoding, layout, info.transfersInFlight, link->m_destination);
+    GfxResult result = codec::DecodingDestination::create(info.destination, encoding, layout, info.writesInFlight, link->m_destination);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }
-    // The server reads each transfer's region into its own staging buffer
-    result = post<protocol::Command::DeviceCreateDownloadLink>(link->m_connection, device->id, link->m_id, info.source.queue, encoding, layout, info.transfersInFlight);
+    // The server reads each transfer's region into a staging buffer, one at a time: a transfer waits for its bytes
+    result = post<protocol::Command::DeviceCreateDownloadLink>(link->m_connection, device->id, link->m_id, info.source.queue, encoding, layout, 1u);
     if (result != GFX_RESULT_SUCCESS) {
         return result;
     }

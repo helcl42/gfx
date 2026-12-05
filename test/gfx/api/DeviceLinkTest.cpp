@@ -454,7 +454,7 @@ TEST_P(GfxDeviceLinkTest, BufferToBufferMovesEachTransfersContents)
     linkDesc.sourceQueue = source.queue;
     linkDesc.destinationDevice = destination.device;
     linkDesc.destinationQueue = destination.queue;
-    linkDesc.transfersInFlight = 2;
+    linkDesc.writesInFlight = 2;
     GfxDeviceLink link = nullptr;
     ASSERT_EQ(gfxCreateBufferToBufferLink(&linkDesc, &link), GFX_RESULT_SUCCESS);
 
