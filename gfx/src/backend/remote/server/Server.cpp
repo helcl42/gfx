@@ -104,8 +104,8 @@ void Server::releaseLeftovers()
 {
     m_waits.clear();
     for (const uint64_t id : m_deviceIds) {
-        if (m_objects.attached(id)) {
-            gfxDeviceWaitIdle(m_objects.get<GfxDevice>(id));
+        if (const auto device = m_objects.get<GfxDevice>(id)) {
+            gfxDeviceWaitIdle(device);
         }
     }
     if (const size_t released = m_objects.releaseAll()) {

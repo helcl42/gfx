@@ -61,7 +61,6 @@ void Swapchains::create(uint64_t deviceId, uint64_t id, GfxExtent2D extent, GfxF
             return;
         }
         swapchain.views.push_back(view);
-        swapchain.viewIds.push_back(viewIds.items[i]);
         m_objects.put(viewIds.items[i], id, view);
     }
 
@@ -83,9 +82,6 @@ void Swapchains::release(uint64_t id)
     }
     for (const GfxTextureView view : swapchain.views) {
         gfxTextureViewDestroy(view);
-    }
-    for (const uint64_t viewId : swapchain.viewIds) {
-        m_objects.erase(viewId);
     }
     for (const GfxTexture texture : swapchain.textures) {
         gfxTextureDestroy(texture);

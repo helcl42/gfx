@@ -34,14 +34,12 @@ public:
 
     // release is empty for an object that another one releases, such as an adapter, a queue or a swapchain's view
     void put(uint64_t id, uint64_t parent, void* object, std::function<void()> release = {});
+    // What was made from the object goes with it, such as a device's queues
     void erase(uint64_t id);
     // Moves what was made from the object to its parent as orphans; the parent still outlives them
     void orphanChildren(uint64_t id);
-    // Whether the object and the parents above it, up to its instance, are still here
-    bool attached(uint64_t id) const;
     bool hasDescendants(uint64_t id) const;
-    // Releases what is left, newest first: an object is only made after what it refers to.
-    // An object whose parent was destroyed is left as the backend would leave it; returns how many were released
+    // Releases what is left, newest first: an object is only made after what it refers to; returns how many were released
     size_t releaseAll();
 
 private:

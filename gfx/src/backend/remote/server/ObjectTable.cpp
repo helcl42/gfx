@@ -24,7 +24,18 @@ void ObjectTable::erase(uint64_t id)
     if (const auto parent = m_objects.find(it->second.parent); parent != m_objects.end()) {
         --parent->second.children;
     }
-    m_objects.erase(it);
+    if (it->second.children > 0) {
+        std::vector<uint64_t> descendants;
+        for (const auto& [other, entry] : m_objects) {
+            if (descendsFrom(other, id)) {
+                descendants.push_back(other);
+            }
+        }
+        for (const uint64_t descendant : descendants) {
+            m_objects.erase(descendant);
+        }
+    }
+    m_objects.erase(id);
 }
 
 void ObjectTable::orphanChildren(uint64_t id)
@@ -46,18 +57,6 @@ void ObjectTable::orphanChildren(uint64_t id)
     it->second.children = 0;
 }
 
-bool ObjectTable::attached(uint64_t id) const
-{
-    for (uint64_t at = id; at != 0;) {
-        const auto it = m_objects.find(at);
-        if (it == m_objects.end()) {
-            return false;
-        }
-        at = it->second.parent;
-    }
-    return true;
-}
-
 bool ObjectTable::hasDescendants(uint64_t id) const
 {
     if (const auto it = m_objects.find(id); it == m_objects.end() || it->second.children == 0) {
@@ -75,7 +74,7 @@ size_t ObjectTable::releaseAll()
 {
     std::vector<uint64_t> ids;
     for (const auto& [id, entry] : m_objects) {
-        if (entry.release && attached(id)) {
+        if (entry.release) {
             ids.push_back(id);
         }
     }

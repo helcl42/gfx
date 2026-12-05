@@ -42,19 +42,16 @@ TEST_F(RemoteObjectTableTest, ReleasesNothingTheClientDestroyed)
     EXPECT_EQ(released, (std::vector<uint64_t>{ 3, 1 }));
 }
 
-TEST_F(RemoteObjectTableTest, LeavesTheObjectsOfADestroyedParent)
+// A queue (5) of the device, which the device releases
+TEST_F(RemoteObjectTableTest, WhatWasMadeFromAnObjectGoesWithIt)
 {
+    objects.put(5, 3, &object);
+    objects.erase(4);
     objects.erase(3);
-    EXPECT_EQ(objects.releaseAll(), 1u);
-    EXPECT_EQ(released, std::vector<uint64_t>{ 1 });
-}
-
-TEST_F(RemoteObjectTableTest, AttachedFollowsTheParentsUpToTheInstance)
-{
-    EXPECT_TRUE(objects.attached(4));
+    EXPECT_EQ(objects.get<int*>(5), nullptr);
     objects.erase(1);
-    EXPECT_FALSE(objects.attached(4));
-    EXPECT_FALSE(objects.attached(2));
+    EXPECT_EQ(objects.get<int*>(2), nullptr);
+    EXPECT_EQ(objects.releaseAll(), 0u);
 }
 
 TEST_F(RemoteObjectTableTest, TellsWhetherAnObjectHasDescendants)

@@ -38,7 +38,6 @@ private:
         codec::Layout layout;
         std::vector<GfxTexture> textures;
         std::vector<GfxTextureView> views;
-        std::vector<uint64_t> viewIds;
         // Each present downloads its image
         std::unique_ptr<Download> frames;
     };
