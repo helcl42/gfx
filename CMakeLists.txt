@@ -301,8 +301,13 @@ if(BUILD_WEBGPU_BACKEND)
             set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /W0")
         endif()
         
+        # Dawn links into gfx, so a shared gfx needs it position-independent
+        if(GFX_BUILD_SHARED_LIBS)
+            set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+        endif()
         add_subdirectory(${DAWN_ROOT} ${CMAKE_BINARY_DIR}/dawn EXCLUDE_FROM_ALL)
-        
+        unset(CMAKE_POSITION_INDEPENDENT_CODE)
+
         # Restore warning flags for our code
         set(CMAKE_C_FLAGS "${GFX_SAVED_C_FLAGS}")
         set(CMAKE_CXX_FLAGS "${GFX_SAVED_CXX_FLAGS}")
@@ -337,10 +342,7 @@ endif()
 # Google Test
 if(BUILD_TESTS)
     if(BUILD_WEBGPU_BACKEND AND WEBGPU_FOUND)
-        # Use GoogleTest from Dawn's third_party directory
-        set(GTEST_INCLUDE_DIR "${DAWN_ROOT}/third_party/googletest/googletest/include")
-        set(GMOCK_INCLUDE_DIR "${DAWN_ROOT}/third_party/googletest/googlemock/include")
-        message(STATUS "Using GoogleTest from Dawn: ${GTEST_INCLUDE_DIR}")
+        message(STATUS "Using GoogleTest from Dawn")
     else()
         # Fetch GoogleTest if Dawn is not available
         include(FetchContent)
