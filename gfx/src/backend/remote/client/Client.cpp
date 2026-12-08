@@ -6,7 +6,7 @@
 
 #include "../codec/Codec.h"
 #include "../protocol/Handshake.h"
-#include "../transport/Transport.h"
+#include "../transport/TransportFactory.h"
 
 #include <atomic>
 #include <chrono>
@@ -61,7 +61,7 @@ namespace {
         return GFX_RESULT_SUCCESS;
     }
 
-    GfxResult greet(transport::Transport& stream, const char* serverName, const std::string& token, GfxBackend& serverBackend)
+    GfxResult greet(transport::ITransport& stream, const char* serverName, const std::string& token, GfxBackend& serverBackend)
     {
         switch (protocol::greetServer(stream, token, serverBackend)) {
         case protocol::Greeting::Accepted:
@@ -86,7 +86,7 @@ namespace {
     }
 
     // A stream to the server at address that finished the handshake; on failure the stream closes again
-    GfxResult openStream(const std::string& address, const std::string& token, std::unique_ptr<transport::Transport>& outStream, GfxBackend& outServerBackend)
+    GfxResult openStream(const std::string& address, const std::string& token, std::unique_ptr<transport::ITransport>& outStream, GfxBackend& outServerBackend)
     {
         auto stream = transport::openTransport(address, std::chrono::steady_clock::now() + protocol::HANDSHAKE_TIMEOUT);
         if (!stream) {
@@ -160,7 +160,7 @@ GfxResult Client::connect(const GfxInstanceDescriptor* descriptor, std::unique_p
             return served;
         }
     }
-    std::unique_ptr<transport::Transport> stream;
+    std::unique_ptr<transport::ITransport> stream;
     GfxBackend serverBackend{};
     const GfxResult opened = openStream(address, settings.token, stream, serverBackend);
     if (opened != GFX_RESULT_SUCCESS) {

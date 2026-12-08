@@ -1,14 +1,14 @@
-#ifndef GFX_BACKEND_REMOTE_TRANSPORT_SOCKET_H
-#define GFX_BACKEND_REMOTE_TRANSPORT_SOCKET_H
+#ifndef GFX_BACKEND_REMOTE_TRANSPORT_TCP_SOCKET_H
+#define GFX_BACKEND_REMOTE_TRANSPORT_TCP_SOCKET_H
 
-#include "Transport.h"
+#include "../Deadline.h"
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::tcp {
 
 // An owned TCP socket; every Windows and POSIX difference lives here
 class Socket {
@@ -68,6 +68,6 @@ private:
     Handle m_wake = NO_HANDLE;
 };
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::tcp
 
-#endif // GFX_BACKEND_REMOTE_TRANSPORT_SOCKET_H
+#endif // GFX_BACKEND_REMOTE_TRANSPORT_TCP_SOCKET_H

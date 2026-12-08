@@ -3,7 +3,7 @@
 #include <backend/remote/protocol/Handshake.h>
 #include <backend/remote/protocol/Wire.h>
 #include <backend/remote/server/Server.h>
-#include <backend/remote/transport/Transport.h>
+#include <backend/remote/transport/ITransport.h>
 
 #include <gtest/gtest.h>
 

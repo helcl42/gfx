@@ -7,7 +7,7 @@
 
 namespace gfx::backend::remote::client {
 
-Connection::Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, bool synchronous)
+Connection::Connection(std::unique_ptr<transport::ITransport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, bool synchronous)
     : m_transport(std::move(stream))
     , m_serverBackend(serverBackend)
     , m_frameEncoding(frameEncoding)

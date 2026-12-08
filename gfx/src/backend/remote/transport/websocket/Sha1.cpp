@@ -3,7 +3,7 @@
 #include <bit>
 #include <vector>
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::websocket {
 
 std::array<uint8_t, 20> sha1(const std::string& message)
 {
@@ -63,4 +63,4 @@ std::array<uint8_t, 20> sha1(const std::string& message)
     return digest;
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::websocket

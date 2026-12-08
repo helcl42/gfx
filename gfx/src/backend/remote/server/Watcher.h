@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_SERVER_WATCHER_H
 #define GFX_BACKEND_REMOTE_SERVER_WATCHER_H
 
-#include "../transport/Transport.h"
+#include "../transport/Deadline.h"
 
 #include <gfx/gfx.h>
 

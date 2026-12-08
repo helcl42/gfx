@@ -2,7 +2,7 @@
 #define GFX_BACKEND_REMOTE_SERVER_CONNECTION_H
 
 #include "../protocol/Wire.h"
-#include "../transport/Transport.h"
+#include "../transport/ITransport.h"
 
 #include <gfx/gfx.h>
 
@@ -16,7 +16,7 @@ namespace gfx::backend::remote::server {
 class Connection {
 public:
     // stream stays its owner's, who greets the client on it and closes it
-    explicit Connection(transport::Transport& stream);
+    explicit Connection(transport::ITransport& stream);
 
     // Sleeps until a command or the stream's end arrives; false when woken first
     bool waitForCommand();
@@ -46,7 +46,7 @@ private:
     // Fills in the message's size first
     void send(protocol::Writer& message);
 
-    transport::Transport& m_transport;
+    transport::ITransport& m_transport;
     std::vector<uint8_t> m_input;
     protocol::Writer m_output;
     // Apart from m_output: a log may come while a reply is being written

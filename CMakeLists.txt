@@ -587,13 +587,16 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/component/SystemComponent.cpp
         gfx/src/backend/remote/protocol/Handshake.cpp
         gfx/src/backend/remote/protocol/Wire.cpp
-        gfx/src/backend/remote/transport/Transport.cpp
+        gfx/src/backend/remote/transport/Address.cpp
+        gfx/src/backend/remote/transport/Deadline.cpp
+        gfx/src/backend/remote/transport/ITransport.cpp
+        gfx/src/backend/remote/transport/TransportFactory.cpp
     )
     if(EMSCRIPTEN)
         list(APPEND GFX_C_SOURCES
-            gfx/src/backend/remote/transport/AsyncifyWebSocket.cpp
-            gfx/src/backend/remote/transport/BlockingWebSocket.cpp
-            gfx/src/backend/remote/transport/BrowserWebSocket.cpp
+            gfx/src/backend/remote/transport/websocket/AsyncifyWebSocket.cpp
+            gfx/src/backend/remote/transport/websocket/BlockingWebSocket.cpp
+            gfx/src/backend/remote/transport/websocket/BrowserWebSocket.cpp
         )
     else()
         list(APPEND GFX_C_SOURCES
@@ -609,11 +612,11 @@ if(BUILD_REMOTE_BACKEND)
             gfx/src/backend/remote/server/SystemDispatch.cpp
             gfx/src/backend/remote/server/Waits.cpp
             gfx/src/backend/remote/server/Watcher.cpp
-            gfx/src/backend/remote/transport/Loopback.cpp
-            gfx/src/backend/remote/transport/Sha1.cpp
-            gfx/src/backend/remote/transport/Socket.cpp
-            gfx/src/backend/remote/transport/Tcp.cpp
-            gfx/src/backend/remote/transport/WebSocket.cpp
+            gfx/src/backend/remote/transport/loopback/Loopback.cpp
+            gfx/src/backend/remote/transport/tcp/Socket.cpp
+            gfx/src/backend/remote/transport/tcp/Tcp.cpp
+            gfx/src/backend/remote/transport/websocket/Sha1.cpp
+            gfx/src/backend/remote/transport/websocket/WebSocket.cpp
         )
     endif()
 endif()

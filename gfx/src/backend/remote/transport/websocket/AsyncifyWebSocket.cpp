@@ -25,11 +25,11 @@ EM_JS(void, signalSocketEvent, (), {
     }
 });
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::websocket {
 
 namespace {
 
-    class AsyncifyWebSocket : public Transport {
+    class AsyncifyWebSocket : public ITransport {
     public:
         explicit AsyncifyWebSocket(EMSCRIPTEN_WEBSOCKET_T socket)
             : m_socket(socket)
@@ -147,7 +147,7 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<Transport> connectAsyncifyWebSocket(const std::string& url, Deadline deadline)
+std::unique_ptr<ITransport> connectAsyncify(const std::string& url, Deadline deadline)
 {
     EmscriptenWebSocketCreateAttributes attributes;
     emscripten_websocket_init_create_attributes(&attributes);
@@ -166,4 +166,4 @@ std::unique_ptr<Transport> connectAsyncifyWebSocket(const std::string& url, Dead
     return transport;
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::websocket

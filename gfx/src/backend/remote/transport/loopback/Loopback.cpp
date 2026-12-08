@@ -8,7 +8,7 @@
 #include <mutex>
 #include <vector>
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::loopback {
 
 namespace {
 
@@ -85,7 +85,7 @@ namespace {
         bool m_woken{};
     };
 
-    class LoopbackTransport : public Transport {
+    class LoopbackTransport : public ITransport {
     public:
         LoopbackTransport(std::shared_ptr<Pipe> incoming, std::shared_ptr<Pipe> outgoing)
             : m_incoming(std::move(incoming))
@@ -129,6 +129,12 @@ namespace {
         {
         }
 
+        // Connected once created
+        bool open() override
+        {
+            return true;
+        }
+
     private:
         std::shared_ptr<Pipe> m_incoming;
         std::shared_ptr<Pipe> m_outgoing;
@@ -148,7 +154,7 @@ namespace {
         return instance;
     }
 
-    class LoopbackListener : public Listener {
+    class LoopbackListener : public IListener {
     public:
         explicit LoopbackListener(std::string name)
             : m_name(std::move(name))
@@ -162,7 +168,7 @@ namespace {
             held.listeners.erase(m_name);
         }
 
-        std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) override
+        std::unique_ptr<ITransport> accept(std::chrono::milliseconds timeout) override
         {
             std::unique_lock lock(m_mutex);
             const auto arrived = [&] { return !m_waiting.empty(); };
@@ -191,7 +197,7 @@ namespace {
         }
 
         // Holds the server's end of a new connection for the next accept
-        void queue(std::unique_ptr<Transport> stream)
+        void queue(std::unique_ptr<ITransport> stream)
         {
             {
                 std::scoped_lock lock(m_mutex);
@@ -204,13 +210,13 @@ namespace {
         const std::string m_name;
         std::mutex m_mutex;
         std::condition_variable m_ready;
-        std::deque<std::unique_ptr<Transport>> m_waiting;
+        std::deque<std::unique_ptr<ITransport>> m_waiting;
         bool m_woken{};
     };
 
 } // namespace
 
-std::unique_ptr<Transport> connectLoopback(const std::string& name)
+std::unique_ptr<ITransport> connect(const std::string& name)
 {
     Names& held = names();
     // Held until the listener has the stream, so the listener cannot go away in between
@@ -225,7 +231,7 @@ std::unique_ptr<Transport> connectLoopback(const std::string& name)
     return std::make_unique<LoopbackTransport>(toClient, toServer);
 }
 
-std::unique_ptr<Listener> listenLoopback(const std::string& name)
+std::unique_ptr<IListener> listen(const std::string& name)
 {
     Names& held = names();
     std::scoped_lock lock(held.mutex);
@@ -237,4 +243,4 @@ std::unique_ptr<Listener> listenLoopback(const std::string& name)
     return listener;
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::loopback

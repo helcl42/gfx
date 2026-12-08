@@ -8,11 +8,11 @@
 #include <thread>
 #include <utility>
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::tcp {
 
 namespace {
 
-    class TcpTransport : public Transport {
+    class TcpTransport : public ITransport {
     public:
         explicit TcpTransport(Socket socket)
             : m_socket(std::move(socket))
@@ -58,19 +58,25 @@ namespace {
             m_deadline = deadline;
         }
 
+        // Connected once created
+        bool open() override
+        {
+            return true;
+        }
+
     private:
         Socket m_socket;
         Deadline m_deadline = NO_DEADLINE;
     };
 
-    class TcpListener : public Listener {
+    class TcpListener : public IListener {
     public:
         explicit TcpListener(Socket socket)
             : m_socket(std::move(socket))
         {
         }
 
-        std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) override
+        std::unique_ptr<ITransport> accept(std::chrono::milliseconds timeout) override
         {
             if (!m_socket.readable(timeout)) {
                 return nullptr;
@@ -116,7 +122,7 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<Transport> connectTcp(const std::string& location, Deadline deadline)
+std::unique_ptr<ITransport> connect(const std::string& location, Deadline deadline)
 {
     std::string host;
     std::string port;
@@ -135,7 +141,7 @@ std::unique_ptr<Transport> connectTcp(const std::string& location, Deadline dead
     return transport;
 }
 
-std::unique_ptr<Listener> listenTcp(const std::string& location)
+std::unique_ptr<IListener> listen(const std::string& location)
 {
     std::string host;
     std::string port;
@@ -146,4 +152,4 @@ std::unique_ptr<Listener> listenTcp(const std::string& location)
     return socket.valid() ? std::make_unique<TcpListener>(std::move(socket)) : nullptr;
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::tcp

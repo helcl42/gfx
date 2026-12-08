@@ -2,6 +2,8 @@
 
 #include "Server.h"
 
+#include "../transport/TransportFactory.h"
+
 #include "common/Logger.h"
 
 #include <chrono>
@@ -28,7 +30,7 @@ std::unique_ptr<Service> Service::start(GfxBackend backend, const std::string& a
     return std::unique_ptr<Service>(new Service(std::move(listener), backend, std::move(token)));
 }
 
-Service::Service(std::unique_ptr<transport::Listener> listener, GfxBackend backend, std::string token)
+Service::Service(std::unique_ptr<transport::IListener> listener, GfxBackend backend, std::string token)
     : m_listener(std::move(listener))
     , m_backend(backend)
     , m_token(std::move(token))
@@ -65,7 +67,7 @@ void Service::acceptClients()
     }
 }
 
-void Service::startSession(std::unique_ptr<transport::Transport> stream)
+void Service::startSession(std::unique_ptr<transport::ITransport> stream)
 {
     std::scoped_lock lock(m_mutex);
     Session& session = m_sessions.emplace_back(Session{ {}, stream.get(), false });

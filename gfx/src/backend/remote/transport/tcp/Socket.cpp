@@ -24,7 +24,7 @@
 #include <unistd.h>
 #endif
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::tcp {
 
 namespace {
 
@@ -474,4 +474,4 @@ bool Socket::stopBlocking()
     return openWake(m_wake);
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::tcp

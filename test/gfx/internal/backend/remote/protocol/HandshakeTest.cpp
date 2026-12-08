@@ -1,7 +1,7 @@
 #include "../common/CommonTest.h"
 
 #include <backend/remote/protocol/Handshake.h>
-#include <backend/remote/transport/Transport.h>
+#include <backend/remote/transport/ITransport.h>
 
 #include <gtest/gtest.h>
 
@@ -13,7 +13,7 @@
 namespace {
 
 // What greetServer sends first: four magic bytes, then the fingerprint
-void sendHello(gfx::backend::remote::transport::Transport& transport, const char* magic, uint64_t fingerprint)
+void sendHello(gfx::backend::remote::transport::ITransport& transport, const char* magic, uint64_t fingerprint)
 {
     uint8_t hello[4 + sizeof(fingerprint)];
     std::memcpy(hello, magic, 4);

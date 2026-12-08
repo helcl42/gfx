@@ -1,7 +1,8 @@
 #ifndef GFX_BACKEND_REMOTE_SERVER_SERVICE_H
 #define GFX_BACKEND_REMOTE_SERVER_SERVICE_H
 
-#include "../transport/Transport.h"
+#include "../transport/IListener.h"
+#include "../transport/ITransport.h"
 
 #include <gfx/gfx.h>
 
@@ -30,18 +31,18 @@ private:
     struct Session {
         std::thread thread;
         // Closed to end the session; null once the session is done with it
-        transport::Transport* transport;
+        transport::ITransport* transport;
         bool ended;
     };
 
-    Service(std::unique_ptr<transport::Listener> listener, GfxBackend backend, std::string token);
+    Service(std::unique_ptr<transport::IListener> listener, GfxBackend backend, std::string token);
 
     void acceptClients();
-    void startSession(std::unique_ptr<transport::Transport> stream);
+    void startSession(std::unique_ptr<transport::ITransport> stream);
     // Joins the sessions whose clients left
     void reapSessions();
 
-    const std::unique_ptr<transport::Listener> m_listener;
+    const std::unique_ptr<transport::IListener> m_listener;
     const GfxBackend m_backend;
     const std::string m_token;
     std::atomic<bool> m_stopping{};

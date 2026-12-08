@@ -1,7 +1,8 @@
 #include "WebSocket.h"
 
+#include "../Address.h"
+#include "../tcp/Tcp.h"
 #include "Sha1.h"
-#include "Tcp.h"
 
 #include "common/Logger.h"
 
@@ -16,7 +17,7 @@
 #include <vector>
 
 // RFC 6455 over another stream
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::websocket {
 
 namespace {
 
@@ -49,7 +50,7 @@ namespace {
     }
 
     // The upgrade's HTTP header; empty if the stream ends or it runs too long
-    std::string readHttpHeader(Transport& stream)
+    std::string readHttpHeader(ITransport& stream)
     {
         std::string header;
         char byte = 0;
@@ -118,7 +119,7 @@ namespace {
         Mask mask;
     };
 
-    bool receiveFrameHeader(Transport& stream, FrameHeader& header)
+    bool receiveFrameHeader(ITransport& stream, FrameHeader& header)
     {
         uint8_t head[2];
         if (!stream.receive(head, sizeof(head))) {
@@ -172,9 +173,9 @@ namespace {
     }
 
     // Frames over an upgraded stream; a client masks the frames it sends
-    class WebSocketTransport : public Transport {
+    class WebSocketTransport : public ITransport {
     public:
-        WebSocketTransport(std::unique_ptr<Transport> stream, bool masking)
+        WebSocketTransport(std::unique_ptr<ITransport> stream, bool masking)
             : m_stream(std::move(stream))
             , m_masking(masking)
         {
@@ -230,8 +231,14 @@ namespace {
             m_stream->setDeadline(deadline);
         }
 
+        // A client's upgrade already ran in connect()
+        bool open() override
+        {
+            return true;
+        }
+
     protected:
-        Transport& stream()
+        ITransport& stream()
         {
             return *m_stream;
         }
@@ -305,7 +312,7 @@ namespace {
             return header.opcode == Pong || sendFrame(Pong, payload, header.size);
         }
 
-        std::unique_ptr<Transport> m_stream;
+        std::unique_ptr<ITransport> m_stream;
         const bool m_masking;
         // The data frame being received: its size counts down as receive reads its payload
         FrameHeader m_frame;
@@ -316,7 +323,7 @@ namespace {
     // A listener's end, which answers the client's upgrade request in open(), on the client's own thread
     class AcceptedWebSocket : public WebSocketTransport {
     public:
-        explicit AcceptedWebSocket(std::unique_ptr<Transport> stream)
+        explicit AcceptedWebSocket(std::unique_ptr<ITransport> stream)
             : WebSocketTransport(std::move(stream), false)
         {
         }
@@ -331,19 +338,19 @@ namespace {
                 return false;
             }
             const std::string response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
-                + webSocketAccept(key) + "\r\n\r\n";
+                + acceptKey(key) + "\r\n\r\n";
             return stream().send(response.data(), response.size());
         }
     };
 
-    class WebSocketListener : public Listener {
+    class WebSocketListener : public IListener {
     public:
-        explicit WebSocketListener(std::unique_ptr<Listener> listener)
+        explicit WebSocketListener(std::unique_ptr<IListener> listener)
             : m_listener(std::move(listener))
         {
         }
 
-        std::unique_ptr<Transport> accept(std::chrono::milliseconds timeout) override
+        std::unique_ptr<ITransport> accept(std::chrono::milliseconds timeout) override
         {
             auto stream = m_listener->accept(timeout);
             return stream ? std::make_unique<AcceptedWebSocket>(std::move(stream)) : nullptr;
@@ -355,18 +362,18 @@ namespace {
         }
 
     private:
-        std::unique_ptr<Listener> m_listener;
+        std::unique_ptr<IListener> m_listener;
     };
 
 } // namespace
 
-std::string webSocketAccept(const std::string& key)
+std::string acceptKey(const std::string& key)
 {
     const std::array<uint8_t, 20> digest = sha1(key + ACCEPT_GUID);
     return base64(digest.data(), digest.size());
 }
 
-std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline deadline)
+std::unique_ptr<ITransport> connect(const std::string& url, Deadline deadline)
 {
     const Address address = parseAddress(url);
     if (address.scheme != "ws") {
@@ -377,7 +384,7 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline dea
     const size_t slash = location.find('/');
     const std::string hostPort = location.substr(0, slash);
     const std::string path = slash == std::string::npos ? "/" : location.substr(slash);
-    auto stream = connectTcp(hostPort, deadline);
+    auto stream = tcp::connect(hostPort, deadline);
     if (!stream) {
         return nullptr;
     }
@@ -393,7 +400,7 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline dea
         return nullptr;
     }
     const std::string response = readHttpHeader(*stream);
-    if (!response.starts_with("HTTP/1.1 101") || headerValue(response, "Sec-WebSocket-Accept") != webSocketAccept(key)) {
+    if (!response.starts_with("HTTP/1.1 101") || headerValue(response, "Sec-WebSocket-Accept") != acceptKey(key)) {
         common::Logger::instance().logError("remote: {} refused the WebSocket upgrade", hostPort);
         return nullptr;
     }
@@ -401,10 +408,10 @@ std::unique_ptr<Transport> connectWebSocket(const std::string& url, Deadline dea
     return std::make_unique<WebSocketTransport>(std::move(stream), true);
 }
 
-std::unique_ptr<Listener> listenWebSocket(const std::string& location)
+std::unique_ptr<IListener> listen(const std::string& location)
 {
-    auto listener = listenTcp(location);
+    auto listener = tcp::listen(location);
     return listener ? std::make_unique<WebSocketListener>(std::move(listener)) : nullptr;
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::websocket

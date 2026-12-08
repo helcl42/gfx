@@ -13,7 +13,7 @@
 #include "../protocol/Serialization.h"
 #include "../protocol/Signatures.h"
 #include "../protocol/Wire.h"
-#include "../transport/Transport.h"
+#include "../transport/ITransport.h"
 
 #include <gfx/gfx.h>
 
@@ -28,7 +28,7 @@ namespace gfx::backend::remote::server {
 class Server {
 public:
     // token is the one the client must present; empty takes any client
-    Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend, std::string token);
+    Server(std::unique_ptr<transport::ITransport> stream, GfxBackend backend, std::string token);
 
     void run();
 
@@ -59,7 +59,7 @@ private:
     // Sends the client what is logged while its commands run
     static void forwardLog(GfxLogLevel level, const char* message, void* userData);
 
-    std::unique_ptr<transport::Transport> m_transport;
+    std::unique_ptr<transport::ITransport> m_transport;
     Connection m_connection;
     GfxBackend m_backend;
     std::string m_token;

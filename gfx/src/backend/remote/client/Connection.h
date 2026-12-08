@@ -3,7 +3,7 @@
 
 #include "../codec/Codec.h"
 #include "../protocol/Wire.h"
-#include "../transport/Transport.h"
+#include "../transport/ITransport.h"
 
 #include <gfx/gfx.h>
 
@@ -31,7 +31,7 @@ struct Traffic {
 // thread hands over (in a browser, without threads, the call reads it itself)
 class Connection {
 public:
-    Connection(std::unique_ptr<transport::Transport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, bool synchronous);
+    Connection(std::unique_ptr<transport::ITransport> stream, GfxBackend serverBackend, codec::Encoding frameEncoding, bool synchronous);
     ~Connection();
 
     // The backend the server runs the calls on
@@ -147,7 +147,7 @@ private:
 
     static constexpr size_t FLUSH_SIZE = 1 << 20;
 
-    std::unique_ptr<transport::Transport> m_transport;
+    std::unique_ptr<transport::ITransport> m_transport;
     const GfxBackend m_serverBackend;
     const codec::Encoding m_frameEncoding;
     const bool m_synchronous;

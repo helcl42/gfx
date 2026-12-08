@@ -156,11 +156,11 @@ EM_JS(void, deleteSocketWorker, (int id), {
     delete Module.socketWorkers[id - 1];
 });
 
-namespace gfx::backend::remote::transport {
+namespace gfx::backend::remote::transport::websocket {
 
 namespace {
 
-    class BlockingWebSocket : public Transport {
+    class BlockingWebSocket : public ITransport {
     public:
         explicit BlockingWebSocket(int socket)
             : m_socket(socket)
@@ -223,7 +223,7 @@ bool pageIsCrossOriginIsolated()
     return isCrossOriginIsolated() != 0;
 }
 
-std::unique_ptr<Transport> connectBlockingWebSocket(const std::string& url, Deadline deadline)
+std::unique_ptr<ITransport> connectBlocking(const std::string& url, Deadline deadline)
 {
     auto transport = std::make_unique<BlockingWebSocket>(createSocketWorker(url.c_str()));
     transport->setDeadline(deadline);
@@ -234,4 +234,4 @@ std::unique_ptr<Transport> connectBlockingWebSocket(const std::string& url, Dead
     return transport;
 }
 
-} // namespace gfx::backend::remote::transport
+} // namespace gfx::backend::remote::transport::websocket

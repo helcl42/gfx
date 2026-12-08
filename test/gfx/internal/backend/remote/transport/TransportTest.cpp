@@ -1,7 +1,7 @@
 #include "../common/CommonTest.h"
 
-#include <backend/remote/transport/Transport.h>
-#include <backend/remote/transport/WebSocket.h>
+#include <backend/remote/transport/TransportFactory.h>
+#include <backend/remote/transport/websocket/WebSocket.h>
 
 #include <gtest/gtest.h>
 
@@ -97,7 +97,7 @@ TEST(RemoteLoopbackTest, AWakeEndsAWaitingAccept)
 {
     const auto listener = gfx::backend::remote::transport::openListener("loopback://woken");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> accepted;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> accepted;
     std::thread accepting([&] { accepted = listener->accept(gfx::backend::remote::transport::NO_TIMEOUT); });
     listener->wake();
     accepting.join();
@@ -128,7 +128,7 @@ TEST(RemoteTcpTest, AWakeEndsAWaitingAccept)
 {
     const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47396");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> accepted;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> accepted;
     std::thread accepting([&] { accepted = listener->accept(gfx::backend::remote::transport::NO_TIMEOUT); });
     listener->wake();
     accepting.join();
@@ -139,7 +139,7 @@ TEST(RemoteTcpTest, CarriesBytesBothWays)
 {
     const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47380");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> server;
     std::thread accepting([&] { server = listener->accept(ACCEPT_TIMEOUT); });
     const auto client = gfx::backend::remote::transport::openTransport("127.0.0.1:47380");
     accepting.join();
@@ -172,7 +172,7 @@ TEST(RemoteTcpTest, AReceiveFailsAtTheDeadlineUntilItIsCleared)
 {
     const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47392");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> server;
     std::thread accepting([&] { server = listener->accept(ACCEPT_TIMEOUT); });
     const auto client = gfx::backend::remote::transport::openTransport("127.0.0.1:47392", std::chrono::steady_clock::now() + std::chrono::milliseconds(200));
     accepting.join();
@@ -195,7 +195,7 @@ TEST(RemoteTcpTest, AConnectEndsAtItsDeadline)
 {
     const auto listener = gfx::backend::remote::transport::openListener("tcp://127.0.0.1:47393");
     ASSERT_NE(listener, nullptr);
-    std::vector<std::unique_ptr<gfx::backend::remote::transport::Transport>> waiting;
+    std::vector<std::unique_ptr<gfx::backend::remote::transport::ITransport>> waiting;
     for (;;) {
         const auto start = std::chrono::steady_clock::now();
         auto client = gfx::backend::remote::transport::openTransport("127.0.0.1:47393", start + std::chrono::milliseconds(100));
@@ -210,7 +210,7 @@ TEST(RemoteTcpTest, AConnectEndsAtItsDeadline)
 
 TEST(RemoteWebSocketTest, TheAcceptAnswersTheRfcExample)
 {
-    EXPECT_EQ(gfx::backend::remote::transport::webSocketAccept("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    EXPECT_EQ(gfx::backend::remote::transport::websocket::acceptKey("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
 }
 
 // Sizes for each of the three length fields
@@ -218,7 +218,7 @@ TEST(RemoteWebSocketTest, CarriesBytesBothWays)
 {
     const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47381");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> server;
     bool opened = false;
     std::thread accepting([&] {
         server = listener->accept(ACCEPT_TIMEOUT);
@@ -277,7 +277,7 @@ TEST(RemoteWebSocketTest, AFrameClaimingMoreThanArrivesEndsTheReceive)
 {
     const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47398");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> server;
     bool opened = false;
     std::thread accepting([&] {
         server = listener->accept(ACCEPT_TIMEOUT);
@@ -316,7 +316,7 @@ TEST(RemoteWebSocketTest, CloseDoesNotWaitForAStuckSend)
 {
     const auto listener = gfx::backend::remote::transport::openListener("ws://127.0.0.1:47397");
     ASSERT_NE(listener, nullptr);
-    std::unique_ptr<gfx::backend::remote::transport::Transport> server;
+    std::unique_ptr<gfx::backend::remote::transport::ITransport> server;
     bool opened = false;
     std::thread accepting([&] {
         server = listener->accept(ACCEPT_TIMEOUT);

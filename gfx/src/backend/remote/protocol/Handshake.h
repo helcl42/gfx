@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_PROTOCOL_HANDSHAKE_H
 #define GFX_BACKEND_REMOTE_PROTOCOL_HANDSHAKE_H
 
-#include "../transport/Transport.h"
+#include "../transport/ITransport.h"
 
 #include <gfx/gfx.h>
 
@@ -27,8 +27,8 @@ uint64_t layoutFingerprint();
 
 // A server with a token refuses any other; one with an empty token takes any client. An accepting server tells the
 // client the backend it runs the calls on
-Greeting greetServer(transport::Transport& stream, const std::string& token, GfxBackend& serverBackend);
-Greeting greetClient(transport::Transport& stream, const std::string& token, GfxBackend backend);
+Greeting greetServer(transport::ITransport& stream, const std::string& token, GfxBackend& serverBackend);
+Greeting greetClient(transport::ITransport& stream, const std::string& token, GfxBackend backend);
 
 } // namespace gfx::backend::remote::protocol
 

@@ -1,6 +1,6 @@
 #include <backend/remote/protocol/Handshake.h>
 #include <backend/remote/server/Service.h>
-#include <backend/remote/transport/Transport.h>
+#include <backend/remote/transport/TransportFactory.h>
 
 #include <gfx/gfx.h>
 
@@ -22,7 +22,7 @@ GfxBackend serverBackend()
 }
 
 // Reads whatever the server still sent, until the stream ends
-void readToTheEnd(gfx::backend::remote::transport::Transport& stream)
+void readToTheEnd(gfx::backend::remote::transport::ITransport& stream)
 {
     uint8_t byte = 0;
     while (stream.receive(&byte, sizeof(byte))) {

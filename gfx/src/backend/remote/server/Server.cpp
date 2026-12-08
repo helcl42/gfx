@@ -25,7 +25,7 @@ namespace {
 
 } // namespace
 
-Server::Server(std::unique_ptr<transport::Transport> stream, GfxBackend backend, std::string token)
+Server::Server(std::unique_ptr<transport::ITransport> stream, GfxBackend backend, std::string token)
     : m_transport(std::move(stream))
     , m_connection(*m_transport)
     , m_backend(backend)

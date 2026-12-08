@@ -127,7 +127,7 @@ uint64_t layoutFingerprint()
 
 // The hello is the magic, the fingerprint, the token's size and the token. A server refuses a foreign fingerprint
 // before reading on, as another version's hello may end there
-Greeting greetServer(transport::Transport& stream, const std::string& token, GfxBackend& serverBackend)
+Greeting greetServer(transport::ITransport& stream, const std::string& token, GfxBackend& serverBackend)
 {
     const uint64_t fingerprint = layoutFingerprint();
     const auto tokenSize = static_cast<uint32_t>(token.size());
@@ -154,7 +154,7 @@ Greeting greetServer(transport::Transport& stream, const std::string& token, Gfx
     return Greeting::Accepted;
 }
 
-Greeting greetClient(transport::Transport& stream, const std::string& token, GfxBackend backend)
+Greeting greetClient(transport::ITransport& stream, const std::string& token, GfxBackend backend)
 {
     uint8_t hello[HELLO_SIZE];
     if (!stream.receive(hello, sizeof(hello))) {

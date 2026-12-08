@@ -4,7 +4,7 @@
 
 namespace gfx::backend::remote::server {
 
-Connection::Connection(transport::Transport& stream)
+Connection::Connection(transport::ITransport& stream)
     : m_transport(stream)
 {
 }
