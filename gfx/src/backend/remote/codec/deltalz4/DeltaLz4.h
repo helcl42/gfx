@@ -1,18 +1,20 @@
-#ifndef GFX_BACKEND_REMOTE_CODEC_DELTA_LZ4_H
-#define GFX_BACKEND_REMOTE_CODEC_DELTA_LZ4_H
+#ifndef GFX_BACKEND_REMOTE_CODEC_DELTALZ4_DELTA_LZ4_H
+#define GFX_BACKEND_REMOTE_CODEC_DELTALZ4_DELTA_LZ4_H
 
-#include "Codec.h"
+#include "../IDecoder.h"
+#include "../IEncoder.h"
+#include "../Layout.h"
 
 #include <cstdint>
 #include <span>
 #include <vector>
 
-namespace gfx::backend::remote::codec {
+namespace gfx::backend::remote::codec::deltalz4 {
 
 // XOR with what was encoded last, then LZ4: what stayed the same costs almost nothing
-class DeltaLz4Encoder : public Encoder {
+class Encoder : public IEncoder {
 public:
-    explicit DeltaLz4Encoder(const Layout& layout);
+    explicit Encoder(const Layout& layout);
 
     std::span<const uint8_t> encode(const uint8_t* data) override;
 
@@ -22,9 +24,9 @@ private:
     std::vector<uint8_t> m_packed;
 };
 
-class DeltaLz4Decoder : public Decoder {
+class Decoder : public IDecoder {
 public:
-    explicit DeltaLz4Decoder(const Layout& layout);
+    explicit Decoder(const Layout& layout);
 
     std::span<const uint8_t> decode(std::span<const uint8_t> encoded) override;
 
@@ -34,6 +36,6 @@ private:
     std::vector<uint8_t> m_bytes;
 };
 
-} // namespace gfx::backend::remote::codec
+} // namespace gfx::backend::remote::codec::deltalz4
 
-#endif // GFX_BACKEND_REMOTE_CODEC_DELTA_LZ4_H
+#endif // GFX_BACKEND_REMOTE_CODEC_DELTALZ4_DELTA_LZ4_H

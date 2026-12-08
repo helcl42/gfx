@@ -1,5 +1,7 @@
 #include "EncodingSource.h"
 
+#include "CodecFactory.h"
+
 #include <utility>
 
 namespace gfx::backend::remote::codec {

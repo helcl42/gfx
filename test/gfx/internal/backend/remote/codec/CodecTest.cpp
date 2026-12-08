@@ -1,4 +1,4 @@
-#include <backend/remote/codec/Codec.h>
+#include <backend/remote/codec/CodecFactory.h>
 
 #include <gtest/gtest.h>
 
@@ -33,8 +33,8 @@ protected:
     }
 
     gfx::backend::remote::codec::Layout layout{};
-    std::unique_ptr<gfx::backend::remote::codec::Encoder> encoder;
-    std::unique_ptr<gfx::backend::remote::codec::Decoder> decoder;
+    std::unique_ptr<gfx::backend::remote::codec::IEncoder> encoder;
+    std::unique_ptr<gfx::backend::remote::codec::IDecoder> decoder;
 };
 
 TEST_P(RemoteCodecTest, EveryFrameOfASequenceArrivesIntact)

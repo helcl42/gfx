@@ -45,21 +45,21 @@ EM_ASYNC_JS(int, decodeJpegInBrowser, (const uint8_t* encoded, size_t size, uint
     }
 });
 
-namespace gfx::backend::remote::codec {
+namespace gfx::backend::remote::codec::jpeg {
 
-bool browserDecodesJpeg()
+bool browserDecodes()
 {
     return canDecodeJpegInBrowser() != 0;
 }
 
-BrowserJpegDecoder::BrowserJpegDecoder(const Layout& layout)
+BrowserDecoder::BrowserDecoder(const Layout& layout)
     : m_layout(layout)
     , m_bgra(layout.format == GFX_FORMAT_B8G8R8A8_UNORM || layout.format == GFX_FORMAT_B8G8R8A8_UNORM_SRGB)
     , m_bytes(layout.size)
 {
 }
 
-std::span<const uint8_t> BrowserJpegDecoder::decode(std::span<const uint8_t> encoded)
+std::span<const uint8_t> BrowserDecoder::decode(std::span<const uint8_t> encoded)
 {
     if (decodeJpegInBrowser(encoded.data(), encoded.size(), m_bytes.data(), m_layout.width, m_layout.height, m_layout.bytesPerRow, m_bgra) == 0) {
         return {};
@@ -67,4 +67,4 @@ std::span<const uint8_t> BrowserJpegDecoder::decode(std::span<const uint8_t> enc
     return m_bytes;
 }
 
-} // namespace gfx::backend::remote::codec
+} // namespace gfx::backend::remote::codec::jpeg

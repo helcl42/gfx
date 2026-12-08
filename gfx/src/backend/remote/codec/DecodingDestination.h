@@ -1,7 +1,9 @@
 #ifndef GFX_BACKEND_REMOTE_CODEC_DECODING_DESTINATION_H
 #define GFX_BACKEND_REMOTE_CODEC_DECODING_DESTINATION_H
 
-#include "Codec.h"
+#include "Encoding.h"
+#include "IDecoder.h"
+#include "Layout.h"
 
 #include "link/Destination.h"
 #include "link/Link.h"
@@ -26,7 +28,7 @@ public:
 private:
     DecodingDestination() = default;
 
-    std::unique_ptr<Decoder> m_decoder;
+    std::unique_ptr<IDecoder> m_decoder;
     std::unique_ptr<gfx::link::Destination> m_destination;
 };
 

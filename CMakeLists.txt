@@ -503,11 +503,11 @@ if(BUILD_REMOTE_BACKEND)
         # Every frame goes through the delta and LZ4, so both stay optimized in debug builds. LZ4's symbols stay hidden
         # from an app's own LZ4; a Windows DLL exports only what it marks
         if(NOT MSVC)
-            set_source_files_properties(gfx/src/backend/remote/codec/DeltaLz4.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+            set_source_files_properties(gfx/src/backend/remote/codec/deltalz4/DeltaLz4.cpp PROPERTIES COMPILE_OPTIONS "-O2")
             set_source_files_properties(${GFX_LZ4_INCLUDE_DIR}/lz4.c PROPERTIES COMPILE_OPTIONS "-O2;-fvisibility=hidden")
         endif()
         list(APPEND GFX_C_SOURCES
-            gfx/src/backend/remote/codec/DeltaLz4.cpp
+            gfx/src/backend/remote/codec/deltalz4/DeltaLz4.cpp
             ${GFX_LZ4_INCLUDE_DIR}/lz4.c
         )
     endif()
@@ -557,9 +557,9 @@ if(BUILD_REMOTE_BACKEND)
             CMAKE_ARGS ${GFX_JPEG_ARGS}
             BUILD_BYPRODUCTS ${GFX_JPEG_LIBRARY}
         )
-        list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/Jpeg.cpp)
+        list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/jpeg/Jpeg.cpp)
         if(EMSCRIPTEN)
-            list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/BrowserJpeg.cpp)
+            list(APPEND GFX_C_SOURCES gfx/src/backend/remote/codec/jpeg/BrowserJpeg.cpp)
         endif()
     endif()
     list(APPEND GFX_C_SOURCES
@@ -572,10 +572,12 @@ if(BUILD_REMOTE_BACKEND)
         gfx/src/backend/remote/client/LocalBackend.cpp
         gfx/src/backend/remote/client/Presenter.cpp
         gfx/src/backend/remote/client/UploadLink.cpp
-        gfx/src/backend/remote/codec/Codec.cpp
+        gfx/src/backend/remote/codec/CodecFactory.cpp
         gfx/src/backend/remote/codec/DecodingDestination.cpp
+        gfx/src/backend/remote/codec/Encoding.cpp
         gfx/src/backend/remote/codec/EncodingSource.cpp
-        gfx/src/backend/remote/codec/Raw.cpp
+        gfx/src/backend/remote/codec/Layout.cpp
+        gfx/src/backend/remote/codec/raw/Raw.cpp
         gfx/src/backend/remote/component/CommandComponent.cpp
         gfx/src/backend/remote/component/ComputeComponent.cpp
         gfx/src/backend/remote/component/Facts.cpp

@@ -10,7 +10,6 @@
 #include "link/Link.h"
 #include "link/Plan.h"
 
-#include "../codec/Codec.h"
 #include "../codec/DecodingDestination.h"
 #include "../protocol/Serialization.h"
 

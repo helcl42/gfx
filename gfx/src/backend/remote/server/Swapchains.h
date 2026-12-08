@@ -7,7 +7,8 @@
 #include "ObjectTable.h"
 #include "Watcher.h"
 
-#include "../codec/Codec.h"
+#include "../codec/Encoding.h"
+#include "../codec/Layout.h"
 #include "../protocol/Serialization.h"
 
 #include <gfx/gfx.h>

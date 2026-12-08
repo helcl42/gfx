@@ -4,7 +4,7 @@
 #include "common/Logger.h"
 #include "util/Utils.h"
 
-#include "../codec/Codec.h"
+#include "../codec/Encoding.h"
 #include "../protocol/Handshake.h"
 #include "../transport/TransportFactory.h"
 

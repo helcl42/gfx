@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_CLIENT_CONNECTION_H
 #define GFX_BACKEND_REMOTE_CLIENT_CONNECTION_H
 
-#include "../codec/Codec.h"
+#include "../codec/Encoding.h"
 #include "../protocol/Wire.h"
 #include "../transport/ITransport.h"
 

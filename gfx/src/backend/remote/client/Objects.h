@@ -9,7 +9,7 @@
 #include "common/Strings.h"
 #include "validator/Facts.h"
 
-#include "../codec/Codec.h"
+#include "../codec/IDecoder.h"
 #include "../protocol/Signatures.h"
 #include "../protocol/Wire.h"
 
@@ -200,7 +200,7 @@ struct Swapchain : Object {
     // The newest frame, the decoder's own bytes
     std::span<const uint8_t> frame;
     uint32_t frameBytesPerRow{};
-    std::unique_ptr<codec::Decoder> decoder;
+    std::unique_ptr<codec::IDecoder> decoder;
     // Requests of the presents on their way, oldest first
     std::deque<uint32_t> presents;
     PresentStatistics statistics;

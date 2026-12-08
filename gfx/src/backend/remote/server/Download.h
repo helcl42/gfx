@@ -8,7 +8,6 @@
 #include "link/Link.h"
 #include "link/Plan.h"
 
-#include "../codec/Codec.h"
 #include "../codec/EncodingSource.h"
 
 #include <gfx/gfx.h>

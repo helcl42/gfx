@@ -1,7 +1,9 @@
 #ifndef GFX_BACKEND_REMOTE_CODEC_ENCODING_SOURCE_H
 #define GFX_BACKEND_REMOTE_CODEC_ENCODING_SOURCE_H
 
-#include "Codec.h"
+#include "Encoding.h"
+#include "IEncoder.h"
+#include "Layout.h"
 
 #include "link/Link.h"
 #include "link/Plan.h"
@@ -30,7 +32,7 @@ public:
 private:
     EncodingSource() = default;
 
-    std::unique_ptr<Encoder> m_encoder;
+    std::unique_ptr<IEncoder> m_encoder;
     std::unique_ptr<gfx::link::Source> m_source;
 };
 

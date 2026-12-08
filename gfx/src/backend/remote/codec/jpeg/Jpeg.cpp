@@ -2,7 +2,7 @@
 
 #include <turbojpeg.h>
 
-namespace gfx::backend::remote::codec {
+namespace gfx::backend::remote::codec::jpeg {
 
 namespace {
 
@@ -25,14 +25,14 @@ namespace {
 
 } // namespace
 
-bool isJpegImage(const Layout& layout)
+bool isImage(const Layout& layout)
 {
     const uint64_t rowBytes = uint64_t{ layout.width } * 4;
     return pixelFormat(layout.format) != TJPF_UNKNOWN && layout.width != 0 && layout.height != 0 && rowBytes <= layout.bytesPerRow
         && uint64_t{ layout.bytesPerRow } * (layout.height - 1) + rowBytes <= layout.size;
 }
 
-JpegEncoder::JpegEncoder(const Layout& layout)
+Encoder::Encoder(const Layout& layout)
     : m_layout(layout)
     , m_pixelFormat(pixelFormat(layout.format))
     , m_handle(tj3Init(TJINIT_COMPRESS), tj3Destroy)
@@ -44,7 +44,7 @@ JpegEncoder::JpegEncoder(const Layout& layout)
     tj3Set(m_handle.get(), TJPARAM_NOREALLOC, 1);
 }
 
-std::span<const uint8_t> JpegEncoder::encode(const uint8_t* data)
+std::span<const uint8_t> Encoder::encode(const uint8_t* data)
 {
     unsigned char* jpeg = m_jpeg.data();
     size_t size = m_jpeg.size();
@@ -54,7 +54,7 @@ std::span<const uint8_t> JpegEncoder::encode(const uint8_t* data)
     return { m_jpeg.data(), size };
 }
 
-JpegDecoder::JpegDecoder(const Layout& layout)
+Decoder::Decoder(const Layout& layout)
     : m_layout(layout)
     , m_pixelFormat(pixelFormat(layout.format))
     , m_handle(tj3Init(TJINIT_DECOMPRESS), tj3Destroy)
@@ -62,7 +62,7 @@ JpegDecoder::JpegDecoder(const Layout& layout)
 {
 }
 
-std::span<const uint8_t> JpegDecoder::decode(std::span<const uint8_t> encoded)
+std::span<const uint8_t> Decoder::decode(std::span<const uint8_t> encoded)
 {
     void* handle = m_handle.get();
     if (tj3DecompressHeader(handle, encoded.data(), encoded.size()) != 0) {
@@ -79,4 +79,4 @@ std::span<const uint8_t> JpegDecoder::decode(std::span<const uint8_t> encoded)
     return m_bytes;
 }
 
-} // namespace gfx::backend::remote::codec
+} // namespace gfx::backend::remote::codec::jpeg
