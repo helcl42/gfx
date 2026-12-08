@@ -99,7 +99,7 @@ GfxResult SystemComponent::instanceRequestAdapter(GfxInstance instance, const Gf
     }
 
     auto* object = client::toObject<client::Instance>(instance);
-    const uint64_t id = client::Connection::newId();
+    const uint64_t id = client::wire::Connection::newId();
     protocol::AdapterDescription description;
     const GfxResult result = client::call<protocol::Command::InstanceRequestAdapter>(object->connection, object->id, id, descriptor, &description);
     if (result != GFX_RESULT_SUCCESS) {
@@ -121,7 +121,7 @@ GfxResult SystemComponent::instanceEnumerateAdapters(GfxInstance instance, uint3
     auto* object = client::toObject<client::Instance>(instance);
     std::vector<uint64_t> ids;
     for (uint32_t i = 0; adapters && i < *adapterCount; ++i) {
-        ids.push_back(client::Connection::newId());
+        ids.push_back(client::wire::Connection::newId());
     }
     uint32_t count = 0;
     std::vector<protocol::AdapterDescription> descriptions;

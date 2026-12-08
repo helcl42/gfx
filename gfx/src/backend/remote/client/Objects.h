@@ -2,9 +2,9 @@
 #define GFX_BACKEND_REMOTE_CLIENT_OBJECTS_H
 
 #include "Client.h"
-#include "Connection.h"
-#include "Display.h"
-#include "Presenter.h"
+#include "display/Display.h"
+#include "display/Presenter.h"
+#include "wire/Connection.h"
 
 #include "common/Strings.h"
 #include "validator/Facts.h"
@@ -28,18 +28,18 @@ namespace gfx::backend::remote::client {
 
 // What a handle points to on the client: the server knows the object by its id
 struct Object {
-    explicit Object(Connection& connection)
-        : Object(connection, Connection::newId())
+    explicit Object(wire::Connection& connection)
+        : Object(connection, wire::Connection::newId())
     {
     }
-    Object(Connection& connection, uint64_t id)
+    Object(wire::Connection& connection, uint64_t id)
         : connection(connection)
         , id(id)
     {
     }
     virtual ~Object() = default;
 
-    Connection& connection;
+    wire::Connection& connection;
     const uint64_t id;
 };
 
@@ -63,7 +63,7 @@ uint64_t objectId(H handle)
 
 struct Adapter : Object {
     // Points the info and extension names into the server's description
-    Adapter(Connection& connection, uint64_t id, protocol::AdapterDescription served)
+    Adapter(wire::Connection& connection, uint64_t id, protocol::AdapterDescription served)
         : Object(connection, id)
         , description(std::move(served))
     {
@@ -100,7 +100,7 @@ struct Instance : Object {
     std::unique_ptr<Client> client;
     std::vector<std::string> enabledExtensions;
     std::vector<std::unique_ptr<Adapter>> adapters;
-    std::unique_ptr<Presenter> presenter;
+    std::unique_ptr<display::Presenter> presenter;
 
     bool isExtensionEnabled(const char* name) const
     {
@@ -170,20 +170,20 @@ struct Semaphore : Object {
 
 // Lives only on the client, in the presenter
 struct Surface : Object {
-    Surface(Connection& connection, const Presenter& presenter, GfxSurface local)
+    Surface(wire::Connection& connection, const display::Presenter& presenter, GfxSurface local)
         : Object(connection)
         , presenter(presenter)
         , local(local)
     {
     }
 
-    const Presenter& presenter;
+    const display::Presenter& presenter;
     GfxSurface local;
 };
 
 struct PresentStatistics {
     std::chrono::steady_clock::time_point start;
-    Traffic traffic{};
+    wire::Traffic traffic{};
     uint32_t presents{};
     uint32_t frames{};
     uint64_t frameBytes{};
@@ -196,7 +196,7 @@ struct Swapchain : Object {
     GfxSwapchainInfo info{};
     std::vector<std::unique_ptr<Object>> views;
     uint32_t imageIndex{};
-    std::unique_ptr<Display> display;
+    std::unique_ptr<display::Display> display;
     // The newest frame, the decoder's own bytes
     std::span<const uint8_t> frame;
     uint32_t frameBytesPerRow{};

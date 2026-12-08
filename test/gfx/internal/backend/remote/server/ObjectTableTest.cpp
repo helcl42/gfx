@@ -1,4 +1,4 @@
-#include <backend/remote/server/ObjectTable.h>
+#include <backend/remote/server/objects/ObjectTable.h>
 
 #include <gtest/gtest.h>
 
@@ -24,7 +24,7 @@ protected:
         objects.put(id, parent, &object, [this, id] { released.push_back(id); });
     }
 
-    gfx::backend::remote::server::ObjectTable objects;
+    gfx::backend::remote::server::objects::ObjectTable objects;
     std::vector<uint64_t> released;
     int object{};
 };

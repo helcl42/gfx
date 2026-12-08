@@ -1,7 +1,7 @@
 #ifndef GFX_BACKEND_REMOTE_CLIENT_CLIENT_H
 #define GFX_BACKEND_REMOTE_CLIENT_CLIENT_H
 
-#include "Connection.h"
+#include "wire/Connection.h"
 
 #include <gfx/gfx.h>
 
@@ -22,12 +22,12 @@ public:
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;
 
-    Connection& connection();
+    wire::Connection& connection();
 
 private:
-    Client(std::unique_ptr<Connection> connection, GfxRemoteServer server);
+    Client(std::unique_ptr<wire::Connection> connection, GfxRemoteServer server);
 
-    std::unique_ptr<Connection> m_connection;
+    std::unique_ptr<wire::Connection> m_connection;
     // The server this client started in this process; null for any other
     GfxRemoteServer m_server;
 };

@@ -4,7 +4,7 @@
 #include "validator/Validations.h"
 
 #include "../client/Calls.h"
-#include "../client/Presenter.h"
+#include "../client/display/Presenter.h"
 #include "../codec/CodecFactory.h"
 
 #include <chrono>
@@ -35,7 +35,7 @@ namespace {
         if (seconds < 1.0 || statistics.frames == 0) {
             return;
         }
-        const client::Traffic traffic = swapchain.connection.traffic();
+        const client::wire::Traffic traffic = swapchain.connection.traffic();
         const double presents = statistics.presents;
         common::Logger::instance().logInfo("remote: {:.1f} fps, present blocks {:.1f} ms, down {:.2f} MB/s ({:.1f}% of the raw frames), up {:.2f} MB/s, {:.1f} round trips per frame",
             statistics.frames / seconds,
@@ -73,7 +73,7 @@ GfxResult PresentationComponent::instanceCreateSurface(GfxInstance instance, con
 
     auto* object = client::toObject<client::Instance>(instance);
     if (!object->presenter) {
-        object->presenter = client::Presenter::create(object->isExtensionEnabled(GFX_INSTANCE_EXTENSION_DEBUG));
+        object->presenter = client::display::Presenter::create(object->isExtensionEnabled(GFX_INSTANCE_EXTENSION_DEBUG));
         if (!object->presenter) {
             return GFX_RESULT_ERROR_BACKEND_NOT_LOADED;
         }

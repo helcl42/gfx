@@ -2,7 +2,7 @@
 
 #include <backend/remote/protocol/Handshake.h>
 #include <backend/remote/protocol/Wire.h>
-#include <backend/remote/server/Server.h>
+#include <backend/remote/server/session/Server.h>
 #include <backend/remote/transport/ITransport.h>
 
 #include <gtest/gtest.h>
@@ -19,7 +19,7 @@ TEST(RemoteServerTest, AnswersAndEndsTheSessionOnAMalformedCommand)
 {
     auto [client, server] = connectThroughLoopback();
     std::thread session([transport = std::move(server)]() mutable {
-        gfx::backend::remote::server::Server(std::move(transport), GFX_BACKEND_VULKAN, {}).run();
+        gfx::backend::remote::server::session::Server(std::move(transport), GFX_BACKEND_VULKAN, {}).run();
     });
     GfxBackend serverBackend{};
     ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);
@@ -46,7 +46,7 @@ TEST(RemoteServerTest, SendsWhatItLogsToTheClient)
 {
     auto [client, server] = connectThroughLoopback();
     std::thread session([transport = std::move(server)]() mutable {
-        gfx::backend::remote::server::Server(std::move(transport), GFX_BACKEND_MAX_ENUM, {}).run();
+        gfx::backend::remote::server::session::Server(std::move(transport), GFX_BACKEND_MAX_ENUM, {}).run();
     });
     GfxBackend serverBackend{};
     ASSERT_EQ(gfx::backend::remote::protocol::greetServer(*client, {}, serverBackend), gfx::backend::remote::protocol::Greeting::Accepted);

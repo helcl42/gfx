@@ -129,7 +129,7 @@ namespace {
 
 } // namespace
 
-Client::Client(std::unique_ptr<Connection> connection, GfxRemoteServer server)
+Client::Client(std::unique_ptr<wire::Connection> connection, GfxRemoteServer server)
     : m_connection(std::move(connection))
     , m_server(server)
 {
@@ -170,11 +170,11 @@ GfxResult Client::connect(const GfxInstanceDescriptor* descriptor, std::unique_p
         return opened;
     }
     const bool inProcess = transport::parseAddress(address).scheme == "loopback";
-    outClient.reset(new Client(std::make_unique<Connection>(std::move(stream), serverBackend, settings.frameEncoding, isSynchronous(inProcess)), server));
+    outClient.reset(new Client(std::make_unique<wire::Connection>(std::move(stream), serverBackend, settings.frameEncoding, isSynchronous(inProcess)), server));
     return GFX_RESULT_SUCCESS;
 }
 
-Connection& Client::connection()
+wire::Connection& Client::connection()
 {
     return *m_connection;
 }

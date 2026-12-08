@@ -1,6 +1,6 @@
 #include "Service.h"
 
-#include "Server.h"
+#include "session/Server.h"
 
 #include "../transport/TransportFactory.h"
 
@@ -72,7 +72,7 @@ void Service::startSession(std::unique_ptr<transport::ITransport> stream)
     std::scoped_lock lock(m_mutex);
     Session& session = m_sessions.emplace_back(Session{ {}, stream.get(), false });
     session.thread = std::thread([this, &session, stream = std::move(stream)]() mutable {
-        Server server(std::move(stream), m_backend, m_token);
+        session::Server server(std::move(stream), m_backend, m_token);
         server.run();
         common::Logger::instance().logInfo("remote server: a client disconnected");
         std::scoped_lock lock(m_mutex);

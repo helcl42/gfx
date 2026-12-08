@@ -565,13 +565,13 @@ if(BUILD_REMOTE_BACKEND)
     list(APPEND GFX_C_SOURCES
         gfx/src/backend/remote/Backend.cpp
         gfx/src/backend/remote/client/Client.cpp
-        gfx/src/backend/remote/client/Connection.cpp
-        gfx/src/backend/remote/client/Display.cpp
-        gfx/src/backend/remote/client/DownloadLink.cpp
-        gfx/src/backend/remote/client/Link.cpp
+        gfx/src/backend/remote/client/wire/Connection.cpp
+        gfx/src/backend/remote/client/display/Display.cpp
+        gfx/src/backend/remote/client/links/DownloadLink.cpp
+        gfx/src/backend/remote/client/links/Link.cpp
         gfx/src/backend/remote/client/LocalBackend.cpp
-        gfx/src/backend/remote/client/Presenter.cpp
-        gfx/src/backend/remote/client/UploadLink.cpp
+        gfx/src/backend/remote/client/display/Presenter.cpp
+        gfx/src/backend/remote/client/links/UploadLink.cpp
         gfx/src/backend/remote/codec/CodecFactory.cpp
         gfx/src/backend/remote/codec/DecodingDestination.cpp
         gfx/src/backend/remote/codec/Encoding.cpp
@@ -602,18 +602,18 @@ if(BUILD_REMOTE_BACKEND)
         )
     else()
         list(APPEND GFX_C_SOURCES
-            gfx/src/backend/remote/server/Answer.cpp
-            gfx/src/backend/remote/server/Connection.cpp
-            gfx/src/backend/remote/server/Download.cpp
-            gfx/src/backend/remote/server/Links.cpp
-            gfx/src/backend/remote/server/Mappings.cpp
-            gfx/src/backend/remote/server/ObjectTable.cpp
-            gfx/src/backend/remote/server/Server.cpp
             gfx/src/backend/remote/server/Service.cpp
-            gfx/src/backend/remote/server/Swapchains.cpp
-            gfx/src/backend/remote/server/SystemDispatch.cpp
-            gfx/src/backend/remote/server/Waits.cpp
-            gfx/src/backend/remote/server/Watcher.cpp
+            gfx/src/backend/remote/server/wire/Answer.cpp
+            gfx/src/backend/remote/server/wire/Connection.cpp
+            gfx/src/backend/remote/server/links/Download.cpp
+            gfx/src/backend/remote/server/links/Links.cpp
+            gfx/src/backend/remote/server/objects/Mappings.cpp
+            gfx/src/backend/remote/server/objects/ObjectTable.cpp
+            gfx/src/backend/remote/server/session/Server.cpp
+            gfx/src/backend/remote/server/display/Swapchains.cpp
+            gfx/src/backend/remote/server/session/SystemDispatch.cpp
+            gfx/src/backend/remote/server/waits/Waits.cpp
+            gfx/src/backend/remote/server/waits/Watcher.cpp
             gfx/src/backend/remote/transport/loopback/Loopback.cpp
             gfx/src/backend/remote/transport/tcp/Socket.cpp
             gfx/src/backend/remote/transport/tcp/Tcp.cpp
@@ -630,9 +630,9 @@ if(BUILD_WEBGPU_BACKEND)
         SHADERS BLIT=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/webgpu/core/util/shaders/blit.wgsl)
 endif()
 if(BUILD_REMOTE_BACKEND)
-    gfx_embed_shaders(shaders/PresentShaders.h NAMESPACE gfx::backend::remote::client SPIRV
-        SHADERS PRESENT_VERTEX=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/remote/client/shaders/present.vert.wgsl
-                PRESENT_FRAGMENT=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/remote/client/shaders/present.frag.wgsl)
+    gfx_embed_shaders(shaders/PresentShaders.h NAMESPACE gfx::backend::remote::client::display SPIRV
+        SHADERS PRESENT_VERTEX=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/remote/client/display/shaders/present.vert.wgsl
+                PRESENT_FRAGMENT=${CMAKE_CURRENT_SOURCE_DIR}/gfx/src/backend/remote/client/display/shaders/present.frag.wgsl)
 endif()
 
 # Create library based on BUILD_SHARED_LIBS option

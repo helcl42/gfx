@@ -1,6 +1,6 @@
-#include <backend/remote/client/ArgumentWriter.h>
+#include <backend/remote/client/wire/ArgumentWriter.h>
 #include <backend/remote/protocol/Signatures.h>
-#include <backend/remote/server/ArgumentReader.h>
+#include <backend/remote/server/wire/ArgumentReader.h>
 
 #include <gtest/gtest.h>
 
@@ -17,10 +17,10 @@ protected:
     template <typename T>
     T roundTrip(T sent)
     {
-        gfx::backend::remote::client::ArgumentWriter clientArchive(writer);
+        gfx::backend::remote::client::wire::ArgumentWriter clientArchive(writer);
         gfx::backend::remote::protocol::argument(clientArchive, sent);
         gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
-        gfx::backend::remote::server::ArgumentReader serverArchive(reader, arena, objects);
+        gfx::backend::remote::server::wire::ArgumentReader serverArchive(reader, arena, objects);
         T received{};
         gfx::backend::remote::protocol::argument(serverArchive, received);
         EXPECT_TRUE(reader.ok());
@@ -31,7 +31,7 @@ protected:
 
     gfx::backend::remote::protocol::Writer writer;
     gfx::backend::remote::protocol::Arena arena;
-    gfx::backend::remote::server::ObjectTable objects;
+    gfx::backend::remote::server::objects::ObjectTable objects;
 };
 
 TEST_F(RemoteSerializationTest, PlainFieldsAndTheLabelArrive)
@@ -104,7 +104,7 @@ TEST_F(RemoteSerializationTest, ACountBeyondTheMessageFailsTheReader)
 {
     writer.value(true);
     gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
-    gfx::backend::remote::server::ArgumentReader serverArchive(reader, arena, objects);
+    gfx::backend::remote::server::wire::ArgumentReader serverArchive(reader, arena, objects);
     const uint32_t* items = nullptr;
     uint32_t count = 1000;
     serverArchive.values(items, count);
@@ -158,11 +158,11 @@ TEST_F(RemoteSerializationTest, ATruncatedMessageFailsTheReader)
     descriptor.label = "a label long enough to be cut";
     descriptor.entryPoint = "main";
     const GfxShaderDescriptor* sent = &descriptor;
-    gfx::backend::remote::client::ArgumentWriter clientArchive(writer);
+    gfx::backend::remote::client::wire::ArgumentWriter clientArchive(writer);
     gfx::backend::remote::protocol::argument(clientArchive, sent);
 
     gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size() / 2);
-    gfx::backend::remote::server::ArgumentReader serverArchive(reader, arena, objects);
+    gfx::backend::remote::server::wire::ArgumentReader serverArchive(reader, arena, objects);
     const GfxShaderDescriptor* received = nullptr;
     gfx::backend::remote::protocol::argument(serverArchive, received);
     EXPECT_FALSE(reader.ok());
@@ -204,7 +204,7 @@ TEST_F(RemoteSerializationTest, AnUnknownAlternativeFailsTheReader)
 {
     writer.value(uint8_t{ 7 });
     gfx::backend::remote::protocol::Reader reader(writer.data(), writer.size());
-    gfx::backend::remote::server::ArgumentReader serverArchive(reader, arena, objects);
+    gfx::backend::remote::server::wire::ArgumentReader serverArchive(reader, arena, objects);
     gfx::link::Region region;
     gfx::backend::remote::protocol::argument(serverArchive, region);
     EXPECT_FALSE(reader.ok());

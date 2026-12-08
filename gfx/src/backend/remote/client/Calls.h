@@ -1,9 +1,9 @@
 #ifndef GFX_BACKEND_REMOTE_CLIENT_CALLS_H
 #define GFX_BACKEND_REMOTE_CLIENT_CALLS_H
 
-#include "ArgumentWriter.h"
-#include "Connection.h"
 #include "Objects.h"
+#include "wire/ArgumentWriter.h"
+#include "wire/Connection.h"
 
 #include "../protocol/Serialization.h"
 #include "../protocol/Signatures.h"
@@ -25,7 +25,7 @@ using Arguments = typename protocol::Signature<C>::Parameters;
 template <protocol::Command C>
 void writeArguments(protocol::Writer& writer, Arguments<C>& arguments)
 {
-    ArgumentWriter archive(writer);
+    wire::ArgumentWriter archive(writer);
     std::apply([&](auto&... argument) { (protocol::argument(archive, argument), ...); }, arguments);
 }
 
@@ -39,7 +39,7 @@ void readOutput(protocol::Reader& reader, T& argument)
 
 // Without a reply, batched unless the connection is synchronous
 template <protocol::Command C, typename... Args>
-GfxResult post(Connection& connection, Args&&... args)
+GfxResult post(wire::Connection& connection, Args&&... args)
 {
     Arguments<C> arguments(std::forward<Args>(args)...);
     return connection.post(C, [&](protocol::Writer& writer) { writeArguments<C>(writer, arguments); });
@@ -47,7 +47,7 @@ GfxResult post(Connection& connection, Args&&... args)
 
 // Waits for the reply, which fills in the outputs
 template <protocol::Command C, typename... Args>
-GfxResult call(Connection& connection, Args&&... args)
+GfxResult call(wire::Connection& connection, Args&&... args)
 {
     Arguments<C> arguments(std::forward<Args>(args)...);
     return connection.call(
@@ -57,7 +57,7 @@ GfxResult call(Connection& connection, Args&&... args)
 
 // Connection::collect takes the reply
 template <protocol::Command C, typename... Args>
-uint32_t request(Connection& connection, Args&&... args)
+uint32_t request(wire::Connection& connection, Args&&... args)
 {
     Arguments<C> arguments(std::forward<Args>(args)...);
     return connection.request(C, [&](protocol::Writer& writer) { writeArguments<C>(writer, arguments); });
