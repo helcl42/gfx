@@ -41,7 +41,10 @@ jobs:
         VULKAN_VERSION=$(curl -fsSL https://vulkan.lunarg.com/sdk/latest/mac.txt)
         curl -fsSL "https://sdk.lunarg.com/sdk/download/$VULKAN_VERSION/mac/vulkansdk-macos-$VULKAN_VERSION.zip" -o vulkansdk.zip
         unzip -q vulkansdk.zip
-        sudo ./vulkansdk-macOS-$VULKAN_VERSION.app/Contents/MacOS/vulkansdk-macOS-$VULKAN_VERSION --root $GITHUB_WORKSPACE/vulkansdk-macos-$VULKAN_VERSION --accept-licenses --default-answer --confirm-command install
+        sudo ./vulkansdk-macOS-$VULKAN_VERSION.app/Contents/MacOS/vulkansdk-macOS-$VULKAN_VERSION --root $GITHUB_WORKSPACE/vulkansdk-macos-$VULKAN_VERSION --accept-licenses --default-answer --confirm-command install com.lunarg.vulkan.core com.lunarg.vulkan.usr com.lunarg.vulkan.moltenvk
+        ICD=$(find $GITHUB_WORKSPACE/vulkansdk-macos-$VULKAN_VERSION/macOS -name MoltenVK_icd.json -print -quit)
+        test -n "$ICD" # the driver the Vulkan tests run on; without it every instance fails to create
+        echo "VK_DRIVER_FILES=$ICD" >> $GITHUB_ENV
         echo "VULKAN_SDK_PATH=$GITHUB_WORKSPACE/vulkansdk-macos-$VULKAN_VERSION" >> $GITHUB_ENV
         echo "VULKAN_SDK=$GITHUB_WORKSPACE/vulkansdk-macos-$VULKAN_VERSION/macOS" >> $GITHUB_ENV
         echo $GITHUB_ENV
